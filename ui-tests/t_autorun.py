@@ -20,7 +20,7 @@ with phone() as pg:
     print("start counts:", pg.evaluate(COUNTS))
     pg.locator('#jpm-cellbar button', has_text="Autorun").click(); pg.wait_for_timeout(500)
     check("Autorun toggle shows as on", pg.evaluate("document.querySelector('#jpm-cellbar .jpm-toggle').getAttribute('aria-pressed')") == "true")
-    check("header shows Autorun pill", pg.evaluate("document.querySelector('.jpm-autorun-pill').style.display") == "")
+    check("header shows Autorun badge", pg.evaluate("(b => b.style.display === '' && b.textContent === 'Autorun')(document.querySelector('.jpm-badge-pill'))"))
     pg.wait_for_timeout(2500)
     c0 = pg.evaluate(COUNTS); print("after enabling at top:", c0)
     check("cells above the reading line ran", c0[0] not in ("", "?", "*"), c0)

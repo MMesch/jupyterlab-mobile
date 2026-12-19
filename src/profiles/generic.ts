@@ -1,0 +1,243 @@
+import {
+  LabIcon,
+  ellipsesIcon,
+  listIcon,
+  buildIcon
+} from '@jupyterlab/ui-components';
+import { CommandRegistry } from '@lumino/commands';
+import { Widget } from '@lumino/widgets';
+import {
+  IMobileAction,
+  IMobileLayout,
+  IMobileMenuItem,
+  IMobileMenuSection,
+  IMobileProfile
+} from '../tokens';
+
+/** Visible buttons in the action bar before the rest go to "Tools". */
+const MAX_ACTIONS = 4;
+
+interface IToolbarEntry {
+  action: IMobileAction | null;
+  /** A widget we can't turn into a button (dropdown, text, status). */
+  custom: boolean;
+}
+
+/**
+ * Any document without a dedicated profile: its own toolbar, turned into
+ * the mobile action bar. Command buttons map to their commands; plain
+ * buttons are pressed on the user's behalf. If the toolbar holds things that
+ * are not buttons (a dropdown, a kernel picker), the toolbar is kept visible
+ * so nothing becomes unreachable, and its buttons are also offered in the
+ * More sheet.
+ */
+export class GenericProfile implements IMobileProfile {
+  readonly id = 'generic';
+  readonly rank = -1000;
+  private _hidden = new Set<Widget>();
+  /** Toolbars the user asked to see again. */
+  private _forced = new WeakSet<Widget>();
+  private _pending = 0;
+
+  constructor(
+    private _commands: CommandRegistry,
+    private _layout: IMobileLayout
+  ) {
+    // Toolbar buttons enable and toggle with their commands.
+    _commands.commandChanged.connect(() => {
+      if (!this._pending && _layout.isActive) {
+        this._pending = requestAnimationFrame(() => {
+          this._pending = 0;
+          _layout.refresh();
+        });
+      }
+    });
+  }
+
+  matches(): boolean {
+    return true;
+  }
+
+  setup(w: Widget): void {
+    const toolbar = this._toolbar(w);
+    if (!toolbar || toolbar.isHidden) {
+      return;
+    }
+    const entries = this._entries(w);
+    const actions = entries.filter(e => e.action).length;
+    const custom = entries.some(e => e.custom);
+    // Replace the toolbar only when every item has a mobile equivalent.
+    if (actions && !custom && !this._forced.has(w)) {
+      toolbar.hide();
+      this._hidden.add(w);
+    }
+  }
+
+  teardown(w: Widget): void {
+    if (this._hidden.delete(w) && !w.isDisposed) {
+      this._toolbar(w)?.show();
+    }
+  }
+
+  actions(w: Widget): IMobileAction[] {
+    if (!this._hidden.has(w)) {
+      // The real toolbar is showing; don't repeat it.
+      return [];
+    }
+    const actions = this._entries(w)
+      .map(e => e.action)
+      .filter((a): a is IMobileAction => !!a);
+    if (actions.length <= MAX_ACTIONS + 1) {
+      return actions;
+    }
+    return [
+      ...actions.slice(0, MAX_ACTIONS),
+      {
+        id: 'generic-tools',
+        label: 'Tools',
+        caption: 'More tools for this document',
+        icon: ellipsesIcon,
+        execute: () =>
+          this._layout.openSheet('Tools', [
+            { items: actions.slice(MAX_ACTIONS).map(a => this._asItem(a)) }
+          ])
+      }
+    ];
+  }
+
+  menu(w: Widget): IMobileMenuSection[] {
+    const toolbar = this._toolbar(w);
+    if (!toolbar) {
+      return [];
+    }
+    const actions = this._entries(w)
+      .map(e => e.action)
+      .filter((a): a is IMobileAction => !!a);
+    if (!actions.length && !this._entries(w).some(e => e.custom)) {
+      return [];
+    }
+    const hidden = this._hidden.has(w);
+    const items: IMobileMenuItem[] = hidden ? [] : actions.map(a => this._asItem(a));
+    items.push({
+      label: hidden ? 'Show document toolbar' : 'Hide document toolbar',
+      icon: buildIcon,
+      action: () => {
+        if (hidden) {
+          this._forced.add(w);
+          this.teardown(w);
+        } else {
+          this._forced.delete(w);
+          toolbar.hide();
+          this._hidden.add(w);
+        }
+        this._layout.refresh();
+      }
+    });
+    return [{ title: 'Document tools', items }];
+  }
+
+  private _asItem(a: IMobileAction): IMobileMenuItem {
+    return {
+      label: a.caption && a.caption.length < 40 ? a.caption : a.label,
+      icon: a.icon,
+      active: a.isToggled?.(),
+      action: a.execute
+    };
+  }
+
+  private _toolbar(w: Widget): Widget | null {
+    const t = (w as any).toolbar;
+    return t instanceof Widget ? t : null;
+  }
+
+  /** Read the document toolbar's items. */
+  private _entries(w: Widget): IToolbarEntry[] {
+    const toolbar = this._toolbar(w);
+    if (!toolbar) {
+      return [];
+    }
+    const out: IToolbarEntry[] = [];
+    let i = 0;
+    for (const item of toolbar.children()) {
+      i++;
+      const node = item.node;
+      if (
+        node.classList.contains('jp-Toolbar-spacer') ||
+        node.classList.contains('jp-Toolbar-kernelStatus') ||
+        (item.isHidden && !this._hidden.has(w))
+      ) {
+        continue;
+      }
+      const commandId: string | undefined = (item as any).commandId;
+      if (commandId && this._commands.hasCommand(commandId)) {
+        if (!this._commands.isVisible(commandId)) {
+          continue;
+        }
+        const icon = this._commands.icon(commandId);
+        const label =
+          this._commands.label(commandId) ||
+          this._commands.caption(commandId) ||
+          commandId;
+        out.push({
+          custom: false,
+          action: {
+            id: `cmd:${commandId}`,
+            label: shortLabel(label),
+            caption: this._commands.caption(commandId) || label,
+            icon: icon instanceof LabIcon ? icon : listIcon,
+            execute: () => void this._commands.execute(commandId),
+            isToggled: this._commands.isToggleable(commandId)
+              ? () => this._commands.isToggled(commandId)
+              : undefined,
+            isEnabled: () => this._commands.isEnabled(commandId)
+          }
+        });
+        continue;
+      }
+      const button = node.matches('button, jp-button')
+        ? node
+        : (node.querySelector('button, jp-button') as HTMLElement | null);
+      const text =
+        button?.getAttribute('aria-label') ||
+        button?.getAttribute('title') ||
+        node.getAttribute('title') ||
+        button?.textContent?.trim() ||
+        '';
+      const onlyButton =
+        !!button &&
+        node.querySelectorAll('button, jp-button, select, input').length <= 1 &&
+        !node.querySelector('select, input');
+      if (button && text && onlyButton) {
+        const icon = (item as any).props?.icon;
+        out.push({
+          custom: false,
+          action: {
+            id: `btn:${i}:${text}`,
+            label: shortLabel(text),
+            caption: text,
+            icon: icon instanceof LabIcon ? icon : listIcon,
+            // The original button still works while its toolbar is hidden.
+            execute: () => button.click(),
+            isToggled:
+              button.getAttribute('aria-pressed') !== null
+                ? () => button.getAttribute('aria-pressed') === 'true'
+                : undefined
+          }
+        });
+        continue;
+      }
+      // Something that isn't a single button: keep the real toolbar.
+      if (node.textContent?.trim() || node.querySelector('select, input')) {
+        out.push({ action: null, custom: true });
+      }
+    }
+    return out;
+  }
+}
+
+/** Toolbar labels are often long tooltips; keep the first words. */
+function shortLabel(text: string): string {
+  const clean = text.replace(/\s*\(.*?\)\s*$/, '').trim();
+  const words = clean.split(/\s+/);
+  return words.length > 2 ? words.slice(0, 2).join(' ') : clean;
+}

@@ -1,29 +1,10 @@
 import { CommandRegistry } from '@lumino/commands';
-import { ReadonlyPartialJSONObject } from '@lumino/coreutils';
-import { LabIcon } from '@jupyterlab/ui-components';
 
-/**
- * One row in a bottom sheet. It either runs a JupyterLab command or a callback.
- */
-export interface ISheetItem {
-  label: string;
-  icon?: LabIcon;
-  detail?: string;
-  command?: string;
-  args?: ReadonlyPartialJSONObject;
-  action?: () => void;
-  active?: boolean;
-  danger?: boolean;
-  /** Render a custom row instead of a button (e.g. a stepper). */
-  render?: () => HTMLElement;
-  /** Optional secondary button on the right of the row (e.g. close a tab). */
-  trailing?: { icon: LabIcon; label: string; action: () => void };
-}
+import { IMobileMenuItem, IMobileMenuSection } from '../tokens';
 
-export interface ISheetSection {
-  title?: string;
-  items: ISheetItem[];
-}
+/** One row in a bottom sheet. */
+export type ISheetItem = IMobileMenuItem;
+export type ISheetSection = IMobileMenuSection;
 
 /**
  * A modal bottom sheet: the mobile replacement for menus and context menus.

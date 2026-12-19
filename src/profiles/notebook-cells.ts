@@ -109,6 +109,24 @@ export class NotebookMobile {
     this._panel = null;
   }
 
+  /** Remove one notebook's cell action rows (mobile layout ended for it). */
+  removeFor(panel: NotebookPanel): void {
+    if (this._panel === panel) {
+      this.detach();
+    }
+    this._autorun.delete(panel);
+    this._cancelQueue();
+    if (panel.isDisposed) {
+      return;
+    }
+    for (const cell of panel.content.widgets) {
+      this._heads.get(cell)?.remove();
+      this._heads.delete(cell);
+      cell.node.classList.remove('jpm-has-head');
+    }
+    panel.node.querySelectorAll('.jpm-cellhead').forEach(h => h.remove());
+  }
+
   /** Remove every cell action row (leaving the mobile layout). */
   removeAll(): void {
     this.detach();

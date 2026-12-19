@@ -1,0 +1,1076 @@
+import { JupyterFrontEnd } from '@jupyterlab/application';
+import { ISessionContext } from '@jupyterlab/apputils';
+import {
+  LabIcon,
+  bugIcon,
+  closeIcon,
+  downloadIcon,
+  editIcon,
+  ellipsesIcon,
+  extensionIcon,
+  fastForwardIcon,
+  fileIcon,
+  folderIcon,
+  inspectorIcon,
+  kernelIcon,
+  launcherIcon,
+  listIcon,
+  notebookIcon,
+  paletteIcon,
+  refreshIcon,
+  runIcon,
+  runningIcon,
+  saveIcon,
+  searchIcon,
+  settingsIcon,
+  stopIcon,
+  tabIcon,
+  terminalIcon,
+  tocIcon
+} from '@jupyterlab/ui-components';
+import { DisposableDelegate, IDisposable } from '@lumino/disposable';
+import { MessageLoop } from '@lumino/messaging';
+import { ISignal, Signal } from '@lumino/signaling';
+import { Widget } from '@lumino/widgets';
+import {
+  IMobileAction,
+  IMobileDestination,
+  IMobileLayout,
+  IMobileMenuSection,
+  IMobileProfile
+} from '../tokens';
+import { IShellAdapter } from './adapter';
+import { BottomSheet } from './sheet';
+import { ImageViewer, imageForTap } from './viewer';
+import { ButtonBar, KEYBAR_KEYS, MobileHeader, makeButton } from './widgets';
+
+/** Per-device override kept in localStorage: 'mobile' | 'desktop'. */
+const OVERRIDE_KEY = 'jupyterlab-mobile:override';
+/** Per-device text scale kept in localStorage (the user's A-/A+ choice). */
+const SCALE_KEY = 'jupyterlab-mobile:text-scale';
+const SCALES = [0.85, 1, 1.15, 1.3, 1.5];
+const BODY_CLASS = 'jp-mod-mobile';
+
+export interface ISettings {
+  mode: 'auto' | 'always' | 'never';
+  breakpoint: number;
+  touchBreakpoint: number;
+  keyboardBar: boolean;
+  codeFontSize: number;
+  compactPrompts: boolean;
+  singleTapOpen: boolean;
+  wrapCode: boolean;
+  /** File extension (".jgis") -> command ids for the action bar. */
+  pinned: Record<string, string[]>;
+}
+
+export const DEFAULTS: ISettings = {
+  mode: 'auto',
+  breakpoint: 768,
+  touchBreakpoint: 900,
+  keyboardBar: true,
+  codeFontSize: 14,
+  compactPrompts: true,
+  singleTapOpen: true,
+  wrapCode: true,
+  pinned: {}
+};
+
+const isIOS =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+function store(key: string, value: string | null): void {
+  try {
+    if (value === null) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, value);
+    }
+  } catch {
+    /* storage unavailable (private mode): lasts for this page only */
+  }
+}
+
+function load(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function sessionOf(w: Widget | null): ISessionContext | null {
+  const sc = w && (w as any).sessionContext;
+  return sc && typeof sc.kernelDisplayName === 'string' ? sc : null;
+}
+
+/** File extension of a document widget, e.g. ".jgis"; '' if none. */
+export function extensionOf(w: Widget | null): string {
+  const path: string | undefined = (w as any)?.context?.path;
+  const m = path ? /\.[^./]+$/.exec(path) : null;
+  return m ? m[0].toLowerCase() : '';
+}
+
+/** Global destinations: chat panels (Jupyter AI 3 / jupyterlab-chat, AI 2). */
+const CHAT_PATTERN = /chat/i;
+
+/**
+ * The mobile frame: decides when the layout applies, owns the header,
+ * bottom navigation, action bar, sheets, extra-keys bar and viewport, and
+ * delegates everything document-specific to the current profile.
+ */
+export class MobileLayout implements IMobileLayout {
+  private _settings: ISettings = { ...DEFAULTS };
+  private _mql: MediaQueryList | null = null;
+  private _active = false;
+  private _queue: Promise<void> = Promise.resolve();
+  private _scale = (() => {
+    const v = parseFloat(load(SCALE_KEY) ?? '1');
+    return SCALES.includes(v) ? v : 1;
+  })();
+  private _override = ((v: string | null) =>
+    v === 'mobile' || v === 'desktop' ? v : null)(load(OVERRIDE_KEY));
+  private _bound: Widget | null = null;
+  private _boundProfile: IMobileProfile | null = null;
+  private _setUp = new Map<Widget, IMobileProfile>();
+  private _profiles: IMobileProfile[] = [];
+  private _originalViewport: string | null = null;
+  private _pill: HTMLButtonElement | null = null;
+  private _coarse = window.matchMedia('(pointer: coarse)');
+  private _blurTimer = 0;
+  private _editing = false;
+  private _activeChanged = new Signal<IMobileLayout, boolean>(this);
+  private _editingChanged = new Signal<IMobileLayout, boolean>(this);
+  private _slotId: string | null = null;
+
+  readonly header = new MobileHeader();
+  readonly nav = new ButtonBar('jpm-nav', 'jpm-nav', 'navigation');
+  readonly actionbar = new ButtonBar('jpm-cellbar', 'jpm-cellbar');
+  readonly keybar = document.createElement('div');
+  readonly viewer = new ImageViewer();
+  private _tabsBadge = document.createElement('span');
+
+  constructor(
+    private _app: JupyterFrontEnd,
+    private _shell: IShellAdapter
+  ) {
+    this._buildHeader();
+    this._buildKeybar();
+    // Tapping the action bar must not steal focus from an editor.
+    this.actionbar.node.addEventListener('mousedown', e => e.preventDefault());
+
+    // Our bars live in the shell's own areas so it sizes the document
+    // around them; they stay hidden on desktop.
+    _shell.addHeader(this.header);
+    _shell.addBottom(this.nav);
+    _shell.addBottom(this.actionbar);
+    _shell.setOwnWidgets([this.header, this.nav, this.actionbar]);
+
+    _shell.currentChanged.connect(() => this._bindCurrent(), this);
+    _shell.activeChanged.connect(this._onActiveChanged, this);
+    _shell.layoutChanged.connect(() => this._refreshNav(), this);
+  }
+
+  // ------------------------------------------------------------ public API
+
+  get isActive(): boolean {
+    return this._active;
+  }
+
+  get activeChanged(): ISignal<IMobileLayout, boolean> {
+    return this._activeChanged;
+  }
+
+  get isEditing(): boolean {
+    return this._editing;
+  }
+
+  get editingChanged(): ISignal<IMobileLayout, boolean> {
+    return this._editingChanged;
+  }
+
+  get commands() {
+    return this._app.commands;
+  }
+
+  setting<T = unknown>(name: string): T {
+    return (this._settings as any)[name] as T;
+  }
+
+  registerProfile(profile: IMobileProfile): IDisposable {
+    this._profiles.push(profile);
+    this._profiles.sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0));
+    if (this._active) {
+      this._bindCurrent(true);
+    }
+    return new DisposableDelegate(() => {
+      for (const [w, p] of [...this._setUp]) {
+        if (p === profile) {
+          profile.teardown?.(w);
+          this._setUp.delete(w);
+        }
+      }
+      this._profiles = this._profiles.filter(p => p !== profile);
+      if (this._active) {
+        this._bindCurrent(true);
+      }
+    });
+  }
+
+  refresh(): void {
+    if (this._active) {
+      this._refreshHeader();
+      this._refreshActions();
+      this._refreshNav();
+    }
+  }
+
+  openSheet(title: string, sections: IMobileMenuSection[]): void {
+    new BottomSheet(this.commands, title, sections).open();
+  }
+
+  // ------------------------------------------------------------ when
+
+  /** Whether the screen alone (ignoring overrides) calls for mobile. */
+  get screenIsSmall(): boolean {
+    return !!this._mql?.matches;
+  }
+
+  get wantsMobile(): boolean {
+    if (this._override) {
+      return this._override === 'mobile';
+    }
+    if (this._settings.mode === 'always') {
+      return true;
+    }
+    if (this._settings.mode === 'never') {
+      return false;
+    }
+    return this.screenIsSmall;
+  }
+
+  setOverride(v: 'mobile' | 'desktop' | null): void {
+    this._override = v;
+    store(OVERRIDE_KEY, v);
+    this.update();
+  }
+
+  applySettings(s: Partial<ISettings>): void {
+    this._settings = { ...DEFAULTS, ...s };
+    const { breakpoint, touchBreakpoint } = this._settings;
+    // Narrow windows of any kind, touch devices up to small-tablet portrait
+    // width, and phones held in landscape (short + touch).
+    const query = [
+      `(max-width: ${breakpoint - 0.02}px)`,
+      `(pointer: coarse) and (max-width: ${touchBreakpoint - 0.02}px)`,
+      '(pointer: coarse) and (max-height: 500px)'
+    ].join(', ');
+    this._mql?.removeEventListener('change', this._onMedia);
+    this._mql = window.matchMedia(query);
+    this._mql.addEventListener('change', this._onMedia);
+
+    document.body.style.setProperty(
+      '--jpm-code-font-size',
+      `${this._settings.codeFontSize}px`
+    );
+    this._applyScale();
+    document.body.classList.toggle(
+      'jpm-mod-compact-prompts',
+      this._settings.compactPrompts
+    );
+    if (this._active) {
+      // Settings such as wrapCode or pinned commands may have changed.
+      this._teardownAll();
+      this._bindCurrent(true);
+    }
+    this.update();
+  }
+
+  /** Enter or leave the mobile layout to match the current conditions. */
+  update(): void {
+    this._queue = this._queue
+      .then(async () => {
+        const want = this.wantsMobile;
+        if (want && !this._active) {
+          await this._enter();
+        } else if (!want && this._active) {
+          await this._exit();
+        } else if (!want && !this._active) {
+          await this._shell.restoreSaved();
+        }
+        this._refreshPill();
+      })
+      .catch(err => console.error('jupyterlab-mobile:', err));
+  }
+
+  // ------------------------------------------------------------ enter/exit
+
+  private async _enter(): Promise<void> {
+    await this._shell.enter();
+    this._active = true;
+    document.body.classList.add(BODY_CLASS);
+    document.body.dataset.jpmPlatform = isIOS ? 'ios' : 'other';
+    this._setViewport(true);
+    this._buildNav();
+    this.header.show();
+    this.nav.show();
+    this._installListeners();
+    this._bindCurrent(true);
+    if (
+      this._shell.mainWidgets().length === 0 &&
+      this.commands.hasCommand('launcher:create')
+    ) {
+      void this.commands.execute('launcher:create');
+    }
+    this._activeChanged.emit(true);
+  }
+
+  private async _exit(): Promise<void> {
+    BottomSheet.closeAll();
+    this.viewer.close();
+    if (this._bound && this._boundProfile) {
+      this._boundProfile.deactivate?.(this._bound);
+    }
+    this._boundProfile = null;
+    this._teardownAll();
+    this._removeListeners();
+    this._setEditing(false);
+    this.header.hide();
+    this.nav.hide();
+    this.actionbar.hide();
+    document.body.classList.remove(BODY_CLASS, 'jpm-mod-panel-open');
+    this._setViewport(false);
+    this._active = false;
+    await this._shell.exit();
+    this._activeChanged.emit(false);
+  }
+
+  private _teardownAll(): void {
+    for (const [w, p] of this._setUp) {
+      if (!w.isDisposed) {
+        p.teardown?.(w);
+      }
+    }
+    this._setUp.clear();
+  }
+
+  private _onMedia = (): void => this.update();
+
+  /** Bar heights change with orientation (CSS); ask Lumino to re-measure. */
+  private _onResize = (): void => {
+    for (const w of [this.header, this.nav, this.actionbar]) {
+      if (w.parent) {
+        MessageLoop.postMessage(w.parent, Widget.Msg.FitRequest);
+      }
+    }
+  };
+
+  // ------------------------------------------------------------ profiles
+
+  private _profileFor(w: Widget | null): IMobileProfile | null {
+    if (!w) {
+      return null;
+    }
+    return this._profiles.find(p => p.matches(w)) ?? null;
+  }
+
+  private _bindCurrent(force = false): void {
+    const w = this._shell.currentWidget;
+    if (this._bound !== w || force) {
+      if (this._bound && this._bound !== w) {
+        this._bound.title.changed.disconnect(this._refreshHeader, this);
+        const sc = sessionOf(this._bound);
+        sc?.statusChanged.disconnect(this._refreshHeader, this);
+        sc?.kernelChanged.disconnect(this._refreshHeader, this);
+      }
+      if (this._bound && this._boundProfile && this._active) {
+        this._boundProfile.deactivate?.(this._bound);
+      }
+      if (w && this._bound !== w) {
+        w.title.changed.connect(this._refreshHeader, this);
+        const sc = sessionOf(w);
+        sc?.statusChanged.connect(this._refreshHeader, this);
+        sc?.kernelChanged.connect(this._refreshHeader, this);
+      }
+      this._bound = w;
+      this._boundProfile = null;
+      if (w && this._active) {
+        const profile = this._profileFor(w);
+        this._boundProfile = profile;
+        if (profile) {
+          if (this._setUp.get(w) !== profile) {
+            const previous = this._setUp.get(w);
+            previous?.teardown?.(w);
+            profile.setup?.(w);
+            this._setUp.set(w, profile);
+            w.disposed.connect(() => this._setUp.delete(w));
+          }
+          profile.activate?.(w);
+        }
+      }
+    }
+    this._refreshHeader();
+    this._refreshActions();
+    this._refreshNav();
+  }
+
+  // ------------------------------------------------------------ listeners
+
+  private _installListeners(): void {
+    window.addEventListener('resize', this._onResize);
+    document.addEventListener('focusin', this._onFocusIn);
+    document.addEventListener('focusout', this._onFocusOut);
+    document.addEventListener('click', this._onClickCapture, true);
+    document.addEventListener('dblclick', this._onDblClickCapture, true);
+    window.visualViewport?.addEventListener('resize', this._onViewport);
+    window.visualViewport?.addEventListener('scroll', this._onViewport);
+  }
+
+  private _removeListeners(): void {
+    window.removeEventListener('resize', this._onResize);
+    document.removeEventListener('focusin', this._onFocusIn);
+    document.removeEventListener('focusout', this._onFocusOut);
+    document.removeEventListener('click', this._onClickCapture, true);
+    document.removeEventListener('dblclick', this._onDblClickCapture, true);
+    window.visualViewport?.removeEventListener('resize', this._onViewport);
+    window.visualViewport?.removeEventListener('scroll', this._onViewport);
+  }
+
+  /** Opening or focusing a document closes the full-screen side panels. */
+  private _onActiveChanged(_: IShellAdapter, w: Widget | null): void {
+    if (!this._active) {
+      return;
+    }
+    if (this._shell.isMainWidget(w)) {
+      this._shell.closePanels();
+    }
+    this._refreshNav();
+  }
+
+  /** Single tap opens files and folders (desktop needs a double click). */
+  private _onClickCapture = (e: MouseEvent): void => {
+    const img = imageForTap(e.target);
+    if (img) {
+      this.viewer.open(img);
+      return;
+    }
+    if (!this._settings.singleTapOpen || e.shiftKey || e.metaKey || e.ctrlKey) {
+      return;
+    }
+    const t = e.target as HTMLElement;
+    const item = t.closest?.('.jp-DirListing-item');
+    if (!item || t.closest('input, .jp-DirListing-checkboxWrapper')) {
+      return;
+    }
+    const { clientX, clientY } = e;
+    const isDir = item.getAttribute('data-isdir') === 'true';
+    window.setTimeout(() => {
+      item.dispatchEvent(
+        new MouseEvent('dblclick', {
+          bubbles: true,
+          cancelable: true,
+          clientX,
+          clientY,
+          button: 0
+        })
+      );
+      if (!isDir) {
+        // Covers re-opening the document that is already current, where
+        // the shell's active widget does not change.
+        this._shell.closePanels();
+        this._refreshNav();
+      }
+    }, 0);
+  };
+
+  /** Swallow real double taps on file rows so they don't open twice. */
+  private _onDblClickCapture = (e: MouseEvent): void => {
+    if (
+      this._settings.singleTapOpen &&
+      e.isTrusted &&
+      (e.target as HTMLElement).closest?.('.jp-DirListing-item')
+    ) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
+
+  private _onViewport = (): void => {
+    const vv = window.visualViewport;
+    if (!vv) {
+      return;
+    }
+    const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    document.documentElement.style.setProperty(
+      '--jpm-kb-offset',
+      `${Math.round(offset)}px`
+    );
+  };
+
+  private _onFocusIn = (e: FocusEvent): void => {
+    window.clearTimeout(this._blurTimer);
+    const t = e.target as HTMLElement;
+    this._setEditing(!!t.closest?.('#main .cm-editor'));
+  };
+
+  private _onFocusOut = (): void => {
+    window.clearTimeout(this._blurTimer);
+    this._blurTimer = window.setTimeout(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a?.closest?.('#main .cm-editor') && !a?.closest?.('.jpm-keybar')) {
+        this._setEditing(false);
+      }
+    }, 120);
+  };
+
+  private _setViewport(mobile: boolean): void {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'viewport';
+      document.head.appendChild(meta);
+    }
+    if (mobile) {
+      if (this._originalViewport === null) {
+        this._originalViewport = meta.content;
+      }
+      // viewport-fit: draw under the notch and use safe-area insets.
+      // interactive-widget: Android shrinks the layout when the keyboard opens.
+      // maximum-scale on iOS only: stops the zoom-on-focus jump while iOS
+      // still allows pinch zoom (Android would block pinch, so not there).
+      meta.content =
+        'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content' +
+        (isIOS ? ', maximum-scale=1' : '');
+    } else if (this._originalViewport !== null) {
+      meta.content = this._originalViewport;
+      this._originalViewport = null;
+    }
+  }
+
+  // ------------------------------------------------------------ header
+
+  private _buildHeader(): void {
+    this.header.titleButton.addEventListener('click', () => this.openTabs());
+    this.header.badgeButton.addEventListener('click', () => {
+      const w = this._bound;
+      const badge = w && this._boundProfile?.badge?.(w);
+      badge?.onClick?.();
+    });
+    this.header.kernelButton.addEventListener('click', () =>
+      this.openKernelSheet()
+    );
+    this.header.saveButton.addEventListener('click', () => {
+      void this.commands.execute('docmanager:save');
+    });
+  }
+
+  private _refreshHeader(): void {
+    const w = this._shell.currentWidget;
+    const dirty = !!w && /\bjp-mod-dirty\b/.test(w.title.className);
+    this.header.setTitle(w?.title.label ?? '', dirty);
+    const sc = sessionOf(w);
+    if (sc) {
+      this.header.setKernel(
+        sc.kernelDisplayName || 'No kernel',
+        sc.kernelDisplayStatus
+      );
+    } else {
+      this.header.setKernel(null, '');
+    }
+    this.header.setSaveVisible(
+      !!w && this.commands.isEnabled('docmanager:save')
+    );
+    const badge =
+      w && this._boundProfile?.badge ? this._boundProfile.badge(w) : null;
+    this.header.setBadge(badge);
+  }
+
+  // ------------------------------------------------------------ action bar
+
+  /** Pinned commands from settings for this file type, as actions. */
+  private _pinnedActions(w: Widget): IMobileAction[] | null {
+    const ids = this._settings.pinned?.[extensionOf(w)];
+    if (!ids || !ids.length) {
+      return null;
+    }
+    return ids
+      .filter(id => this.commands.hasCommand(id))
+      .map(id => {
+        const icon = this.commands.icon(id);
+        return {
+          id,
+          label: this.commands.label(id) || id,
+          caption: this.commands.caption(id) || undefined,
+          icon: icon instanceof LabIcon ? icon : runIcon,
+          execute: () => void this.commands.execute(id),
+          isToggled: () => this.commands.isToggled(id),
+          isEnabled: () => this.commands.isEnabled(id)
+        };
+      });
+  }
+
+  private _actions(): IMobileAction[] {
+    const w = this._bound;
+    if (!w || !this._boundProfile) {
+      return [];
+    }
+    return this._pinnedActions(w) ?? this._boundProfile.actions?.(w) ?? [];
+  }
+
+  private _refreshActions(): void {
+    if (!this._active) {
+      return;
+    }
+    const actions = this._actions();
+    const bar = this.actionbar;
+    bar.node.textContent = '';
+    for (const a of actions) {
+      const btn = bar.add(
+        makeButton(a.icon, a.label, {
+          showLabel: true,
+          className: `${a.primary ? 'jpm-primary' : ''} ${a.isToggled ? 'jpm-toggle' : ''}`
+        })
+      );
+      if (a.caption) {
+        btn.setAttribute('aria-label', a.caption);
+        btn.title = a.caption;
+      }
+      btn.dataset.action = a.id;
+      if (a.isToggled) {
+        const on = a.isToggled();
+        btn.classList.toggle('jpm-mod-on', on);
+        btn.setAttribute('aria-pressed', String(on));
+      }
+      if (a.isEnabled && !a.isEnabled()) {
+        btn.disabled = true;
+      }
+      btn.addEventListener('click', () => {
+        a.execute();
+        // Toggles and enablement may have changed.
+        this._refreshActions();
+      });
+    }
+    const panelOpen = document.body.classList.contains('jpm-mod-panel-open');
+    bar.setHidden(!actions.length || this._editing || panelOpen);
+    this.nav.setHidden(this._editing);
+  }
+
+  // ------------------------------------------------------------ nav
+
+  private _globalDestinations(): IMobileDestination[] {
+    return this._shell
+      .sideWidgets()
+      .filter(w => CHAT_PATTERN.test(w.id))
+      .slice(0, 1)
+      .map(w => ({
+        id: w.id,
+        label: 'Chat',
+        icon: w.title.icon instanceof LabIcon ? w.title.icon : listIcon
+      }));
+  }
+
+  private _docDestinations(): IMobileDestination[] {
+    const w = this._bound;
+    const fromProfile =
+      w && this._boundProfile?.destinations
+        ? this._boundProfile.destinations(w)
+        : [];
+    const exists = new Set(this._shell.sideWidgets().map(x => x.id));
+    return fromProfile.filter(d => exists.has(d.id));
+  }
+
+  /**
+   * The bar's contextual slot: a preferred document panel (e.g. a map's
+   * layers), else a chat, else the document's own panel, else Outline.
+   */
+  private _slot(): IMobileDestination | null {
+    const doc = this._docDestinations();
+    const global = this._globalDestinations();
+    const outline = this._shell.sideWidgets().some(w => w.id === 'table-of-contents')
+      ? [{ id: 'table-of-contents', label: 'Outline', icon: tocIcon }]
+      : [];
+    return (
+      doc.find(d => d.preferred) ?? global[0] ?? doc[0] ?? outline[0] ?? null
+    );
+  }
+
+  private _buildNav(): void {
+    const n = this.nav;
+    n.node.textContent = '';
+    n.add(
+      makeButton(notebookIcon, 'Document', { showLabel: true, target: 'doc' })
+    ).addEventListener('click', () => {
+      BottomSheet.closeAll();
+      this._shell.closePanels();
+      this._shell.currentWidget?.activate();
+      this._refreshNav();
+    });
+    n.add(
+      makeButton(folderIcon, 'Files', { showLabel: true, target: 'files' })
+    ).addEventListener('click', () => this._toggleSide('filebrowser'));
+    const slot = n.add(
+      makeButton(tocIcon, 'Outline', { showLabel: true, target: 'slot' })
+    );
+    slot.classList.add('jpm-slot');
+    slot.addEventListener('click', () => {
+      if (this._slotId) {
+        this._toggleSide(this._slotId);
+      }
+    });
+    const tabs = n.add(
+      makeButton(tabIcon, 'Tabs', { showLabel: true, target: 'tabs' })
+    );
+    this._tabsBadge.className = 'jpm-badge';
+    tabs.querySelector('.jpm-btn-icon')?.appendChild(this._tabsBadge);
+    tabs.addEventListener('click', () => this.openTabs());
+    n.add(
+      makeButton(ellipsesIcon, 'More', { showLabel: true, target: 'more' })
+    ).addEventListener('click', () => this.openMore());
+  }
+
+  private _toggleSide(id: string): void {
+    BottomSheet.closeAll();
+    const w = this._shell.sideWidgets().find(x => x.id === id);
+    if (!w) {
+      return;
+    }
+    if (w.isVisible) {
+      this._shell.closePanels();
+      this._shell.currentWidget?.activate();
+    } else {
+      this._shell.showPanel(id);
+    }
+    this._refreshNav();
+  }
+
+  private _refreshNav(): void {
+    if (!this._active) {
+      return;
+    }
+    // Contextual slot (Outline, Chat, Layers, ...)
+    const slot = this._slot();
+    this._slotId = slot?.id ?? null;
+    const slotBtn = this.nav.node.querySelector<HTMLButtonElement>('.jpm-slot');
+    if (slotBtn) {
+      slotBtn.style.display = slot ? '' : 'none';
+      if (slot && slotBtn.dataset.for !== slot.id) {
+        slotBtn.dataset.for = slot.id;
+        const host = slotBtn.querySelector('.jpm-btn-icon') as HTMLElement;
+        host.textContent = '';
+        (slot.icon ?? listIcon).element({ container: host });
+        (slotBtn.querySelector('.jpm-btn-label') as HTMLElement).textContent =
+          slot.label;
+        slotBtn.setAttribute('aria-label', slot.label);
+        slotBtn.title = slot.label;
+      }
+    }
+
+    const open = this._shell.openPanel();
+    const target = !open
+      ? 'doc'
+      : open.id === 'filebrowser'
+        ? 'files'
+        : open.id === this._slotId
+          ? 'slot'
+          : 'more';
+    document.body.classList.toggle('jpm-mod-panel-open', target !== 'doc');
+    this._refreshActions();
+    this.nav.setActive(target);
+    const count = this._shell.mainWidgets().length;
+    this._tabsBadge.textContent = count > 1 ? String(count) : '';
+    this._tabsBadge.style.display = count > 1 ? '' : 'none';
+    // The "Document" item mirrors the current document's icon.
+    const docIcon = this.nav.node.querySelector(
+      '[data-target="doc"] .jpm-btn-icon'
+    );
+    const icon = this._shell.currentWidget?.title.icon;
+    if (docIcon && icon instanceof LabIcon) {
+      docIcon.textContent = '';
+      icon.element({ container: docIcon as HTMLElement });
+    }
+  }
+
+  // ------------------------------------------------------------ keyboard bar
+
+  private _buildKeybar(): void {
+    const kb = this.keybar;
+    kb.className = 'jpm-keybar';
+    kb.setAttribute('role', 'toolbar');
+    kb.setAttribute('aria-label', 'Extra keys');
+    const scroller = document.createElement('div');
+    scroller.className = 'jpm-keybar-keys';
+    for (const k of KEYBAR_KEYS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'jpm-key';
+      b.textContent = k.label;
+      b.setAttribute('aria-label', k.aria ?? k.label);
+      this._bindKey(b, () => this._pressKey(k));
+      scroller.appendChild(b);
+    }
+    const run = makeButton(runIcon, 'Run', { className: 'jpm-key jpm-key-run' });
+    this._bindKey(run, () => {
+      const w = this._bound;
+      const fn = w && this._boundProfile?.keyboardRun?.(w);
+      fn?.();
+    });
+    kb.append(scroller, run);
+    document.body.appendChild(kb);
+  }
+
+  /**
+   * Act on pointerdown and cancel the default so the editor keeps focus and
+   * the on-screen keyboard stays open.
+   */
+  private _bindKey(b: HTMLElement, fn: () => void): void {
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      fn();
+    });
+    b.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', e => {
+      if ((e as MouseEvent).detail === 0) {
+        fn(); // keyboard activation (Enter/Space)
+      }
+    });
+  }
+
+  private _pressKey(k: (typeof KEYBAR_KEYS)[number]): void {
+    const target = document.activeElement as HTMLElement | null;
+    if (!target?.closest('.cm-editor')) {
+      return;
+    }
+    if (k.text) {
+      document.execCommand('insertText', false, k.text);
+      return;
+    }
+    const keyCodes: Record<string, number> = {
+      Tab: 9,
+      Escape: 27,
+      ArrowLeft: 37,
+      ArrowUp: 38,
+      ArrowRight: 39,
+      ArrowDown: 40
+    };
+    for (const type of ['keydown', 'keyup']) {
+      const ev = new KeyboardEvent(type, {
+        key: k.key,
+        code: k.key,
+        shiftKey: !!k.shift,
+        bubbles: true,
+        cancelable: true
+      });
+      // Lumino keybindings still read keyCode.
+      Object.defineProperty(ev, 'keyCode', { get: () => keyCodes[k.key!] });
+      Object.defineProperty(ev, 'which', { get: () => keyCodes[k.key!] });
+      target.dispatchEvent(ev);
+    }
+  }
+
+  private _setEditing(on: boolean): void {
+    const show =
+      on && this._active && this._settings.keyboardBar && this._coarse.matches;
+    document.body.classList.toggle('jpm-mod-keyboard', show);
+    const w = this._bound;
+    const run = w && this._boundProfile?.keyboardRun?.(w);
+    this.keybar.querySelector<HTMLElement>('.jpm-key-run')!.style.display = run
+      ? ''
+      : 'none';
+    if (show) {
+      this._onViewport();
+    }
+    if (show !== this._editing) {
+      this._editing = show;
+      this._refreshActions();
+      this._editingChanged.emit(show);
+    }
+  }
+
+  // ------------------------------------------------------------ text size
+
+  private _applyScale(): void {
+    document.body.style.setProperty('--jpm-scale', String(this._scale));
+  }
+
+  private _stepScale(dir: number): number {
+    const i = SCALES.indexOf(this._scale);
+    const next = SCALES[Math.min(SCALES.length - 1, Math.max(0, i + dir))];
+    this._scale = next;
+    store(SCALE_KEY, String(next));
+    this._applyScale();
+    // Editors cache line heights; nudge them to re-measure.
+    window.dispatchEvent(new Event('resize'));
+    return next;
+  }
+
+  private _renderScaleRow(): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'jpm-sheet-row jpm-stepper';
+    const label = document.createElement('span');
+    label.className = 'jpm-stepper-label';
+    label.textContent = 'Text size';
+    const minus = document.createElement('button');
+    minus.className = 'jpm-stepper-btn';
+    minus.setAttribute('aria-label', 'Smaller text');
+    minus.innerHTML = '<span style="font-size:13px">A</span>−';
+    const value = document.createElement('span');
+    value.className = 'jpm-stepper-value';
+    value.setAttribute('aria-live', 'polite');
+    const plus = document.createElement('button');
+    plus.className = 'jpm-stepper-btn';
+    plus.setAttribute('aria-label', 'Larger text');
+    plus.innerHTML = '<span style="font-size:19px">A</span>+';
+    const show = (v: number) => {
+      value.textContent = `${Math.round(v * 100)}%`;
+      minus.disabled = v <= SCALES[0];
+      plus.disabled = v >= SCALES[SCALES.length - 1];
+    };
+    minus.addEventListener('click', () => show(this._stepScale(-1)));
+    plus.addEventListener('click', () => show(this._stepScale(1)));
+    show(this._scale);
+    row.append(label, minus, value, plus);
+    return row;
+  }
+
+  // ------------------------------------------------------------ pill
+
+  /** When a small screen is showing the desktop layout, offer a way back. */
+  private _refreshPill(): void {
+    const show = !this._active && this.screenIsSmall;
+    if (show && !this._pill) {
+      const pill = document.createElement('button');
+      pill.className = 'jpm-pill';
+      pill.textContent = 'Mobile layout';
+      pill.addEventListener('click', () =>
+        this.setOverride(this._settings.mode === 'auto' ? null : 'mobile')
+      );
+      document.body.appendChild(pill);
+      this._pill = pill;
+    } else if (!show && this._pill) {
+      this._pill.remove();
+      this._pill = null;
+    }
+  }
+
+  // ------------------------------------------------------------ sheets
+
+  openTabs(): void {
+    const current = this._shell.currentWidget;
+    const items = this._shell.mainWidgets().map(w => ({
+      label: w.title.label || w.id,
+      detail: /\bjp-mod-dirty\b/.test(w.title.className) ? 'Unsaved' : undefined,
+      icon: w.title.icon instanceof LabIcon ? w.title.icon : fileIcon,
+      active: w === current,
+      action: () => {
+        this._shell.closePanels();
+        this._shell.activate(w.id);
+      },
+      trailing: w.title.closable
+        ? {
+            icon: closeIcon,
+            label: `Close ${w.title.label}`,
+            action: () => w.close()
+          }
+        : undefined
+    }));
+    this.openSheet('Open documents', [
+      { items },
+      {
+        title: 'New',
+        items: [
+          { label: 'New notebook', icon: notebookIcon, command: 'notebook:create-new' },
+          { label: 'New terminal', icon: terminalIcon, command: 'terminal:create-new' },
+          { label: 'Launcher', icon: launcherIcon, command: 'launcher:create' }
+        ]
+      }
+    ]);
+  }
+
+  /** Kernel actions through the Kernel menu's commands: any kernel document. */
+  openKernelSheet(): void {
+    const sc = sessionOf(this._shell.currentWidget);
+    this.openSheet(sc?.kernelDisplayName ?? 'Kernel', [
+      {
+        items: [
+          { label: 'Interrupt', icon: stopIcon, command: 'kernelmenu:interrupt' },
+          { label: 'Restart', icon: refreshIcon, command: 'kernelmenu:restart' },
+          { label: 'Restart and run all', icon: fastForwardIcon, command: 'runmenu:restart-and-run-all' },
+          { label: 'Change kernel', icon: kernelIcon, command: 'kernelmenu:change' },
+          { label: 'Shut down kernel', icon: closeIcon, command: 'kernelmenu:shutdown', danger: true }
+        ]
+      }
+    ]);
+  }
+
+  openPanels(): void {
+    const items = this._shell.sideWidgets().map(w => ({
+      label: w.title.caption || w.title.label || w.id,
+      icon: w.title.icon instanceof LabIcon ? w.title.icon : listIcon,
+      action: () => {
+        this._shell.showPanel(w.id);
+        this._refreshNav();
+      }
+    }));
+    this.openSheet('Panels', [{ items }]);
+  }
+
+  openMore(): void {
+    const w = this._bound;
+    const sections: IMobileMenuSection[] =
+      w && this._boundProfile?.menu ? [...this._boundProfile.menu(w)] : [];
+    const side = new Set(this._shell.sideWidgets().map(x => x.id));
+    // Destinations that didn't get the bar slot.
+    const extraPanels = [
+      ...this._docDestinations(),
+      ...this._globalDestinations(),
+      { id: 'table-of-contents', label: 'Outline', icon: tocIcon },
+      { id: 'jp-running-sessions', label: 'Running sessions', icon: runningIcon },
+      { id: 'jp-property-inspector', label: 'Property inspector', icon: inspectorIcon },
+      { id: 'jp-debugger-sidebar', label: 'Debugger', icon: bugIcon }
+    ].filter(
+      (d, i, all) =>
+        side.has(d.id) &&
+        d.id !== this._slotId &&
+        all.findIndex(x => x.id === d.id) === i
+    );
+    sections.push(
+      {
+        title: 'File',
+        items: [
+          { label: 'Save', icon: saveIcon, command: 'docmanager:save' },
+          { label: 'Rename', icon: editIcon, command: 'docmanager:rename' },
+          { label: 'Download', icon: downloadIcon, command: 'docmanager:download' },
+          { label: 'New notebook', icon: notebookIcon, command: 'notebook:create-new' },
+          { label: 'New terminal', icon: terminalIcon, command: 'terminal:create-new' }
+        ]
+      },
+      {
+        title: 'Tools',
+        items: [
+          ...extraPanels.map(d => ({
+            label: d.label,
+            icon: d.icon,
+            action: () => this._toggleSide(d.id)
+          })),
+          { label: 'Find in document', icon: searchIcon, command: 'documentsearch:start' },
+          { label: 'Command palette', icon: paletteIcon, command: 'apputils:activate-command-palette' },
+          { label: 'All panels…', icon: extensionIcon, action: () => this.openPanels() },
+          { label: 'Settings', icon: settingsIcon, command: 'settingeditor:open' }
+        ]
+      },
+      {
+        title: 'Display',
+        items: [
+          { label: 'Text size', render: () => this._renderScaleRow() },
+          {
+            label: 'Switch to desktop layout',
+            detail: 'On this device. Use the "Mobile layout" button to return.',
+            action: () => this.setOverride('desktop')
+          }
+        ]
+      }
+    );
+    this.openSheet('More', sections);
+  }
+}

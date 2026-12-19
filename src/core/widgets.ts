@@ -1,5 +1,6 @@
 import { Widget } from '@lumino/widgets';
 import { LabIcon, caretDownIcon, saveIcon } from '@jupyterlab/ui-components';
+import { IMobileBadge } from '../tokens';
 
 /** Build a touch-sized button with an icon and an optional visible label. */
 export function makeButton(
@@ -39,7 +40,7 @@ export class MobileHeader extends Widget {
   readonly titleButton: HTMLButtonElement;
   readonly kernelButton: HTMLButtonElement;
   readonly saveButton: HTMLButtonElement;
-  readonly autorunPill: HTMLButtonElement;
+  readonly badgeButton: HTMLButtonElement;
   private _label: HTMLSpanElement;
   private _dirty: HTMLSpanElement;
   private _kernelName: HTMLSpanElement;
@@ -76,16 +77,14 @@ export class MobileHeader extends Widget {
 
     this.saveButton = makeButton(saveIcon, 'Save', { className: 'jpm-save' });
 
-    this.autorunPill = document.createElement('button');
-    this.autorunPill.type = 'button';
-    this.autorunPill.className = 'jpm-autorun-pill';
-    this.autorunPill.textContent = 'Autorun';
-    this.autorunPill.setAttribute('aria-label', 'Autorun is on. Tap to turn it off.');
-    this.autorunPill.style.display = 'none';
+    this.badgeButton = document.createElement('button');
+    this.badgeButton.type = 'button';
+    this.badgeButton.className = 'jpm-badge-pill';
+    this.badgeButton.style.display = 'none';
 
     this.node.append(
       this.titleButton,
-      this.autorunPill,
+      this.badgeButton,
       this.kernelButton,
       this.saveButton
     );
@@ -111,8 +110,14 @@ export class MobileHeader extends Widget {
     this.kernelButton.title = `${name} — ${status}`;
   }
 
-  setAutorun(on: boolean): void {
-    this.autorunPill.style.display = on ? '' : 'none';
+  /** A profile's status badge (e.g. "Autorun"), or null to hide it. */
+  setBadge(badge: IMobileBadge | null): void {
+    this.badgeButton.style.display = badge ? '' : 'none';
+    if (badge) {
+      this.badgeButton.textContent = badge.label;
+      this.badgeButton.setAttribute('aria-label', badge.caption ?? badge.label);
+      this.badgeButton.title = badge.caption ?? badge.label;
+    }
   }
 
   setSaveVisible(visible: boolean): void {

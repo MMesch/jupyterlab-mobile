@@ -1291,7 +1291,7 @@ body.jp-mod-mobile .jp-Notebook.jp-mod-editMode .jp-Cell.jp-mod-active .jpm-i-do
   height: 16px;
 }
 
-.jpm-autorun-pill {
+.jpm-badge-pill {
   appearance: none;
   flex: none;
   height: 28px;
