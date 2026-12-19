@@ -52,8 +52,13 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   notice. After a kernel restart it starts again from the top. A header
   pill shows it's on; tap the pill to turn it off.
 * **Extra keys bar** above the on-screen keyboard while you edit: Esc, Tab
-  (completion or indent, as on desktop), ⇧Tab (tooltip), arrow keys, the
-  common code symbols, and Run. Tapping a key keeps the keyboard open.
+  (completion, or indent where there's nothing to complete), ⇧Tab
+  (documentation), ↶ undo, ↷ redo, arrow keys, #⇆ (comment or uncomment),
+  the common code symbols, and Run. Tapping a key keeps the keyboard open.
+  Completion rows are 44px tall, and tapping one inserts it. The
+  documentation tooltip spans the screen at up to half its height and closes
+  when you tap elsewhere. Code editors tell phone keyboards not to
+  autocorrect, capitalise or spellcheck.
 * **Notebook readability:** prompts move above the cell as a small `[3]:`, so
   the code gets the full width. Long output lines and wide tables scroll
   inside the output rather than widening the page. Images scale down to fit.
@@ -90,6 +95,86 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
 All of the styling is under `body.jp-mod-mobile`. Colours come from
 JupyterLab theme variables, so light, dark and high-contrast themes work.
 
+## Works with other apps
+
+Documents without their own mobile support get a **generic profile**. It
+turns the document's toolbar into the action bar: the first four buttons,
+then a Tools sheet for the rest. If the toolbar holds things that aren't
+buttons (dropdowns, inputs), it stays visible instead, so nothing becomes
+unreachable. More → "Show document toolbar" brings the original back.
+
+This is tested with **JupyterGIS** (0.19). Its toolbar becomes Layer
+browser · Add layer · Search · Identify · Tools, and its own bottom drawer
+(layers, annotations, identified features) works as is.
+
+To choose the buttons yourself, use the `pinned` setting (by file type,
+command ids):
+
+```json
+{ "pinned": { ".jgis": ["jupytergis:identify", "jupytergis:addMarker", "jupytergis:togglePanel"] } }
+```
+
+## For app developers: a mobile profile
+
+An extension can describe its document type's phone layout through the
+`IMobileLayout` token (see `src/tokens.ts`). Make the dependency
+optional, so your extension works without this one:
+
+```ts
+import { IMobileLayout } from 'jupyterlab-mobile';
+
+const plugin = {
+  id: 'my-app:mobile',
+  autoStart: true,
+  optional: [IMobileLayout],
+  activate: (app, mobile: IMobileLayout | null) => {
+    mobile?.registerProfile({
+      id: 'my-app',
+      rank: 50,
+      matches: w => w instanceof MyDocumentWidget,
+      actions: w => [
+        { id: 'identify', label: 'Identify', icon: myIcon,
+          isToggled: () => app.commands.isToggled('my-app:identify'),
+          execute: () => app.commands.execute('my-app:identify') }
+      ],
+      destinations: () => [{ id: 'my-app-layers', label: 'Layers', preferred: true }],
+      setup: w => { /* hide your toolbar, adapt your widget */ },
+      teardown: w => { /* undo setup when the mobile layout ends */ }
+    });
+  }
+};
+```
+
+In your extension's package.json, list `jupyterlab-mobile` under
+`jupyterlab.sharedPackages` with `{ "bundled": false, "singleton": true }`.
+That way both extensions share one copy of the token.
+
+Profile hooks, all optional: `setup` / `teardown` (once per document while
+mobile is on), `activate` / `deactivate` (the document became current or
+stopped being current), `actions` (the action bar), `menu` (sections at the
+top of More), `destinations` (side panels for the bottom bar's contextual
+slot; `preferred` wins over a chat), `keyboardRun` (what Run on the
+extra-keys bar does), and `badge` (a status pill in the header). The
+highest `rank` that `matches` wins. The generic profile has rank -1000.
+
+## How it's built
+
+```
+src/
+  tokens.ts            public API: IMobileLayout, IMobileProfile, ...
+  core/adapter.ts      IShellAdapter + LabShellAdapter (the only JupyterLab-shell code)
+  core/layout.ts       the frame: header, bottom bar, action bar, sheets, extra keys, viewport
+  core/sheet.ts        bottom sheets
+  core/viewer.ts       full-screen image viewer
+  core/widgets.ts      header, bars, extra-key definitions
+  profiles/generic.ts  any document: toolbar -> action bar
+  profiles/notebook.ts notebooks: notebook bar, cell menu, Outline, Autorun badge
+  profiles/notebook-cells.ts  per-cell actions and Autorun
+```
+
+A Notebook 7 adapter would implement `IShellAdapter` for its shell. The
+core and the profiles stay as they are.
+
 ## Install
 
 ```bash
@@ -115,6 +200,25 @@ Then open JupyterLab on a phone, or narrow a desktop window below 768px.
 Commands in the command palette: *Use Mobile Layout on This Device* (toggle)
 and *Mobile Layout: Follow Screen Size on This Device*.
 
+## Tests and CI
+
+`ui-tests/run_all.sh` starts a throwaway JupyterLab, copies
+`ui-tests/fixtures/` into it and runs every suite (89 checks). It needs
+`pip install playwright ipykernel` and `python -m playwright install
+chromium`. The JupyterGIS suite runs if `jupytergis` is installed. See
+`ui-tests/README.md`.
+
+GitHub Actions (`.github/workflows/`):
+* `build.yml` runs on every push and pull request. It builds the extension,
+  wheel and standalone installer, then runs the UI tests twice: with plain
+  JupyterLab and with JupyterGIS. Screenshots are uploaded on failure.
+* `release.yml` runs when you push a tag like `v0.4.0`. It builds and
+  creates a GitHub release with the wheel and `install_jupyterlab_mobile.py`
+  attached, using that version's section of CHANGELOG.md as the notes. The
+  tag must match `package.json`.
+
+For testing on a real phone, see PHONE_TESTING.md.
+
 ## Develop
 
 ```bash
@@ -137,7 +241,8 @@ build works without network access to look up `@jupyterlab/core-meta`.
 
 ## Known limitations
 
-* Tested in Chromium with mobile emulation against JupyterLab 4.7:
+* Tested in Chromium with mobile emulation against JupyterLab 4.7 (with and
+  without jupyter-collaboration):
   390×844 portrait, 844×390 landscape, an 820×1180 touch tablet, and desktop
   windows (mouse) at 700, 860 and 1280px. Also tested with Jupyter AI 3.3 /
   jupyterlab-chat 0.26 and the three bundled themes. See `ui-tests/`. It

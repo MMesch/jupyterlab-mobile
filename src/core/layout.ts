@@ -42,7 +42,13 @@ import {
 import { IShellAdapter } from './adapter';
 import { BottomSheet } from './sheet';
 import { ImageViewer, imageForTap } from './viewer';
-import { ButtonBar, KEYBAR_KEYS, MobileHeader, makeButton } from './widgets';
+import {
+  ButtonBar,
+  IKeybarKey,
+  KEYBAR_KEYS,
+  MobileHeader,
+  makeButton
+} from './widgets';
 
 /** Per-device override kept in localStorage: 'mobile' | 'desktop'. */
 const OVERRIDE_KEY = 'jupyterlab-mobile:override';
@@ -836,7 +842,7 @@ export class MobileLayout implements IMobileLayout {
     });
   }
 
-  private _pressKey(k: (typeof KEYBAR_KEYS)[number]): void {
+  private _pressKey(k: IKeybarKey): void {
     const target = document.activeElement as HTMLElement | null;
     if (!target?.closest('.cm-editor')) {
       return;
@@ -845,25 +851,35 @@ export class MobileLayout implements IMobileLayout {
       document.execCommand('insertText', false, k.text);
       return;
     }
-    const keyCodes: Record<string, number> = {
-      Tab: 9,
-      Escape: 27,
-      ArrowLeft: 37,
-      ArrowUp: 38,
-      ArrowRight: 39,
-      ArrowDown: 40
+    // CodeMirror's "Mod" is Cmd where navigator.platform says Mac, else Ctrl.
+    const apple = /Mac/.test(navigator.platform);
+    const key = apple && k.mac ? k.mac.key : k.key!;
+    const shift = apple && k.mac ? !!k.mac.shift : !!k.shift;
+    const codes: Record<string, [string, number]> = {
+      Tab: ['Tab', 9],
+      Escape: ['Escape', 27],
+      ArrowLeft: ['ArrowLeft', 37],
+      ArrowUp: ['ArrowUp', 38],
+      ArrowRight: ['ArrowRight', 39],
+      ArrowDown: ['ArrowDown', 40],
+      z: ['KeyZ', 90],
+      y: ['KeyY', 89],
+      '/': ['Slash', 191]
     };
+    const [code, keyCode] = codes[key] ?? [key, 0];
     for (const type of ['keydown', 'keyup']) {
       const ev = new KeyboardEvent(type, {
-        key: k.key,
-        code: k.key,
-        shiftKey: !!k.shift,
+        key: shift && key.length === 1 ? key.toUpperCase() : key,
+        code,
+        shiftKey: shift,
+        ctrlKey: !!k.mod && !apple,
+        metaKey: !!k.mod && apple,
         bubbles: true,
         cancelable: true
       });
       // Lumino keybindings still read keyCode.
-      Object.defineProperty(ev, 'keyCode', { get: () => keyCodes[k.key!] });
-      Object.defineProperty(ev, 'which', { get: () => keyCodes[k.key!] });
+      Object.defineProperty(ev, 'keyCode', { get: () => keyCode });
+      Object.defineProperty(ev, 'which', { get: () => keyCode });
       target.dispatchEvent(ev);
     }
   }

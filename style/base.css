@@ -334,7 +334,7 @@ body.jp-mod-mobile.jpm-mod-keyboard .jpm-keybar {
 .jpm-key {
   appearance: none;
   flex: none;
-  min-width: 38px;
+  min-width: 40px;
   height: 34px;
   padding: 0 8px;
   border: 0;
@@ -1013,12 +1013,37 @@ body.jp-mod-mobile .jp-Completer {
   max-width: calc(100vw - 16px);
 }
 
-body.jp-mod-mobile .jp-Completer-item {
-  min-height: 36px;
+/* Completion list: rows you can tap, readable text. Tapping a row inserts
+   it and keeps the keyboard up (JupyterLab handles the tap). */
+body.jp-mod-mobile .jp-Completer {
+  max-width: calc(100vw - 16px);
+  max-height: 40vh;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 
+body.jp-mod-mobile .jp-Completer-item {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+body.jp-mod-mobile .jp-Completer-item .jp-Completer-match {
+  padding: 0 10px;
+}
+
+/* Documentation tooltip (⇧Tab): full width, at most half the screen,
+   scrolls inside. Tap anywhere else to close it. */
 body.jp-mod-mobile .jp-Tooltip {
-  max-width: calc(100vw - 16px) !important;
+  left: 8px !important;
+  right: 8px !important;
+  width: auto !important;
+  max-width: none !important;
+  max-height: 45vh !important;
+  overflow: auto !important;
+  overscroll-behavior: contain;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  font-size: 13px;
 }
 
 /* File editor, console and terminal */

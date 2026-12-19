@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0
+* Restructured into a core, a JupyterLab shell adapter and per-document
+  profiles, with a public `IMobileLayout` API (`registerProfile`) for other
+  extensions.
+* Generic profile: any app's toolbar becomes the mobile action bar (first
+  four buttons, then a Tools sheet). Tested with JupyterGIS 0.19.
+* `pinned` setting: choose the action-bar commands per file type.
+* The bottom bar's contextual slot is chosen per document: a preferred
+  panel (e.g. a map's layers), else Chat, else the document's panel (e.g.
+  Outline).
+* Kernel sheet uses the Kernel menu's commands, so it works for consoles too.
+* Extra keys: ↶ undo, ↷ redo, #⇆ comment/uncomment. Completion rows are
+  44px and tappable. The documentation tooltip (⇧Tab) is full width, at most
+  half the screen tall, and closes when you tap elsewhere.
+* CI: GitHub Actions build and UI tests (with and without JupyterGIS), and
+  tag-triggered releases with the wheel and the standalone installer.
+* Tests: `t_editing.py` (16 checks) and `t_gis_mobile.py` (12 checks).
+  `ui-tests/run_all.sh` uses a throwaway server and fixtures.
+* PHONE_TESTING.md: a 15-minute checklist for real devices.
+
 ## 0.3.0
 * Cell actions moved onto the cells: ▶ Run on every code cell (■ Stop while
   it runs), and Edit/Done and ⋯ on the active cell, including markdown. No

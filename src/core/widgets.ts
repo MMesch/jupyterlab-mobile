@@ -153,14 +153,32 @@ export class ButtonBar extends Widget {
   }
 }
 
+/** A key of the extra-keys bar. */
+export interface IKeybarKey {
+  label: string;
+  /** KeyboardEvent.key to send (Tab, Escape, ArrowLeft, z, /, ...). */
+  key?: string;
+  /** Text to insert instead of a key press. */
+  text?: string;
+  shift?: boolean;
+  /** Ctrl (Cmd on Apple platforms), like CodeMirror's "Mod". */
+  mod?: boolean;
+  /** Use a different key on Apple platforms (redo is Mod-Shift-z there). */
+  mac?: { key: string; shift?: boolean };
+  aria?: string;
+}
+
 /** Keys that phone keyboards hide behind several taps. */
-export const KEYBAR_KEYS: { label: string; key?: string; text?: string; shift?: boolean; aria?: string }[] = [
+export const KEYBAR_KEYS: IKeybarKey[] = [
   { label: 'Esc', key: 'Escape', aria: 'Escape' },
-  { label: 'Tab', key: 'Tab', aria: 'Tab (complete or indent)' },
-  { label: '⇧Tab', key: 'Tab', shift: true, aria: 'Shift Tab (tooltip)' },
+  { label: 'Tab', key: 'Tab', aria: 'Tab: complete, or indent' },
+  { label: '⇧Tab', key: 'Tab', shift: true, aria: 'Shift Tab: show documentation' },
+  { label: '↶', key: 'z', mod: true, aria: 'Undo' },
+  { label: '↷', key: 'y', mod: true, mac: { key: 'z', shift: true }, aria: 'Redo' },
   { label: '←', key: 'ArrowLeft', aria: 'Cursor left' },
   { label: '→', key: 'ArrowRight', aria: 'Cursor right' },
   { label: '↑', key: 'ArrowUp', aria: 'Cursor up' },
   { label: '↓', key: 'ArrowDown', aria: 'Cursor down' },
+  { label: '#⇆', key: '/', mod: true, aria: 'Comment or uncomment lines' },
   ...['(', ')', '[', ']', '{', '}', ':', '=', '_', '"', "'", '#', '.', ',', '+', '-', '*', '/', '<', '>', '!', '|', '\\', '@', '%'].map(c => ({ label: c, text: c }))
 ];

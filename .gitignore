@@ -8,3 +8,4 @@ jupyterlab_mobile/labextension/
 .yarn/
 *.egg-info/
 ui-tests/screenshots/
+/install_jupyterlab_mobile.py
