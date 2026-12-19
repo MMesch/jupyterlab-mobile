@@ -19,6 +19,7 @@ Suites (each prints PASS/FAIL lines and exits non-zero on failure):
 | `t_autorun.py` | 15 | Autorun order, error stop, no re-runs, restart |
 | `t_editing.py` | 16 | completion, tooltip, undo/redo, comment, indent, Esc, no autocorrect |
 | `t_gis_mobile.py` | 12 | JupyterGIS through the generic profile, pinned commands |
+| `t_jupyterlite.py` | 14 | inside a JupyterLite site; run with `run_jupyterlite.sh` (needs `jupyterlite-core jupyterlite-pyodide-kernel jupyter_server`) |
 
 Exploratory scripts that print measurements and take screenshots, rather
 than pass/fail: `t_themes.py` (contrast in three themes), `t_fonts.py`,

@@ -68,3 +68,23 @@ jobs:
         with:
           name: screenshots-${{ matrix.name }}
           path: ui-tests/screenshots/
+
+  jupyterlite:
+    needs: build
+    runs-on: ubuntu-latest
+    name: UI tests (JupyterLite)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Install JupyterLite and test tools
+        run: |
+          python -m pip install jupyterlite-core jupyterlite-pyodide-kernel jupyter_server playwright
+          python -m playwright install --with-deps chromium
+      - name: Build a JupyterLite site with the wheel and test it
+        run: WHEEL="$(ls dist/*.whl)" ui-tests/run_jupyterlite.sh

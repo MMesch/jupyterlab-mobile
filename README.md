@@ -184,6 +184,30 @@ jupyter labextension list              # should show jupyterlab-mobile enabled
 
 Then open JupyterLab on a phone, or narrow a desktop window below 768px.
 
+### JupyterLite
+
+JupyterLite bundles extensions when the site is built, so add the extension
+before `jupyter lite build`. Either install the wheel in the environment
+you build from:
+
+```bash
+pip install jupyterlab_mobile-0.4.0-py3-none-any.whl
+jupyter lite build --contents <your-notebooks> --output-dir _output
+```
+
+or, without installing anything, point the build at the wheel in
+`jupyter_lite_config.json` next to where you build:
+
+```json
+{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.4.0-py3-none-any.whl"] } }
+```
+
+Check that `_output/extensions/jupyterlab-mobile/` exists, then serve
+`_output` as before. The mobile layout applies to the JupyterLab interface
+(`/lab/`). JupyterLite's Notebook-style interface (`/notebooks/`) is left
+unchanged. Tested with JupyterLite 0.9 (JupyterLab 4.7) and the Pyodide
+kernel; see `ui-tests/run_jupyterlite.sh`.
+
 ## Settings (Settings → Settings Editor → Mobile layout)
 
 | Setting | Default | |
