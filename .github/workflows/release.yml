@@ -1,0 +1,51 @@
+name: Release
+
+# Push a tag like v0.4.0 to publish a GitHub release with the wheel and the
+# standalone installer attached.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Check the tag matches package.json
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1
+          fi
+      - name: Build
+        run: |
+          python -m pip install "jupyterlab>=4.2,<5" build
+          npm ci
+          ./build.sh
+          python -m build --wheel
+          python scripts/make_installer.py jupyterlab_mobile/labextension \
+            dist/install_jupyterlab_mobile.py "${GITHUB_REF_NAME#v}"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '
+            $0 == v {on=1; next}
+            /^## / && on {exit}
+            on {print}
+          ' CHANGELOG.md > notes.md
+          cat notes.md
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.whl dist/install_jupyterlab_mobile.py \
+            --title "jupyterlab-mobile ${GITHUB_REF_NAME#v}" --notes-file notes.md

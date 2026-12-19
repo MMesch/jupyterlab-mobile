@@ -63,3 +63,5 @@ with phone() as pg:
     pg.locator('#jpm-cellbar button', has_text="Add cell").count()
     check("no page errors", not errors(pg), errors(pg)[:2])
 print(f"{sum(res)}/{len(res)} passed")
+import sys
+sys.exit(0 if all(res) else 1)

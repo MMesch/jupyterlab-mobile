@@ -65,3 +65,5 @@ with phone(width=1280, height=800) as pg:
     pg.goto(f"{BASE}/lab/tree/map.jGIS"); pg.wait_for_timeout(6000)
     check("desktop: JupyterGIS toolbar visible", pg.evaluate("[...document.querySelectorAll('.jGIS-toolbar-widget')].some(t => !t.classList.contains('lm-mod-hidden') && t.getBoundingClientRect().height > 20)"))
 print(f"{sum(res)}/{len(res)} passed")
+import sys
+sys.exit(0 if all(res) else 1)

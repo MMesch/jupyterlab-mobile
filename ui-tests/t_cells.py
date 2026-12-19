@@ -53,3 +53,5 @@ with phone() as pg:
     check("action row does not cover code", nb("[...p.querySelectorAll('.jp-CodeCell')].every(c => { const h=c.querySelector('.jpm-cellhead').getBoundingClientRect(); const e=c.querySelector('.jp-InputArea-editor').getBoundingClientRect(); return h.bottom <= e.top + 1; })"))
     check("no page errors", not errors(pg), errors(pg)[:2])
 print(f"{sum(res)}/{len(res)} passed")
+import sys
+sys.exit(0 if all(res) else 1)

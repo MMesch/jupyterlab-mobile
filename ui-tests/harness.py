@@ -3,10 +3,16 @@ import json, os, time
 from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 
-BASE = "http://localhost:8899"
-SHOTS = "screenshots"
+# Configure with environment variables (defaults suit ui-tests/run_all.sh):
+#   JUPYTER_BASE  server URL, started with no token  (http://localhost:8899)
+#   CHROME_PATH   a Chrome/Chromium binary; unset = Playwright's own Chromium
+#   SHOTS_DIR     where screenshots go             (ui-tests/screenshots)
+HERE = os.path.dirname(os.path.abspath(__file__))
+BASE = os.environ.get("JUPYTER_BASE", "http://localhost:8899").rstrip("/")
+SHOTS = os.environ.get("SHOTS_DIR", os.path.join(HERE, "screenshots"))
+CHROME = os.environ.get("CHROME_PATH") or None
 os.makedirs(SHOTS, exist_ok=True)
-SETTINGS = os.path.expanduser("~/.jupyter/lab/user-settings")
+SETTINGS = os.environ.get("JUPYTERLAB_SETTINGS_DIR") or os.path.expanduser("~/.jupyter/lab/user-settings")
 IPHONE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
              "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
 
@@ -30,7 +36,7 @@ def set_mobile(**kw):
 @contextmanager
 def phone(width=390, height=844, ios=False, scale=2):
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+        b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
         kw = dict(viewport={"width": width, "height": height}, device_scale_factor=scale,
                   is_mobile=True, has_touch=True)
         if ios:

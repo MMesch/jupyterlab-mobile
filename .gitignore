@@ -7,3 +7,4 @@ jupyterlab_mobile/_version.py
 jupyterlab_mobile/labextension/
 .yarn/
 *.egg-info/
+ui-tests/screenshots/

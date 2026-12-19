@@ -1,5 +1,5 @@
 from harness import *
-exec(open('t_themes.py').read().split('for theme in')[0].split('from harness import *')[1])  # CONTRAST_JS
+exec(open(os.path.join(HERE, 't_themes.py')).read().split('for theme in')[0].split('from harness import *')[1])  # CONTRAST_JS
 set_theme("JupyterLab Light")
 with phone() as pg:
     pg.goto(f"{BASE}/lab"); pg.wait_for_timeout(800); pg.evaluate("localStorage.removeItem('jupyterlab-mobile:text-scale')")

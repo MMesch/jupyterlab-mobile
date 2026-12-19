@@ -73,7 +73,7 @@ with phone() as pg:
     pg.keyboard.press("Escape")
     # launcher
     pg.locator('#jpm-nav [data-target="tabs"]').click(); pg.wait_for_timeout(300)
-    pg.locator('.jpm-sheet-item', has_text="Launcher").click(); pg.wait_for_timeout(1200)
+    pg.locator('.jpm-sheet-item', has_text="Launcher").last.click(); pg.wait_for_timeout(1200)
     check("no overflow on launcher", not overflow(pg), overflow(pg)[:2]); shot(pg, "reg_launcher")
     # landscape
     pg.set_viewport_size({"width": 844, "height": 390}); pg.wait_for_timeout(1200)
@@ -100,7 +100,7 @@ with phone() as pg:
 set_mobile()
 # fine pointer, narrow window (desktop browser resized)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+    b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
     pg = b.new_context(viewport={"width": 700, "height": 900}).new_page()
     pg.goto(f"{BASE}/lab"); pg.wait_for_selector("body", state="attached"); pg.wait_for_timeout(5000)
     check("desktop browser at 700px (mouse) uses mobile", pg.evaluate("document.body.classList.contains('jp-mod-mobile')"))
@@ -108,3 +108,6 @@ with sync_playwright() as p:
     check("desktop browser at 860px (mouse) uses desktop", not pg.evaluate("document.body.classList.contains('jp-mod-mobile')"))
     b.close()
 print(f"\n{sum(ok for _,ok in results)}/{len(results)} passed")
+
+import sys
+sys.exit(0 if all(ok for _, ok in results) else 1)
