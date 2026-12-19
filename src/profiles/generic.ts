@@ -35,6 +35,8 @@ export class GenericProfile implements IMobileProfile {
   readonly id = 'generic';
   readonly rank = -1000;
   private _hidden = new Set<Widget>();
+  /** Re-hide toolbars that their app shows again (JupyterGIS does). */
+  private _watchers = new Map<Widget, MutationObserver>();
   /** Toolbars the user asked to see again. */
   private _forced = new WeakSet<Widget>();
   private _pending = 0;
@@ -68,12 +70,27 @@ export class GenericProfile implements IMobileProfile {
     const custom = entries.some(e => e.custom);
     // Replace the toolbar only when every item has a mobile equivalent.
     if (actions && !custom && !this._forced.has(w)) {
-      toolbar.hide();
-      this._hidden.add(w);
+      this._hide(w, toolbar);
+    }
+  }
+
+  private _hide(w: Widget, toolbar: Widget): void {
+    toolbar.hide();
+    this._hidden.add(w);
+    if (!this._watchers.has(w)) {
+      const obs = new MutationObserver(() => {
+        if (this._hidden.has(w) && !toolbar.isHidden && !toolbar.isDisposed) {
+          toolbar.hide();
+        }
+      });
+      obs.observe(toolbar.node, { attributes: true, attributeFilter: ['class'] });
+      this._watchers.set(w, obs);
     }
   }
 
   teardown(w: Widget): void {
+    this._watchers.get(w)?.disconnect();
+    this._watchers.delete(w);
     if (this._hidden.delete(w) && !w.isDisposed) {
       this._toolbar(w)?.show();
     }
@@ -127,8 +144,7 @@ export class GenericProfile implements IMobileProfile {
           this.teardown(w);
         } else {
           this._forced.delete(w);
-          toolbar.hide();
-          this._hidden.add(w);
+          this._hide(w, toolbar);
         }
         this._layout.refresh();
       }
@@ -138,7 +154,7 @@ export class GenericProfile implements IMobileProfile {
 
   private _asItem(a: IMobileAction): IMobileMenuItem {
     return {
-      label: a.caption && a.caption.length < 40 ? a.caption : a.label,
+      label: a.longLabel ?? a.label,
       icon: a.icon,
       active: a.isToggled?.(),
       action: a.execute
@@ -157,18 +173,28 @@ export class GenericProfile implements IMobileProfile {
       return [];
     }
     const out: IToolbarEntry[] = [];
+    // A narrow ReactiveToolbar moves overflowing items into a popup.
+    const popup: Widget | undefined = (toolbar as any).popupOpener?.popup;
+    const items = [
+      ...Array.from(toolbar.children()),
+      ...(popup ? Array.from(popup.children()) : [])
+    ];
     let i = 0;
-    for (const item of toolbar.children()) {
+    for (const item of items) {
       i++;
       const node = item.node;
       if (
         node.classList.contains('jp-Toolbar-spacer') ||
         node.classList.contains('jp-Toolbar-kernelStatus') ||
+        node.classList.contains('jp-Toolbar-responsive-opener') ||
         (item.isHidden && !this._hidden.has(w))
       ) {
         continue;
       }
-      const commandId: string | undefined = (item as any).commandId;
+      const commandId: string | undefined =
+        (item as any).commandId ||
+        node.querySelector('[data-command]')?.getAttribute('data-command') ||
+        undefined;
       if (commandId && this._commands.hasCommand(commandId)) {
         if (!this._commands.isVisible(commandId)) {
           continue;
@@ -183,6 +209,7 @@ export class GenericProfile implements IMobileProfile {
           action: {
             id: `cmd:${commandId}`,
             label: shortLabel(label),
+            longLabel: label.replace(/\.$/, ''),
             caption: this._commands.caption(commandId) || label,
             icon: icon instanceof LabIcon ? icon : listIcon,
             execute: () => void this._commands.execute(commandId),
@@ -214,10 +241,11 @@ export class GenericProfile implements IMobileProfile {
           action: {
             id: `btn:${i}:${text}`,
             label: shortLabel(text),
+            longLabel: text.replace(/\.$/, ''),
             caption: text,
             icon: icon instanceof LabIcon ? icon : listIcon,
             // The original button still works while its toolbar is hidden.
-            execute: () => button.click(),
+            execute: () => pressHidden(button),
             isToggled:
               button.getAttribute('aria-pressed') !== null
                 ? () => button.getAttribute('aria-pressed') === 'true'
@@ -240,4 +268,29 @@ function shortLabel(text: string): string {
   const clean = text.replace(/\s*\(.*?\)\s*$/, '').trim();
   const words = clean.split(/\s+/);
   return words.length > 2 ? words.slice(0, 2).join(' ') : clean;
+}
+
+/**
+ * Press a button of a hidden toolbar. A menu it opens is anchored to the
+ * hidden button (top-left of the screen); move it above the action the user
+ * tapped instead.
+ */
+function pressHidden(button: HTMLElement): void {
+  const tapped = document.activeElement?.closest?.('#jpm-cellbar .jpm-btn');
+  const anchor = (tapped ?? document.getElementById('jpm-cellbar'))?.getBoundingClientRect();
+  const before = new Set(document.querySelectorAll('.lm-Menu'));
+  button.click();
+  requestAnimationFrame(() => {
+    const menu = [...document.querySelectorAll<HTMLElement>('.lm-Menu')].find(
+      m => !before.has(m)
+    );
+    if (!menu || !anchor) {
+      return;
+    }
+    const r = menu.getBoundingClientRect();
+    const left = Math.max(8, Math.min(anchor.left, window.innerWidth - r.width - 8));
+    const top = Math.max(8, anchor.top - r.height - 8);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  });
 }

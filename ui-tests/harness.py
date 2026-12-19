@@ -58,7 +58,9 @@ def shot(pg, name):
 
 # JupyterLab 4.7 itself throws this when a notebook opens from a /lab/tree
 # link at phone width (reproduced with this extension disabled).
-KNOWN_UPSTREAM = ["Cannot read properties of null (reading 'observe')"]
+KNOWN_UPSTREAM = ["Cannot read properties of null (reading 'observe')",
+                  # Fonts and map tiles from the internet, blocked in sandboxed CI.
+                  "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED"]
 
 
 def errors(pg):

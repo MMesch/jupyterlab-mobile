@@ -49,6 +49,8 @@ export interface IMobileAction {
   icon: LabIcon;
   /** Accessible label when it differs from the visible one. */
   caption?: string;
+  /** Full name for menus, where there is more room than in the bar. */
+  longLabel?: string;
   /**
    * Called synchronously from the tap handler, so it may focus an editor
    * (iOS opens the keyboard only then).

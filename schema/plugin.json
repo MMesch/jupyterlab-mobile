@@ -9,7 +9,11 @@
       "title": "When to use the mobile layout",
       "description": "auto: on small or touch screens (see breakpoints). always / never: ignore the screen size. A per-device choice made from the More menu or the 'Mobile layout' button takes precedence.",
       "type": "string",
-      "enum": ["auto", "always", "never"],
+      "enum": [
+        "auto",
+        "always",
+        "never"
+      ],
       "default": "auto"
     },
     "breakpoint": {
@@ -58,6 +62,18 @@
       "description": "In the file browser, open files and folders with one tap instead of a double tap.",
       "type": "boolean",
       "default": true
+    },
+    "pinned": {
+      "title": "Pinned commands per file type",
+      "description": "Choose the action-bar buttons for a file type, by command id. Example: {\".jgis\": [\"jupytergis:identify\", \"jupytergis:addMarker\"]}. Applies to any document, including notebooks.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "default": {}
     }
   },
   "additionalProperties": false
