@@ -1,0 +1,64 @@
+{
+  "jupyter.lab.setting-icon": "ui-components:tab",
+  "jupyter.lab.setting-icon-label": "Mobile layout",
+  "title": "Mobile layout",
+  "description": "Touch-friendly layout for phones and small tablets.",
+  "type": "object",
+  "properties": {
+    "mode": {
+      "title": "When to use the mobile layout",
+      "description": "auto: on small or touch screens (see breakpoints). always / never: ignore the screen size. A per-device choice made from the More menu or the 'Mobile layout' button takes precedence.",
+      "type": "string",
+      "enum": ["auto", "always", "never"],
+      "default": "auto"
+    },
+    "breakpoint": {
+      "title": "Width breakpoint (px)",
+      "description": "Windows narrower than this use the mobile layout, whatever the input device.",
+      "type": "integer",
+      "minimum": 320,
+      "maximum": 2000,
+      "default": 768
+    },
+    "touchBreakpoint": {
+      "title": "Touch-screen width breakpoint (px)",
+      "description": "Touch devices (coarse pointer) narrower than this use the mobile layout. Phones in landscape (height under 500px) always do.",
+      "type": "integer",
+      "minimum": 320,
+      "maximum": 2000,
+      "default": 900
+    },
+    "keyboardBar": {
+      "title": "Extra keys bar",
+      "description": "While editing on a touch screen, show a bar with Esc, Tab, arrows and code symbols above the on-screen keyboard.",
+      "type": "boolean",
+      "default": true
+    },
+    "codeFontSize": {
+      "title": "Code font size (px)",
+      "type": "number",
+      "minimum": 10,
+      "maximum": 24,
+      "default": 14
+    },
+    "compactPrompts": {
+      "title": "Compact prompts",
+      "description": "Show [n]: above each cell instead of in a column on the left, giving the code the full width.",
+      "type": "boolean",
+      "default": true
+    },
+    "wrapCode": {
+      "title": "Wrap long code lines",
+      "description": "Soft-wrap code cells in the mobile layout instead of scrolling sideways. The notebook itself is not changed.",
+      "type": "boolean",
+      "default": true
+    },
+    "singleTapOpen": {
+      "title": "Single tap opens files",
+      "description": "In the file browser, open files and folders with one tap instead of a double tap.",
+      "type": "boolean",
+      "default": true
+    }
+  },
+  "additionalProperties": false
+}

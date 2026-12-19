@@ -1,0 +1,1314 @@
+/*
+ * jupyterlab-mobile
+ * Everything is scoped under body.jp-mod-mobile, which the extension adds
+ * only while the mobile layout is active. Colors come from JupyterLab theme
+ * variables so light, dark and high-contrast themes all work.
+ */
+
+:root {
+  --jpm-touch: 44px;
+  --jpm-header-h: 48px;
+  --jpm-nav-h: 56px;
+  --jpm-cellbar-h: 52px;
+  --jpm-keybar-h: 44px;
+  --jpm-kb-offset: 0px;
+  --jpm-safe-top: env(safe-area-inset-top, 0px);
+  --jpm-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --jpm-safe-left: env(safe-area-inset-left, 0px);
+  --jpm-safe-right: env(safe-area-inset-right, 0px);
+  --jpm-radius: 12px;
+}
+
+/* Our widgets exist on desktop too, but hidden by Lumino. */
+.jpm-keybar,
+.jpm-sheet-backdrop {
+  font-family: var(--jp-ui-font-family);
+}
+
+body.jp-mod-mobile {
+  --jpm-scale: 1;
+  --jp-code-font-size: calc(var(--jpm-code-font-size, 14px) * var(--jpm-scale));
+  --jp-ui-font-size1: 14px;
+  --jp-content-font-size1: calc(16px * var(--jpm-scale));
+  --jp-cell-padding: 4px;
+
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+body.jp-mod-mobile button,
+body.jp-mod-mobile .jpm-btn,
+body.jp-mod-mobile .jp-DirListing-item {
+  touch-action: manipulation; /* no 300ms double-tap delay */
+}
+
+/* ------------------------------------------------------------------ bars */
+
+.jpm-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--jp-ui-font-color1);
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: var(--jpm-touch);
+  min-height: var(--jpm-touch);
+  padding: 4px 6px;
+  border-radius: 10px;
+}
+
+.jpm-btn:disabled {
+  opacity: 0.4;
+}
+
+.jpm-btn:focus-visible,
+.jpm-sheet-item:focus-visible,
+.jpm-title:focus-visible,
+.jpm-kernel:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: -2px;
+}
+
+.jpm-btn-icon {
+  position: relative;
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+}
+
+.jpm-btn-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.jpm-btn-label {
+  font-size: 12px;
+  line-height: 1.15;
+  color: var(--jp-ui-font-color1);
+  white-space: nowrap;
+}
+
+/* Header ---------------------------------------------------------------- */
+
+.jpm-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: calc(var(--jpm-header-h) + var(--jpm-safe-top));
+  max-height: calc(var(--jpm-header-h) + var(--jpm-safe-top));
+  padding: var(--jpm-safe-top) calc(6px + var(--jpm-safe-right)) 0
+    calc(6px + var(--jpm-safe-left));
+  background: var(--jp-layout-color1);
+  border-bottom: 1px solid var(--jp-border-color2);
+}
+
+.jpm-title {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--jp-ui-font-color0);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--jpm-touch);
+  padding: 0 8px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.jpm-title-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jpm-title-caret svg {
+  width: 16px;
+  height: 16px;
+}
+
+.jpm-dirty {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--jp-warn-color1);
+}
+
+.jpm-kernel {
+  appearance: none;
+  border: 1px solid var(--jp-border-color2);
+  background: var(--jp-layout-color2);
+  color: var(--jp-ui-font-color1);
+  font: inherit;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40vw;
+  height: 32px;
+  margin: 6px 0;
+  padding: 0 10px;
+  border-radius: 16px;
+}
+
+.jpm-kernel-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jpm-kernel-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--jp-success-color1);
+}
+
+.jpm-kernel[data-status='busy'] .jpm-kernel-dot,
+.jpm-kernel[data-status='starting'] .jpm-kernel-dot,
+.jpm-kernel[data-status='restarting'] .jpm-kernel-dot,
+.jpm-kernel[data-status='autorestarting'] .jpm-kernel-dot,
+.jpm-kernel[data-status='initializing'] .jpm-kernel-dot {
+  background: var(--jp-warn-color1);
+  animation: jpm-pulse 1s ease-in-out infinite;
+}
+
+.jpm-kernel[data-status='dead'] .jpm-kernel-dot,
+.jpm-kernel[data-status='unknown'] .jpm-kernel-dot,
+.jpm-kernel[data-status='terminating'] .jpm-kernel-dot {
+  background: var(--jp-error-color1);
+}
+
+@keyframes jpm-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jpm-kernel .jpm-kernel-dot {
+    animation: none !important;
+  }
+}
+
+.jpm-save.jpm-mod-dirty .jpm-btn-icon svg {
+  filter: drop-shadow(0 0 0 var(--jp-warn-color1));
+}
+
+/* Bottom nav and cell bar ---------------------------------------------- */
+
+.jpm-bar {
+  display: flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  background: var(--jp-layout-color1);
+}
+
+.jpm-nav {
+  min-height: calc(var(--jpm-nav-h) + var(--jpm-safe-bottom));
+  max-height: calc(var(--jpm-nav-h) + var(--jpm-safe-bottom));
+  padding: 0 var(--jpm-safe-right) var(--jpm-safe-bottom) var(--jpm-safe-left);
+  border-top: 1px solid var(--jp-border-color2);
+  justify-content: space-around;
+}
+
+.jpm-nav .jpm-btn {
+  flex: 1 1 0;
+  border-radius: 0;
+}
+
+.jpm-nav .jpm-btn.jpm-mod-active .jpm-btn-icon {
+  background: rgba(33, 150, 243, 0.2);
+  background: color-mix(in srgb, var(--jp-brand-color1) 24%, transparent);
+  border-radius: 12px;
+  width: 48px;
+}
+
+.jpm-nav .jpm-btn.jpm-mod-active .jpm-btn-label {
+  color: var(--jp-ui-font-color0);
+  font-weight: 600;
+}
+
+.jpm-badge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  min-width: 16px;
+  height: 17px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--jp-brand-color1);
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+  text-align: center;
+}
+
+.jpm-cellbar {
+  min-height: var(--jpm-cellbar-h);
+  max-height: var(--jpm-cellbar-h);
+  padding: 2px calc(4px + var(--jpm-safe-right)) 2px calc(4px + var(--jpm-safe-left));
+  border-top: 1px solid var(--jp-border-color2);
+  background: var(--jp-layout-color2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 2px;
+  justify-content: space-between;
+}
+
+.jpm-cellbar::-webkit-scrollbar {
+  display: none;
+}
+
+.jpm-cellbar .jpm-btn {
+  flex: 1 0 auto;
+  min-width: 46px;
+}
+
+.jpm-cellbar .jpm-primary .jpm-btn-icon {
+  background: var(--jp-brand-color1);
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+}
+
+.jpm-cellbar .jpm-primary .jpm-btn-icon svg path,
+.jpm-cellbar .jpm-primary .jpm-btn-icon .jp-icon3 {
+  fill: white;
+}
+
+/* Keyboard accessory bar ----------------------------------------------- */
+
+.jpm-keybar {
+  display: none;
+}
+
+body.jp-mod-mobile.jpm-mod-keyboard .jpm-keybar {
+  display: flex;
+  position: fixed;
+  z-index: 10000;
+  left: 0;
+  right: 0;
+  bottom: var(--jpm-kb-offset);
+  height: var(--jpm-keybar-h);
+  padding: 0 var(--jpm-safe-right) 0 var(--jpm-safe-left);
+  background: var(--jp-layout-color2);
+  border-top: 1px solid var(--jp-border-color1);
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.jpm-keybar-keys {
+  display: flex;
+  flex: 1 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 4px;
+  padding: 5px 6px;
+}
+
+.jpm-keybar-keys::-webkit-scrollbar {
+  display: none;
+}
+
+.jpm-key {
+  appearance: none;
+  flex: none;
+  min-width: 38px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--jp-layout-color0);
+  color: var(--jp-ui-font-color0);
+  font-family: var(--jp-code-font-family);
+  font-size: 16px;
+  box-shadow: 0 1px 0 var(--jp-border-color1);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.jpm-key:active {
+  background: var(--jp-layout-color3);
+}
+
+.jpm-key.jpm-key-run {
+  flex-direction: row;
+  margin: 5px 6px 5px 0;
+  min-width: 48px;
+  min-height: 34px;
+  background: var(--jp-brand-color1);
+}
+
+.jpm-key.jpm-key-run svg path,
+.jpm-key.jpm-key-run .jp-icon3 {
+  fill: white;
+}
+
+/* Bottom sheet --------------------------------------------------------- */
+
+.jpm-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10001;
+  background: rgba(0, 0, 0, 0);
+  transition: background 160ms ease;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.jpm-sheet-backdrop.jpm-mod-open {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.jpm-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 85vh;
+  max-height: 85dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--jp-layout-color1);
+  color: var(--jp-ui-font-color1);
+  border-radius: 16px 16px 0 0;
+  padding-bottom: var(--jpm-safe-bottom);
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.2);
+  transform: translateY(100%);
+  transition: transform 180ms ease;
+}
+
+.jpm-sheet-backdrop.jpm-mod-open .jpm-sheet {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jpm-sheet,
+  .jpm-sheet-backdrop {
+    transition: none;
+  }
+}
+
+.jpm-sheet:focus {
+  outline: none;
+}
+
+.jpm-sheet-handle {
+  flex: none;
+  height: 22px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.jpm-sheet-handle::after {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 9px auto;
+  border-radius: 2px;
+  background: var(--jp-border-color1);
+}
+
+.jpm-sheet-title {
+  flex: none;
+  padding: 0 20px 8px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--jp-ui-font-color0);
+}
+
+.jpm-sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 8px 12px;
+}
+
+.jpm-sheet-section {
+  padding: 14px 12px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--jp-ui-font-color1);
+}
+
+.jpm-sheet-row {
+  display: flex;
+  align-items: center;
+}
+
+.jpm-sheet-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+
+.jpm-sheet-item:active,
+.jpm-sheet-trailing:active {
+  background: var(--jp-layout-color2);
+}
+
+.jpm-sheet-item:disabled {
+  opacity: 0.4;
+}
+
+.jpm-sheet-item.jpm-mod-active {
+  background: var(--jp-layout-color2);
+  font-weight: 600;
+}
+
+.jpm-sheet-item.jpm-mod-danger {
+  color: var(--jp-error-color1);
+}
+
+.jpm-sheet-icon {
+  flex: none;
+  display: inline-flex;
+  width: 22px;
+  justify-content: center;
+}
+
+.jpm-sheet-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.jpm-sheet-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jpm-sheet-detail {
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--jp-ui-font-color2);
+  white-space: normal;
+}
+
+.jpm-stepper {
+  min-height: 52px;
+  padding: 0 4px 0 48px;
+  gap: 8px;
+}
+
+.jpm-stepper-label {
+  flex: 1 1 auto;
+  font-size: 15px;
+}
+
+.jpm-stepper-btn {
+  appearance: none;
+  min-width: 52px;
+  height: 40px;
+  border: 1px solid var(--jp-border-color1);
+  border-radius: 10px;
+  background: var(--jp-layout-color2);
+  color: var(--jp-ui-font-color0);
+  font: inherit;
+  font-size: 15px;
+}
+
+.jpm-stepper-btn:disabled {
+  opacity: 0.4;
+}
+
+.jpm-stepper-value {
+  min-width: 48px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+
+.jpm-sheet-trailing {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: var(--jpm-touch);
+  height: var(--jpm-touch);
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* "Back to mobile layout" pill, shown on small screens in desktop layout. */
+.jpm-pill {
+  position: fixed;
+  z-index: 10000;
+  right: calc(12px + var(--jpm-safe-right));
+  bottom: calc(36px + var(--jpm-safe-bottom));
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--jp-brand-color1);
+  color: white;
+  font: inherit;
+  font-size: 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+
+/* ------------------------------------------------- shell under mobile */
+
+/* Side panels become full-screen pages instead of 250px columns. */
+body.jp-mod-mobile .jp-SideArea {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: auto !important;
+  z-index: 5;
+  background: var(--jp-layout-color1);
+}
+
+body.jp-mod-mobile .jp-SideArea > .lm-Widget,
+body.jp-mod-mobile #jp-left-stack > .lm-Widget,
+body.jp-mod-mobile #jp-right-stack > .lm-Widget {
+  left: 0 !important;
+  width: 100% !important;
+}
+
+body.jp-mod-mobile #jp-main-split-panel > .lm-SplitPanel-handle {
+  display: none !important;
+}
+
+/* Hide the document while a full-screen panel covers it, so screen readers
+   and the tab order skip it. */
+body.jp-mod-mobile.jpm-mod-panel-open #jp-main-dock-panel {
+  visibility: hidden;
+}
+
+body.jp-mod-mobile #jp-main-dock-panel {
+  padding: 0 !important;
+}
+
+body.jp-mod-mobile #jp-main-dock-panel .lm-DockPanel-widget,
+body.jp-mod-mobile #jp-main-dock-panel > .lm-Widget {
+  border: 0;
+  box-shadow: none;
+}
+
+/* File browser toolbar: touch-sized buttons */
+body.jp-mod-mobile .jp-FileBrowser-toolbar .jp-ToolbarButtonComponent,
+body.jp-mod-mobile .jp-FileBrowser-toolbar jp-button {
+  min-width: var(--jpm-touch);
+  min-height: 40px;
+}
+
+body.jp-mod-mobile .jp-DirListing-item {
+  min-height: 48px;
+  padding: 4px 12px;
+  align-items: center;
+}
+
+body.jp-mod-mobile .jp-DirListing-itemText {
+  font-size: 15px;
+}
+
+body.jp-mod-mobile .jp-DirListing-header {
+  min-height: 36px;
+}
+
+body.jp-mod-mobile .jp-BreadCrumbs {
+  font-size: 14px;
+  padding: 8px 12px;
+}
+
+/* Table of contents rows */
+body.jp-mod-mobile .jp-TableOfContents-content .jp-tocItem,
+body.jp-mod-mobile .jp-TableOfContents .jp-tocItem-heading {
+  min-height: 40px;
+  align-items: center;
+}
+
+/* Running sessions, extension manager and other list panels */
+body.jp-mod-mobile .jp-RunningSessions-item,
+body.jp-mod-mobile .jp-extensionmanager-entry {
+  min-height: 44px;
+}
+
+/* Menus and context menus (long-press) */
+body.jp-mod-mobile .lm-Menu {
+  max-width: calc(100vw - 16px);
+  border-radius: 10px;
+  padding: 6px 0;
+}
+
+body.jp-mod-mobile .lm-Menu-item:not([data-type='separator']) {
+  height: 42px;
+  font-size: 15px;
+}
+
+body.jp-mod-mobile .lm-Menu-itemShortcut {
+  display: none; /* there are no keyboard shortcuts on a phone */
+}
+
+/* Dialogs: full width, buttons stacked when they don't fit */
+body.jp-mod-mobile .jp-Dialog-content {
+  width: calc(100vw - 24px);
+  max-width: calc(100vw - 24px);
+  min-width: 0;
+  max-height: calc(100dvh - 48px);
+  box-sizing: border-box;
+  padding: 20px 16px 16px;
+  border-radius: 14px;
+  overflow: auto;
+}
+
+body.jp-mod-mobile .jp-Dialog-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+body.jp-mod-mobile .jp-Dialog-button {
+  min-height: var(--jpm-touch);
+  flex: 1 1 auto;
+  margin: 0 !important;
+}
+
+body.jp-mod-mobile .jp-Dialog-content input,
+body.jp-mod-mobile .jp-Dialog-content select {
+  font-size: 16px; /* below 16px iOS zooms the whole page on focus */
+  min-height: 40px;
+}
+
+/* Toast notifications above our bottom bars */
+body.jp-mod-mobile .Toastify__toast-container {
+  width: calc(100vw - 16px) !important;
+  left: 8px !important;
+  right: 8px !important;
+  bottom: calc(var(--jpm-nav-h) + var(--jpm-cellbar-h) + 8px + var(--jpm-safe-bottom)) !important;
+}
+
+/* Command palette as a full-width sheet */
+body.jp-mod-mobile .lm-CommandPalette,
+body.jp-mod-mobile .jp-ModalCommandPalette {
+  width: calc(100vw - 16px) !important;
+  left: 8px !important;
+  max-width: none !important;
+}
+
+body.jp-mod-mobile .lm-CommandPalette-input {
+  font-size: 16px;
+}
+
+body.jp-mod-mobile .lm-CommandPalette-item {
+  min-height: 44px;
+}
+
+/* Search bar (Find) */
+body.jp-mod-mobile .jp-DocumentSearch-overlay {
+  left: 4px;
+  right: 4px;
+  max-width: none;
+}
+
+body.jp-mod-mobile .jp-DocumentSearch-input {
+  font-size: 16px;
+}
+
+/* Launcher: two cards per row */
+body.jp-mod-mobile .jp-Launcher-body {
+  padding: 16px 12px 80px;
+}
+
+body.jp-mod-mobile .jp-Launcher-content {
+  padding: 0;
+}
+
+body.jp-mod-mobile .jp-LauncherCard {
+  width: calc(50% - 12px);
+  margin: 6px;
+}
+
+/* ------------------------------------------------------------ notebook */
+
+/* The notebook toolbar and the floating cell toolbar are replaced by the
+   header and the cell bar. */
+body.jp-mod-mobile .jp-NotebookPanel-toolbar,
+body.jp-mod-mobile .jp-cell-toolbar,
+body.jp-mod-mobile .jp-Toolbar.jp-cell-menu {
+  display: none !important;
+}
+
+body.jp-mod-mobile .jp-NotebookPanel-notebook,
+body.jp-mod-mobile .jp-Notebook {
+  --jp-notebook-padding: 4px;
+  --jp-notebook-padding-offset: 0px;
+}
+
+/* Note: no padding on .jp-Notebook itself. It has a fixed height and
+   contain: strict, so padding would shrink and clip its scroll area. */
+
+body.jp-mod-mobile .jp-WindowedPanel-outer {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+body.jp-mod-mobile .jp-Notebook .jp-Cell {
+  padding: 6px 6px 6px 2px;
+}
+
+/* Thinner collapser: it is still the active-cell indicator. */
+body.jp-mod-mobile .jp-Notebook .jp-Collapser {
+  flex: 0 0 4px;
+  width: 4px;
+  min-width: 4px;
+}
+
+body.jp-mod-mobile .jp-Notebook .jp-Collapser-child {
+  border-radius: 2px;
+}
+
+/* Compact prompts: "[3]:" moves above the code instead of eating ~70px of
+   every line's width. */
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-InputArea,
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-OutputArea-child {
+  flex-direction: column;
+}
+
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-InputPrompt,
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-OutputPrompt {
+  flex: none !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  text-align: left;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 4px;
+}
+
+/* Stock JupyterLab dims prompts of inactive cells to half opacity; at 12px
+   that is under 3:1 contrast. On a phone they are the only execution-order
+   cue, so keep them readable. */
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-Cell .jp-InputPrompt,
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-Cell .jp-OutputPrompt {
+  opacity: 1 !important;
+}
+
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-OutputPrompt:empty,
+body.jp-mod-mobile.jpm-mod-compact-prompts
+  .jp-Notebook
+  .jp-MarkdownCell
+  .jp-InputPrompt {
+  display: none;
+}
+
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-InputArea-editor,
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-OutputArea-output,
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-InputArea-rendered,
+body.jp-mod-mobile.jpm-mod-compact-prompts
+  .jp-Notebook
+  .jp-MarkdownOutput {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  align-self: stretch;
+  box-sizing: border-box;
+}
+
+/* Prompt-resize handle (JupyterLab 4.1+) is meaningless here. */
+body.jp-mod-mobile .jp-Notebook .jp-InputArea-prompt-overlay {
+  display: none;
+}
+
+body.jp-mod-mobile .jp-Notebook .jp-Cell-inputWrapper,
+body.jp-mod-mobile .jp-Notebook .jp-Cell-outputWrapper {
+  min-width: 0;
+}
+
+/* Editor */
+body.jp-mod-mobile .jp-Notebook .jp-InputArea-editor {
+  border-radius: 8px;
+}
+
+body.jp-mod-mobile .jp-Notebook .cm-editor {
+  border-radius: 8px;
+}
+
+body.jp-mod-mobile .jp-Notebook .cm-content {
+  padding: 6px 0;
+}
+
+body.jp-mod-mobile .cm-gutters {
+  font-size: 12px;
+}
+
+/* Outputs never widen the page; long lines and wide tables scroll inside. */
+body.jp-mod-mobile .jp-OutputArea-output {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.jp-mod-mobile .jp-OutputArea-output pre {
+  font-size: calc(13px * var(--jpm-scale));
+}
+
+body.jp-mod-mobile .jp-RenderedHTMLCommon table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Static images (matplotlib PNG and SVG, markdown images) shrink to fit;
+   tap one to open the full-screen viewer. Interactive charts (Plotly, Vega,
+   Bokeh) are left at their own size and scroll sideways, because scaling
+   them with CSS would break their hover and click targets. */
+body.jp-mod-mobile .jp-RenderedImage img,
+body.jp-mod-mobile .jp-RenderedSVG img,
+body.jp-mod-mobile .jp-RenderedSVG > svg,
+body.jp-mod-mobile .jp-RenderedHTMLCommon img {
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+body.jp-mod-mobile .jp-RenderedImage img,
+body.jp-mod-mobile .jp-RenderedSVG img,
+body.jp-mod-mobile .jp-MarkdownOutput img {
+  cursor: zoom-in;
+}
+
+/* Full-screen image viewer */
+.jpm-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 10002;
+  display: flex;
+  flex-direction: column;
+  background: rgba(0, 0, 0, 0.96);
+  outline: none;
+}
+
+.jpm-viewer-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(6px + var(--jpm-safe-top)) calc(8px + var(--jpm-safe-right)) 6px
+    calc(8px + var(--jpm-safe-left));
+}
+
+.jpm-viewer-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--jpm-touch);
+  height: var(--jpm-touch);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.14);
+  color: white;
+  font: inherit;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.jpm-viewer-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.jpm-viewer-btn svg path,
+.jpm-viewer-btn svg .jp-icon3,
+.jpm-viewer-btn svg .jp-icon-selectable {
+  fill: white;
+}
+
+.jpm-viewer-zoom {
+  margin-left: auto;
+}
+
+.jpm-viewer-stage {
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  place-items: center;
+  padding-bottom: var(--jpm-safe-bottom);
+}
+
+.jpm-viewer-stage img {
+  max-width: none;
+  background: white; /* transparent plots stay readable */
+  border-radius: 4px;
+}
+
+.jpm-viewer-stage.jpm-mod-fit img {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100% - 16px);
+  object-fit: contain;
+}
+
+/* Rendered markdown: readable body text */
+body.jp-mod-mobile .jp-MarkdownOutput.jp-RenderedHTMLCommon {
+  padding-left: 6px;
+  padding-right: 4px;
+  font-size: calc(16px * var(--jpm-scale));
+  line-height: 1.5;
+}
+
+body.jp-mod-mobile .jp-RenderedHTMLCommon h1 {
+  font-size: 1.6em;
+}
+
+body.jp-mod-mobile .jp-RenderedHTMLCommon h2 {
+  font-size: 1.35em;
+}
+
+/* Add-cell footer, plus room to scroll the last cell clear of the bars */
+body.jp-mod-mobile .jp-Notebook-footer {
+  height: var(--jpm-touch);
+  margin-left: 6px;
+  margin-bottom: 32px;
+  width: calc(100% - 12px);
+}
+
+body.jp-mod-mobile.jpm-mod-keyboard .jp-Notebook-footer {
+  margin-bottom: calc(var(--jpm-keybar-h) + 32px);
+}
+
+/* Completer and tooltip: fit the screen */
+body.jp-mod-mobile .jp-Completer {
+  max-width: calc(100vw - 16px);
+}
+
+body.jp-mod-mobile .jp-Completer-item {
+  min-height: 36px;
+}
+
+body.jp-mod-mobile .jp-Tooltip {
+  max-width: calc(100vw - 16px) !important;
+}
+
+/* File editor, console and terminal */
+body.jp-mod-mobile .jp-FileEditor .jp-Toolbar,
+body.jp-mod-mobile .jp-ConsolePanel .jp-Toolbar {
+  min-height: var(--jpm-touch);
+}
+
+body.jp-mod-mobile .jp-CodeConsole-input {
+  max-height: 40vh;
+}
+
+/* Leave room for the keyboard bar while typing in a file. */
+body.jp-mod-mobile.jpm-mod-keyboard .jp-FileEditor .cm-scroller {
+  padding-bottom: calc(var(--jpm-keybar-h) + 24px);
+}
+
+/* Phones in landscape: vertical space is scarce, so slim bars, icons only. */
+@media (max-height: 500px) {
+  body.jp-mod-mobile {
+    --jpm-header-h: 40px;
+    --jpm-nav-h: 44px;
+    --jpm-cellbar-h: 40px;
+  }
+
+  body.jp-mod-mobile .jpm-bar .jpm-btn-label {
+    display: none;
+  }
+
+  body.jp-mod-mobile .jpm-btn {
+    min-height: 40px;
+  }
+
+  body.jp-mod-mobile .jpm-kernel {
+    height: 28px;
+    margin: 6px 0;
+  }
+}
+
+/* ---------------------------------------------- Jupyter AI / jupyter-chat */
+
+/* Chat panel and .chat documents share these classes. */
+body.jp-mod-mobile .jp-chat-sidepanel-widget .jp-Toolbar,
+body.jp-mod-mobile .jp-SideArea .jp-Toolbar:has(.jp-chat-add) {
+  height: auto;
+  min-height: var(--jpm-touch);
+  align-items: center;
+}
+
+body.jp-mod-mobile .jp-chat-sidepanel-widget .jp-Toolbar > .jp-Toolbar-item,
+body.jp-mod-mobile .jp-SideArea .jp-Toolbar:has(.jp-chat-add) > .jp-Toolbar-item {
+  height: auto;
+  align-self: center;
+  display: flex;
+  align-items: center;
+}
+
+/* Insert / replace / copy buttons under code blocks in AI answers */
+body.jp-mod-mobile .jp-chat-rendered-message .MuiIconButton-root,
+body.jp-mod-mobile .jp-chat-rendered-message button {
+  min-width: 36px;
+  min-height: 36px;
+}
+
+body.jp-mod-mobile .jp-chat-add jp-button,
+body.jp-mod-mobile .jp-chat-sidepanel-widget .jp-Toolbar jp-button,
+body.jp-mod-mobile .jp-chat-widget .jp-Toolbar jp-button {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+/* jp-button is a web component: centre its inner control in the larger box */
+body.jp-mod-mobile .jp-chat-add jp-button,
+body.jp-mod-mobile .jp-chat-sidepanel-widget .jp-Toolbar jp-button,
+body.jp-mod-mobile .jp-chat-widget .jp-Toolbar jp-button,
+body.jp-mod-mobile .jp-FileBrowser-toolbar jp-button {
+  align-items: center;
+  justify-content: center;
+}
+
+body.jp-mod-mobile .jp-chat-add jp-button::part(control),
+body.jp-mod-mobile .jp-chat-sidepanel-widget .jp-Toolbar jp-button::part(control),
+body.jp-mod-mobile .jp-chat-widget .jp-Toolbar jp-button::part(control),
+body.jp-mod-mobile .jp-FileBrowser-toolbar jp-button::part(control) {
+  height: 100%;
+  min-height: inherit;
+  align-items: center;
+  justify-content: center;
+}
+
+body.jp-mod-mobile .jp-chat-search-input {
+  font-size: 16px; /* under 16px, iOS zooms the page on focus */
+  height: 32px;
+  box-sizing: border-box;
+}
+
+body.jp-mod-mobile .jp-chat-input-textfield textarea {
+  font-size: calc(16px * var(--jpm-scale)) !important;
+  line-height: 1.4 !important;
+}
+
+body.jp-mod-mobile .jp-chat-input-container .MuiIconButton-root {
+  width: 40px;
+  height: 40px;
+}
+
+body.jp-mod-mobile .jp-chat-input-container .MuiIconButton-root svg {
+  width: 22px;
+  height: 22px;
+}
+
+body.jp-mod-mobile .jp-chat-input-reactive-toolbar,
+body.jp-mod-mobile .jp-chat-input-pinned-toolbar {
+  min-height: var(--jpm-touch);
+  align-items: center;
+}
+
+body.jp-mod-mobile .jp-chat-input-reactive-toolbar .jp-Toolbar-item,
+body.jp-mod-mobile .jp-chat-input-pinned-toolbar .jp-Toolbar-item {
+  width: auto;
+  height: auto;
+}
+
+/* Messages: readable text; code blocks and tables scroll inside the bubble */
+body.jp-mod-mobile .jp-chat-rendered-message {
+  font-size: calc(15px * var(--jpm-scale));
+  line-height: 1.45;
+  min-width: 0;
+}
+
+body.jp-mod-mobile .jp-chat-rendered-message pre,
+body.jp-mod-mobile .jp-chat-rendered-message table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+body.jp-mod-mobile .jp-chat-rendered-message img {
+  max-width: 100%;
+  height: auto;
+}
+
+body.jp-mod-mobile .jp-chat-message-container {
+  min-width: 0;
+}
+
+/* ------------------------------------------------ per-cell actions */
+
+.jpm-cellhead {
+  display: none;
+}
+
+body.jp-mod-mobile .jp-Notebook .jp-Cell.jpm-has-head {
+  position: relative;
+}
+
+body.jp-mod-mobile .jp-Notebook .jpm-cellhead {
+  display: flex;
+  gap: 2px;
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 3;
+}
+
+/* The prompt line becomes the cell's action row: "[3]:" on the left,
+   buttons on the right, so the buttons never cover code. */
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-CodeCell .jp-InputPrompt {
+  height: 40px;
+  line-height: 40px;
+}
+
+/* Without compact prompts (or for markdown), reserve the row explicitly. */
+body.jp-mod-mobile:not(.jpm-mod-compact-prompts) .jp-Notebook .jp-CodeCell.jpm-has-head,
+body.jp-mod-mobile .jp-Notebook .jp-MarkdownCell.jp-mod-active.jpm-has-head,
+body.jp-mod-mobile .jp-Notebook .jp-RawCell.jp-mod-active.jpm-has-head {
+  padding-top: 46px;
+}
+
+/* Markdown and raw cells show their row only while active. */
+body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-CodeCell):not(.jp-mod-active) .jpm-cellhead {
+  display: none;
+}
+
+/* Edit and ⋯ only on the active cell; Run on every code cell. */
+body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-edit,
+body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-more {
+  display: none;
+}
+
+.jpm-cellbtn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--jp-ui-font-color1);
+  touch-action: manipulation;
+}
+
+.jpm-cellbtn:active {
+  background: var(--jp-layout-color2);
+}
+
+.jpm-cellbtn > span {
+  display: inline-flex;
+}
+
+.jpm-cellbtn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.jpm-cellbtn-run > span {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  background: var(--jp-brand-color1);
+}
+
+.jpm-cellbtn-run svg path,
+.jpm-cellbtn-run svg .jp-icon3 {
+  fill: white;
+}
+
+.jpm-cellbtn .jpm-i-stop,
+.jpm-cellbtn .jpm-i-done {
+  display: none;
+}
+
+.jpm-cellhead.jpm-mod-running .jpm-i-run {
+  display: none;
+}
+
+.jpm-cellhead.jpm-mod-running .jpm-i-stop {
+  display: inline-flex;
+  background: var(--jp-error-color1);
+}
+
+body.jp-mod-mobile .jp-Notebook.jp-mod-editMode .jp-Cell.jp-mod-active .jpm-i-edit {
+  display: none;
+}
+
+body.jp-mod-mobile .jp-Notebook.jp-mod-editMode .jp-Cell.jp-mod-active .jpm-i-done {
+  display: inline-flex;
+}
+
+/* ------------------------------------------------ notebook bar */
+
+.jpm-cellbar .jpm-toggle.jpm-mod-on .jpm-btn-icon {
+  background: rgba(33, 150, 243, 0.2);
+  background: color-mix(in srgb, var(--jp-brand-color1) 24%, transparent);
+  border-radius: 12px;
+  width: 44px;
+}
+
+.jpm-cellbar .jpm-toggle.jpm-mod-on .jpm-btn-label {
+  font-weight: 600;
+  color: var(--jp-ui-font-color0);
+}
+
+.jpm-cellbar .jpm-primary .jpm-btn-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.jpm-autorun-pill {
+  appearance: none;
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--jp-brand-color1);
+  color: white;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* JupyterLab lets the notebook scroll a full screen past its end, so a
+   fling to the bottom shows an empty screen. Keep enough room for the last
+   cell to cross Autorun's reading line (60% down), no more. */
+body.jp-mod-mobile .jp-Notebook.jp-mod-scrollPastEnd > .jp-WindowedPanel-outer::after {
+  min-height: 45vh !important;
+  min-height: 45dvh !important;
+}

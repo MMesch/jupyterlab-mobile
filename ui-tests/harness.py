@@ -1,0 +1,83 @@
+"""Shared helpers for the mobile-layout tests."""
+import json, os, time
+from contextlib import contextmanager
+from playwright.sync_api import sync_playwright
+
+BASE = "http://localhost:8899"
+SHOTS = "screenshots"
+os.makedirs(SHOTS, exist_ok=True)
+SETTINGS = os.path.expanduser("~/.jupyter/lab/user-settings")
+IPHONE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 "
+             "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1")
+
+
+def write_setting(plugin, data):
+    pkg, name = plugin.split(":")
+    d = os.path.join(SETTINGS, pkg)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, name + ".jupyterlab-settings"), "w") as f:
+        json.dump(data, f)
+
+
+def set_theme(theme):
+    write_setting("@jupyterlab/apputils-extension:themes", {"theme": theme})
+
+
+def set_mobile(**kw):
+    write_setting("jupyterlab-mobile:plugin", kw)
+
+
+@contextmanager
+def phone(width=390, height=844, ios=False, scale=2):
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+        kw = dict(viewport={"width": width, "height": height}, device_scale_factor=scale,
+                  is_mobile=True, has_touch=True)
+        if ios:
+            kw["user_agent"] = IPHONE_UA
+        ctx = b.new_context(**kw)
+        pg = ctx.new_page()
+        pg.logs = []
+        pg.on("console", lambda m: pg.logs.append(f"{m.type}: {m.text}"))
+        pg.on("pageerror", lambda e: pg.logs.append(f"PAGEERROR {e} :: {(e.stack or '')[:600]}"))
+        try:
+            yield pg
+        finally:
+            b.close()
+
+
+def open_doc(pg, path, wait=".jp-mod-mobile", settle=2500):
+    pg.goto(f"{BASE}/lab/tree/{path}")
+    pg.wait_for_selector("body.jp-mod-mobile", state="attached", timeout=40000)
+    pg.wait_for_timeout(settle)
+
+
+def shot(pg, name):
+    pg.screenshot(path=f"{SHOTS}/{name}.png")
+
+
+# JupyterLab 4.7 itself throws this when a notebook opens from a /lab/tree
+# link at phone width (reproduced with this extension disabled).
+KNOWN_UPSTREAM = ["Cannot read properties of null (reading 'observe')"]
+
+
+def errors(pg):
+    return [l for l in pg.logs if ("PAGEERROR" in l or l.startswith("error"))
+            and not any(k in l for k in KNOWN_UPSTREAM)]
+
+
+def overflow(pg):
+    """Elements wider than the viewport that are not inside a scroll container."""
+    return pg.evaluate("""() => {
+      const vw = innerWidth, out = [];
+      for (const e of document.querySelectorAll('body *')) {
+        const r = e.getBoundingClientRect();
+        if (!r.width || !e.offsetParent) continue;
+        if (r.right > vw + 1 || r.left < -1) {
+          let p = e.parentElement, clipped = false;
+          while (p) { const o = getComputedStyle(p).overflowX; if (o !== 'visible' && p.getBoundingClientRect().right <= vw + 1) { clipped = true; break; } p = p.parentElement; }
+          if (!clipped) out.push(e.tagName + '.' + String(e.className).slice(0, 60) + ' right=' + Math.round(r.right));
+        }
+      }
+      return out.slice(0, 15);
+    }""")

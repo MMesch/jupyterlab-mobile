@@ -1,0 +1,161 @@
+import { Widget } from '@lumino/widgets';
+import { LabIcon, caretDownIcon, saveIcon } from '@jupyterlab/ui-components';
+
+/** Build a touch-sized button with an icon and an optional visible label. */
+export function makeButton(
+  icon: LabIcon | null,
+  label: string,
+  options: { showLabel?: boolean; className?: string; target?: string } = {}
+): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `jpm-btn ${options.className ?? ''}`.trim();
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+  if (options.target) {
+    btn.dataset.target = options.target;
+  }
+  if (icon) {
+    const host = document.createElement('span');
+    host.className = 'jpm-btn-icon';
+    icon.element({ container: host });
+    btn.appendChild(host);
+  }
+  if (options.showLabel) {
+    const span = document.createElement('span');
+    span.className = 'jpm-btn-label';
+    span.textContent = label;
+    btn.appendChild(span);
+  }
+  return btn;
+}
+
+/**
+ * Compact top app bar: document title (tap to switch documents), kernel
+ * status chip (tap for kernel actions) and a save button. Replaces the menu
+ * bar, the dock tab bar and the notebook toolbar.
+ */
+export class MobileHeader extends Widget {
+  readonly titleButton: HTMLButtonElement;
+  readonly kernelButton: HTMLButtonElement;
+  readonly saveButton: HTMLButtonElement;
+  readonly autorunPill: HTMLButtonElement;
+  private _label: HTMLSpanElement;
+  private _dirty: HTMLSpanElement;
+  private _kernelName: HTMLSpanElement;
+  private _kernelDot: HTMLSpanElement;
+
+  constructor() {
+    super();
+    this.id = 'jpm-header';
+    this.addClass('jpm-header');
+    this.node.setAttribute('role', 'banner');
+
+    this.titleButton = document.createElement('button');
+    this.titleButton.type = 'button';
+    this.titleButton.className = 'jpm-title';
+    this.titleButton.setAttribute('aria-label', 'Switch document');
+    this._label = document.createElement('span');
+    this._label.className = 'jpm-title-label';
+    this._dirty = document.createElement('span');
+    this._dirty.className = 'jpm-dirty';
+    this._dirty.title = 'Unsaved changes';
+    const caret = document.createElement('span');
+    caret.className = 'jpm-title-caret';
+    caretDownIcon.element({ container: caret });
+    this.titleButton.append(this._label, this._dirty, caret);
+
+    this.kernelButton = document.createElement('button');
+    this.kernelButton.type = 'button';
+    this.kernelButton.className = 'jpm-kernel';
+    this._kernelDot = document.createElement('span');
+    this._kernelDot.className = 'jpm-kernel-dot';
+    this._kernelName = document.createElement('span');
+    this._kernelName.className = 'jpm-kernel-name';
+    this.kernelButton.append(this._kernelDot, this._kernelName);
+
+    this.saveButton = makeButton(saveIcon, 'Save', { className: 'jpm-save' });
+
+    this.autorunPill = document.createElement('button');
+    this.autorunPill.type = 'button';
+    this.autorunPill.className = 'jpm-autorun-pill';
+    this.autorunPill.textContent = 'Autorun';
+    this.autorunPill.setAttribute('aria-label', 'Autorun is on. Tap to turn it off.');
+    this.autorunPill.style.display = 'none';
+
+    this.node.append(
+      this.titleButton,
+      this.autorunPill,
+      this.kernelButton,
+      this.saveButton
+    );
+  }
+
+  setTitle(label: string, dirty: boolean): void {
+    this._label.textContent = label || 'JupyterLab';
+    this._dirty.style.display = dirty ? '' : 'none';
+    this.saveButton.classList.toggle('jpm-mod-dirty', dirty);
+  }
+
+  setKernel(name: string | null, status: string): void {
+    if (name === null) {
+      this.kernelButton.style.display = 'none';
+      return;
+    }
+    this.kernelButton.style.display = '';
+    // "Python 3 (ipykernel)" -> "Python 3": the chip has little room;
+    // the full name stays in the tooltip and accessible label.
+    this._kernelName.textContent = name.replace(/\s*\([^)]*\)\s*$/, '') || name;
+    this.kernelButton.dataset.status = status;
+    this.kernelButton.setAttribute('aria-label', `Kernel ${name}, ${status}`);
+    this.kernelButton.title = `${name} — ${status}`;
+  }
+
+  setAutorun(on: boolean): void {
+    this.autorunPill.style.display = on ? '' : 'none';
+  }
+
+  setSaveVisible(visible: boolean): void {
+    this.saveButton.style.display = visible ? '' : 'none';
+  }
+}
+
+/** Generic horizontal bar of buttons, laid out by the shell's bottom area. */
+export class ButtonBar extends Widget {
+  constructor(id: string, className: string, role = 'toolbar') {
+    super();
+    this.id = id;
+    this.addClass('jpm-bar');
+    this.addClass(className);
+    this.node.setAttribute('role', role);
+  }
+
+  add(btn: HTMLButtonElement): HTMLButtonElement {
+    this.node.appendChild(btn);
+    return btn;
+  }
+
+  setActive(target: string | null): void {
+    this.node.querySelectorAll<HTMLElement>('[data-target]').forEach(el => {
+      const on = el.dataset.target === target;
+      el.classList.toggle('jpm-mod-active', on);
+      if (on) {
+        el.setAttribute('aria-current', 'page');
+      } else {
+        el.removeAttribute('aria-current');
+      }
+    });
+  }
+}
+
+/** Keys that phone keyboards hide behind several taps. */
+export const KEYBAR_KEYS: { label: string; key?: string; text?: string; shift?: boolean; aria?: string }[] = [
+  { label: 'Esc', key: 'Escape', aria: 'Escape' },
+  { label: 'Tab', key: 'Tab', aria: 'Tab (complete or indent)' },
+  { label: '⇧Tab', key: 'Tab', shift: true, aria: 'Shift Tab (tooltip)' },
+  { label: '←', key: 'ArrowLeft', aria: 'Cursor left' },
+  { label: '→', key: 'ArrowRight', aria: 'Cursor right' },
+  { label: '↑', key: 'ArrowUp', aria: 'Cursor up' },
+  { label: '↓', key: 'ArrowDown', aria: 'Cursor down' },
+  ...['(', ')', '[', ']', '{', '}', ':', '=', '_', '"', "'", '#', '.', ',', '+', '-', '*', '/', '<', '>', '!', '|', '\\', '@', '%'].map(c => ({ label: c, text: c }))
+];

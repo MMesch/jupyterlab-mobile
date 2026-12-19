@@ -1,0 +1,9 @@
+node_modules/
+lib/
+*.tsbuildinfo
+dist/
+__pycache__/
+jupyterlab_mobile/_version.py
+jupyterlab_mobile/labextension/
+.yarn/
+*.egg-info/
