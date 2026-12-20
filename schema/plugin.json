@@ -53,9 +53,9 @@
     },
     "wrapCode": {
       "title": "Wrap long code lines",
-      "description": "Soft-wrap code cells in the mobile layout instead of scrolling sideways. The notebook itself is not changed.",
+      "description": "Wrap long code lines instead of scrolling them sideways (with a fade on the edge that has more). More > Display changes it per device. The notebook itself is not changed.",
       "type": "boolean",
-      "default": true
+      "default": false
     },
     "singleTapOpen": {
       "title": "Single tap opens files",
@@ -74,6 +74,38 @@
         }
       },
       "default": {}
+    },
+    "startupDocument": {
+      "title": "Document to open on start",
+      "description": "When no document is open after JupyterLab starts, open this one (a path relative to the server root) instead of the launcher.",
+      "type": "string",
+      "default": ""
+    },
+    "startupKernel": {
+      "title": "Kernel for the start document",
+      "description": "Kernel name to start for startupDocument, e.g. 'python3'. Empty: the notebook's own.",
+      "type": "string",
+      "default": ""
+    },
+    "autorunPace": {
+      "title": "Autorun pace (ms)",
+      "description": "Pause between cells started by Autorun, so you can follow along.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3000,
+      "default": 350
+    },
+    "tapToInspect": {
+      "title": "Tap a name to see its type",
+      "description": "In code, a tap on a name asks the kernel what it is (an inspect request) and shows the answer in a small bubble until the next tap.",
+      "type": "boolean",
+      "default": true
+    },
+    "runPlans": {
+      "title": "Run plans from the kernel",
+      "description": "Follow run plans published by kernels that support them: run the cells a cell needs first, re-run or mark the cells that depend on it. See RUN_PLAN.md.",
+      "type": "boolean",
+      "default": true
     }
   },
   "additionalProperties": false

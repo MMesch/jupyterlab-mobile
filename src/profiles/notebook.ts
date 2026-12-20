@@ -29,7 +29,14 @@ import {
   IMobileMenuSection,
   IMobileProfile
 } from '../tokens';
+import { CodeCell } from '@jupyterlab/cells';
 import { NotebookMobile, autorunIcon } from './notebook-cells';
+import { TapInspector } from './notebook-inspect';
+import { CellMarks } from './notebook-marks';
+import { CellRunner } from './notebook-runner';
+import { RunPlanClient } from './run-plan';
+
+export const MARK_COMMAND = 'mobile-notebook:mark-cells';
 
 /**
  * Notebooks on a phone: cell actions on the cells, Autorun, a notebook bar
@@ -40,6 +47,10 @@ export class NotebookProfile implements IMobileProfile {
   readonly id = 'notebook';
   readonly rank = 100;
   private _cells: NotebookMobile;
+  readonly marks = new CellMarks();
+  readonly runner: CellRunner;
+  readonly planner: RunPlanClient;
+  private _inspector: TapInspector;
   private _hiddenToolbars = new Set<NotebookPanel>();
   /** Notebooks whose editor config we changed, with the original config. */
   private _wrapped = new Map<NotebookPanel, any>();
@@ -48,10 +59,48 @@ export class NotebookProfile implements IMobileProfile {
     private _commands: CommandRegistry,
     private _layout: IMobileLayout
   ) {
+    this.runner = new CellRunner(_layout, this.marks);
+    this.planner = new RunPlanClient(() => _layout.setting<boolean>('runPlans') !== false);
+    this._inspector = new TapInspector(() => _layout.setting<boolean>('tapToInspect') !== false);
     this._cells = new NotebookMobile({
       commands: _commands,
+      layout: _layout,
+      runner: this.runner,
+      marks: this.marks,
+      planner: this.planner,
       openCellSheet: () => this.openCellSheet(),
       onAutorunChanged: () => _layout.refresh()
+    });
+    // For kernels and other extensions: mark cells by id.
+    _commands.addCommand(MARK_COMMAND, {
+      label: 'Mark cells out of date or updated',
+      describedBy: {
+        args: {
+          type: 'object',
+          properties: {
+            path: { type: 'string', description: 'Notebook path (default: current)' },
+            stale: { type: 'array', items: { type: 'string' } },
+            updated: { type: 'array', items: { type: 'string' } },
+            clear: { type: 'array', items: { type: 'string' } }
+          }
+        }
+      },
+      execute: args => {
+        const panel = this._panelFor(args.path as string | undefined);
+        if (!panel) {
+          return false;
+        }
+        if (Array.isArray(args.clear)) {
+          this.marks.clear(panel, args.clear as string[]);
+        }
+        if (Array.isArray(args.stale)) {
+          this.marks.stale(panel, args.stale as string[]);
+        }
+        if (Array.isArray(args.updated)) {
+          this.marks.updated(panel, args.updated as string[]);
+        }
+        return true;
+      }
     });
     // Autorun waits while the user types; look again once they stop.
     _layout.editingChanged.connect((_, editing) => {
@@ -67,6 +116,8 @@ export class NotebookProfile implements IMobileProfile {
 
   setup(w: Widget): void {
     const nb = w as NotebookPanel;
+    this._known.add(nb);
+    nb.disposed.connect(() => this._known.delete(nb));
     // Hide through Lumino (not CSS) so the panel gives the height back.
     if (!nb.toolbar.isHidden) {
       nb.toolbar.hide();
@@ -87,24 +138,62 @@ export class NotebookProfile implements IMobileProfile {
   }
 
   activate(w: Widget): void {
+    this._current = w as NotebookPanel;
     this._cells.attach(w as NotebookPanel);
+    this._inspector.attach(w as NotebookPanel);
   }
 
   deactivate(): void {
     this._cells.detach();
+    this._inspector.detach();
+  }
+
+  private _current: NotebookPanel | null = null;
+
+  private _panelFor(path?: string): NotebookPanel | null {
+    if (!path) {
+      return this._current;
+    }
+    for (const nb of this._known) {
+      if (!nb.isDisposed && nb.context.path === path) {
+        return nb;
+      }
+    }
+    return null;
+  }
+
+  private _known = new Set<NotebookPanel>();
+
+  /** Run every code cell, one at a time (see CellRunner). */
+  runAll(nb: NotebookPanel): Promise<boolean> {
+    const cells = nb.content.widgets.filter((c): c is CodeCell => c instanceof CodeCell);
+    return this.runner.run(nb, cells, { follow: 'always' });
   }
 
   actions(w: Widget): IMobileAction[] {
     const nb = w as NotebookPanel;
-    const exec = (id: string) => () => void this._commands.execute(id);
     return [
-      { id: 'run-all', label: 'Run all', icon: fastForwardIcon, primary: true, execute: exec('notebook:run-all-cells') },
+      {
+        id: 'run-all',
+        label: 'Run all',
+        icon: fastForwardIcon,
+        primary: true,
+        execute: () => void this.runAll(nb)
+      },
       {
         id: 'restart-run-all',
         label: 'Restart & run',
         caption: 'Restart kernel and run all cells',
         icon: refreshIcon,
-        execute: exec('notebook:restart-run-all')
+        execute: () =>
+          void (async () => {
+            const restarted = await this._commands.execute('notebook:restart-kernel');
+            if (restarted === false) {
+              return;
+            }
+            await nb.sessionContext.ready;
+            await this.runAll(nb);
+          })()
       },
       {
         id: 'autorun',
@@ -120,7 +209,7 @@ export class NotebookProfile implements IMobileProfile {
         caption: 'Stop running cells (interrupt the kernel)',
         icon: stopIcon,
         execute: () => {
-          this._cells.cancel();
+          this._cells.cancel(nb);
           void this._commands.execute('notebook:interrupt-kernel');
         }
       },
@@ -146,7 +235,7 @@ export class NotebookProfile implements IMobileProfile {
       {
         title: 'Notebook',
         items: [
-          { label: 'Run all cells', icon: fastForwardIcon, command: 'notebook:run-all-cells' },
+          { label: 'Run all cells', icon: fastForwardIcon, action: () => void this.runAll(nb) },
           {
             label: on ? 'Turn Autorun off' : 'Turn Autorun on',
             detail: 'Run cells in order as you scroll to them',

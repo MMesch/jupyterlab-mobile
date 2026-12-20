@@ -15,10 +15,11 @@ Suites (each prints PASS/FAIL lines and exits non-zero on failure):
 | Suite | Checks | What it covers |
 |---|---|---|
 | `t_regress.py` | 31 | layout, dialogs, files, terminal, rotation, tablet, desktop restore, settings |
-| `t_cells.py` | 15 | run/edit/⋯ on cells, stop, notebook bar |
+| `t_cells.py` | 16 | run/edit/⋯ on cells, stop, notebook bar |
 | `t_autorun.py` | 15 | Autorun order, error stop, no re-runs, restart |
 | `t_editing.py` | 16 | completion, tooltip, undo/redo, comment, indent, Esc, no autocorrect |
 | `t_gis_mobile.py` | 12 | JupyterGIS through the generic profile, pinned commands |
+| `t_plans.py` | 50 | run plans with the reference kernel side, cell marks, Run all past `raises-exception`, follow-along, sideways code and fades, tap to inspect, startup document (also in an iframe) |
 | `t_jupyterlite.py` | 14 | inside a JupyterLite site; run with `run_jupyterlite.sh` (needs `jupyterlite-core jupyterlite-pyodide-kernel jupyter_server`) |
 
 Exploratory scripts that print measurements and take screenshots, rather

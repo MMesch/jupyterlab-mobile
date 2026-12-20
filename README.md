@@ -50,7 +50,23 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   already run in this kernel session (by any means) aren't repeated. It
   pauses while you type and switches itself off at the first error, with a
   notice. After a kernel restart it starts again from the top. A header
-  pill shows it's on; tap the pill to turn it off.
+  pill shows it's on; tap the pill to turn it off. Cells run at a readable
+  pace (setting `autorunPace`, 350 ms), and the selection follows the
+  running cell, scrolling only when it would leave the screen and never
+  while you're scrolling yourself.
+* **Run all and Restart & run** run cells one at a time with the selection
+  following along, and carry on past cells tagged `raises-exception` (as
+  nbconvert does), stopping at any other error with a short message.
+* **Run plans** (`RUN_PLAN.md`): a kernel that knows how cells depend on
+  each other can ask for cells above to run first ("Running 2 cells above
+  first…"), re-run or mark *out of date* the cells below that use what
+  changed, and say in advance what a Run will run: the cell's ▶ shows
+  "+2". A reference implementation for IPython ships in the package:
+  `%load_ext jupyterlab_mobile.run_plan`. Other extensions can mark cells
+  out of date or updated with the `mobile-notebook:mark-cells` command.
+* **Tap a name to see its type:** while editing, tapping a name shows what
+  the kernel knows about it (type, signature, value preview) in a small
+  bubble until the next tap. Setting `tapToInspect`.
 * **Extra keys bar** above the on-screen keyboard while you edit: Esc, Tab
   (completion, or indent where there's nothing to complete), ⇧Tab
   (documentation), ↶ undo, ↷ redo, arrow keys, #⇆ (comment or uncomment),
@@ -75,9 +91,15 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   tables keep their size and scroll sideways inside the output, because
   scaling interactive charts with CSS would break their hover and clicks.
 * **Text size:** More → Display → Text size (A−/A+, 85–150%) scales code,
-  outputs and markdown. It's saved per device. Code cells soft-wrap in the
-  mobile layout (setting `wrapCode`), because only about 40 monospace
-  characters fit across a phone.
+  outputs and markdown. It's saved per device. Long code lines scroll
+  sideways inside their cell, with no scrollbar and a soft fade on the edge
+  where text is hidden, so indentation stays readable. More → Display
+  switches to wrapping instead (per device; default from `wrapCode`).
+* **Opens a notebook on start** (`startupDocument`, `startupKernel`) when
+  nothing else is open, with the notebook bar ready before the first tap,
+  also inside an iframe where the page gets focus only on the first tap.
+* **Short messages** ("Updated 2 cells") appear as a small pill above the
+  bars and fade out. Extensions can use `IMobileLayout.toast()`.
 * **Jupyter AI and jupyterlab-chat:** when a chat side panel is installed,
   Chat takes a slot in the bottom bar (Outline moves into More). The chat
   controls are touch-sized, the input uses 16px text, and code blocks and
@@ -191,7 +213,7 @@ before `jupyter lite build`. Either install the wheel in the environment
 you build from:
 
 ```bash
-pip install jupyterlab_mobile-0.4.0-py3-none-any.whl
+pip install jupyterlab_mobile-0.5.0-py3-none-any.whl
 jupyter lite build --contents <your-notebooks> --output-dir _output
 ```
 
@@ -199,7 +221,7 @@ or, without installing anything, point the build at the wheel in
 `jupyter_lite_config.json` next to where you build:
 
 ```json
-{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.4.0-py3-none-any.whl"] } }
+{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.5.0-py3-none-any.whl"] } }
 ```
 
 Check that `_output/extensions/jupyterlab-mobile/` exists, then serve
@@ -219,7 +241,12 @@ kernel; see `ui-tests/run_jupyterlite.sh`.
 | `codeFontSize` | `14` | code font size (px) in mobile |
 | `compactPrompts` | `true` | show `[n]:` above cells |
 | `singleTapOpen` | `true` | one tap opens files in the file browser |
-| `wrapCode` | `true` | soft-wrap code cells in the mobile layout (the notebook itself is not changed) |
+| `wrapCode` | `false` | wrap long code lines instead of scrolling them sideways (each device can switch in More → Display) |
+| `startupDocument` | `""` | notebook to open when the app starts with nothing open, e.g. `index.ipynb` |
+| `startupKernel` | `""` | kernel for it (default: the notebook's own) |
+| `autorunPace` | `350` | pause (ms) between cells in Autorun, so you can follow |
+| `tapToInspect` | `true` | tap a name while editing to see its type |
+| `runPlans` | `true` | follow run plans from kernels that send them (RUN_PLAN.md) |
 
 Commands in the command palette: *Use Mobile Layout on This Device* (toggle)
 and *Mobile Layout: Follow Screen Size on This Device*.
@@ -227,7 +254,8 @@ and *Mobile Layout: Follow Screen Size on This Device*.
 ## Tests and CI
 
 `ui-tests/run_all.sh` starts a throwaway JupyterLab, copies
-`ui-tests/fixtures/` into it and runs every suite (89 checks). It needs
+`ui-tests/fixtures/` into it and runs every suite (140 checks, with
+JupyterGIS). It needs
 `pip install playwright ipykernel` and `python -m playwright install
 chromium`. The JupyterGIS suite runs if `jupytergis` is installed. See
 `ui-tests/README.md`.
@@ -277,8 +305,11 @@ build works without network access to look up `@jupyterlab/core-meta`.
   desktop either). Vega-Lite 5 works.
 * AI answers were not tested end to end, because no model was configured.
   The chat UI, sending, and how code blocks and tables render were tested.
-* Wrapped code lines continue at column 0 rather than under their
-  indentation.
+* With wrapping switched on, wrapped code lines continue at column 0 rather
+  than under their indentation.
+* The reference run-plan kernel side follows names, not objects: a
+  function that changes a global it was given is not seen as changing it.
+  It was tested with ipykernel 7 (IPython 9), not in Pyodide.
 * Autorun runs cells that are new to this kernel session. A cell you edit
   after it ran is not re-run by scrolling; use its ▶ button.
 * JupyterLab 4.7 itself logs `Cannot read properties of null (reading

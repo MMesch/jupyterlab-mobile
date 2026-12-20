@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.0
+* Run plans: a vendor-neutral protocol (`RUN_PLAN.md`, comm target
+  `jupyter.run_plan`, MIME `application/vnd.jupyter.run-plan+json`) for
+  kernels to ask for prerequisites to run first, dependents to re-run or be
+  marked out of date, and to preview what a Run will run ("+N" on ▶). Also
+  accepts R4TIOX's `application/vnd.r4tiox.rerun+json`. Reference IPython
+  kernel side: `%load_ext jupyterlab_mobile.run_plan`.
+* Cell marks: *out of date* (dimmed output, label by the prompt, cleared
+  when the cell runs) and *updated* (a short flash), with the
+  `mobile-notebook:mark-cells` command for other extensions.
+* Run all and Restart & run run cells one by one, follow along, and carry
+  on past `raises-exception` cells (JupyterLite's kernel cancels queued
+  cells after any error).
+* Autorun is paced (`autorunPace`) and the selection follows the running
+  cell without fighting your scrolling. Its messages are toasts.
+* Long code lines scroll sideways with edge fades by default; wrapping is a
+  per-device switch in More → Display.
+* Tap a name while editing to see its type (`tapToInspect`).
+* `startupDocument` / `startupKernel`: open a notebook on start, with the
+  notebook bar shown before the first tap (also in iframes).
+* `IMobileLayout.toast()` for short messages.
+* Selecting a markdown cell no longer pushes the page down: its buttons
+  float over the cell's corner.
+* Tests: `t_plans.py` (50 checks).
+
 ## 0.4.0
 * Restructured into a core, a JupyterLab shell adapter and per-document
   profiles, with a public `IMobileLayout` API (`registerProfile`) for other

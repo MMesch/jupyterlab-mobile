@@ -42,6 +42,8 @@ def phone(width=390, height=844, ios=False, scale=2):
         if ios:
             kw["user_agent"] = IPHONE_UA
         ctx = b.new_context(**kw)
+        # Record every toast message (they disappear after ~2 s).
+        ctx.add_init_script(TOAST_RECORDER)
         pg = ctx.new_page()
         pg.logs = []
         pg.on("console", lambda m: pg.logs.append(f"{m.type}: {m.text}"))
@@ -50,6 +52,19 @@ def phone(width=390, height=844, ios=False, scale=2):
             yield pg
         finally:
             b.close()
+
+
+TOAST_RECORDER = """
+window.__toasts = [];
+new MutationObserver(() => {
+  const t = document.querySelector('.jpm-toast.jpm-mod-show');
+  if (t && window.__toasts[window.__toasts.length - 1] !== t.textContent) window.__toasts.push(t.textContent);
+}).observe(document, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class']});
+"""
+
+
+def toasts(pg):
+    return pg.evaluate("window.__toasts || []")
 
 
 def open_doc(pg, path, wait=".jp-mod-mobile", settle=2500):

@@ -80,8 +80,18 @@ export class LabShellAdapter implements IShellAdapter {
     return this._layoutChanged;
   }
 
+  /**
+   * The current document. Inside an iframe (an artifact frame, for example)
+   * focus only arrives with the first tap, and until then JupyterLab has no
+   * current widget; use the document that is on screen instead.
+   */
   get currentWidget(): Widget | null {
-    return this._shell.currentWidget;
+    const current = this._shell.currentWidget;
+    if (current) {
+      return current;
+    }
+    const main = this.mainWidgets();
+    return main.find(w => w.isVisible) ?? main[main.length - 1] ?? null;
   }
 
   mainWidgets(): Widget[] {

@@ -1215,11 +1215,21 @@ body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-CodeCell .jp-InputPr
   line-height: 40px;
 }
 
-/* Without compact prompts (or for markdown), reserve the row explicitly. */
-body.jp-mod-mobile:not(.jpm-mod-compact-prompts) .jp-Notebook .jp-CodeCell.jpm-has-head,
-body.jp-mod-mobile .jp-Notebook .jp-MarkdownCell.jp-mod-active.jpm-has-head,
-body.jp-mod-mobile .jp-Notebook .jp-RawCell.jp-mod-active.jpm-has-head {
+/* Without compact prompts, reserve the row on every code cell (always, so
+   nothing moves when a cell is selected). */
+body.jp-mod-mobile:not(.jpm-mod-compact-prompts) .jp-Notebook .jp-CodeCell.jpm-has-head {
   padding-top: 46px;
+}
+
+/* Markdown and raw cells: the row floats over the cell's top-right corner
+   instead of taking space, so selecting one doesn't shift the page. */
+body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-CodeCell) .jpm-cellhead {
+  top: 2px;
+  right: 4px;
+  padding: 0 2px;
+  border-radius: 22px;
+  background: var(--jp-layout-color1);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
 }
 
 /* Markdown and raw cells show their row only while active. */
@@ -1336,4 +1346,164 @@ body.jp-mod-mobile .jp-Notebook.jp-mod-editMode .jp-Cell.jp-mod-active .jpm-i-do
 body.jp-mod-mobile .jp-Notebook.jp-mod-scrollPastEnd > .jp-WindowedPanel-outer::after {
   min-height: 45vh !important;
   min-height: 45dvh !important;
+}
+
+/* ------------------------------------------------ toast */
+
+.jpm-toast {
+  position: fixed;
+  z-index: 10003;
+  left: 50%;
+  bottom: calc(140px + var(--jpm-safe-bottom));
+  transform: translate(-50%, 8px);
+  max-width: calc(100vw - 32px);
+  padding: 8px 16px;
+  border-radius: 18px;
+  background: var(--jp-inverse-layout-color1, #333);
+  color: var(--jp-ui-inverse-font-color0, #fff);
+  font-family: var(--jp-ui-font-family);
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.jpm-toast.jpm-mod-show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jpm-toast {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------ sideways code */
+
+/* Long code lines scroll sideways (no wrapping, no visible scrollbar); a
+   soft fade marks the edge where text is hidden. */
+body.jp-mod-mobile.jpm-mod-nowrap .jp-MainAreaWidget .cm-scroller {
+  overflow-x: auto !important;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+body.jp-mod-mobile.jpm-mod-nowrap .jp-MainAreaWidget .cm-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+body.jp-mod-mobile.jpm-mod-nowrap .cm-scroller.jpm-more-right {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+}
+
+body.jp-mod-mobile.jpm-mod-nowrap .cm-scroller.jpm-more-left {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22px);
+  mask-image: linear-gradient(to right, transparent, #000 22px);
+}
+
+body.jp-mod-mobile.jpm-mod-nowrap .cm-scroller.jpm-more-left.jpm-more-right {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 22px,
+    #000 calc(100% - 22px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 22px,
+    #000 calc(100% - 22px),
+    transparent
+  );
+}
+
+/* ------------------------------------------------ cell marks */
+
+/* Out of date: the kernel says this output no longer matches the code. */
+body.jp-mod-mobile .jp-Notebook .jp-Cell.jpm-stale .jp-Cell-outputWrapper {
+  opacity: 0.45;
+}
+
+body.jp-mod-mobile .jp-Notebook .jp-Cell.jpm-stale .jp-InputPrompt::after {
+  content: ' out of date';
+  font-style: italic;
+  color: var(--jp-warn-color0, #e65100);
+}
+
+/* Updated: re-run for the user; a short flash on the output. */
+body.jp-mod-mobile .jp-Notebook .jp-Cell.jpm-updated .jp-Cell-outputWrapper {
+  animation: jpm-updated 1.2s ease-out;
+  border-radius: 6px;
+}
+
+@keyframes jpm-updated {
+  0% {
+    background: rgba(33, 150, 243, 0.28);
+    background: color-mix(in srgb, var(--jp-brand-color1) 30%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.jp-mod-mobile .jp-Notebook .jp-Cell.jpm-updated .jp-Cell-outputWrapper {
+    animation: none;
+    outline: 2px solid var(--jp-brand-color1);
+  }
+}
+
+/* "+N": running this cell also runs N other cells (kernel run plan). */
+.jpm-cellbtn-run {
+  position: relative;
+}
+
+.jpm-cellbtn-run[data-extra]:not([data-extra=''])::after {
+  content: attr(data-extra);
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--jp-warn-color1, #f57c00);
+  color: #fff;
+  font-family: var(--jp-ui-font-family);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* Run-plan outputs are instructions for the frontend, never shown. */
+.jp-OutputArea-child:has(.jpm-plan-output) {
+  display: none;
+}
+
+/* ------------------------------------------------ tap to inspect */
+
+.jpm-inspect {
+  position: fixed;
+  z-index: 10002;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--jp-layout-color0);
+  color: var(--jp-ui-font-color0);
+  border: 1px solid var(--jp-border-color1);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  font-family: var(--jp-code-font-family);
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

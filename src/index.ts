@@ -4,12 +4,15 @@ import {
   JupyterFrontEndPlugin
 } from '@jupyterlab/application';
 import { ICommandPalette } from '@jupyterlab/apputils';
+import { IRenderMimeRegistry } from '@jupyterlab/rendermime';
 import { ISettingRegistry } from '@jupyterlab/settingregistry';
+import { Widget } from '@lumino/widgets';
 import { IStateDB } from '@jupyterlab/statedb';
 import { LabShellAdapter } from './core/adapter';
 import { MobileLayout } from './core/layout';
 import { GenericProfile } from './profiles/generic';
 import { NotebookProfile } from './profiles/notebook';
+import { LEGACY_MIME, PLAN_MIME } from './profiles/run-plan';
 import { IMobileLayout } from './tokens';
 
 export * from './tokens';
@@ -69,6 +72,7 @@ const corePlugin: JupyterFrontEndPlugin<IMobileLayout> = {
       } else {
         layout.applySettings({});
       }
+      void layout.openStartupDocument();
     });
     return layout;
   }
@@ -80,8 +84,27 @@ const notebookPlugin: JupyterFrontEndPlugin<void> = {
   description: 'Mobile layout for notebooks.',
   autoStart: true,
   requires: [IMobileLayout],
-  activate: (app: JupyterFrontEnd, layout: IMobileLayout) => {
+  optional: [IRenderMimeRegistry],
+  activate: (
+    app: JupyterFrontEnd,
+    layout: IMobileLayout,
+    rendermime: IRenderMimeRegistry | null
+  ) => {
     layout.registerProfile(new NotebookProfile(app.commands, layout));
+    // Run plans are instructions for the frontend, not something to show.
+    rendermime?.addFactory(
+      {
+        safe: true,
+        mimeTypes: [PLAN_MIME, LEGACY_MIME],
+        createRenderer: () => {
+          const w = new Widget() as any;
+          w.addClass('jpm-plan-output');
+          w.renderModel = () => Promise.resolve();
+          return w;
+        }
+      },
+      0
+    );
   }
 };
 

@@ -40,7 +40,7 @@ with phone() as pg:
     check("they ran in notebook order", nums == sorted(nums) and len(set(nums)) == len(nums), nums)
     check("cell after the error did not run", c2[9] == "", c2[9])
     check("Autorun switched itself off", pg.evaluate("document.querySelector('#jpm-cellbar .jpm-toggle').getAttribute('aria-pressed')") == "false")
-    check("error notification shown", pg.locator('.Toastify__toast', has_text="Autorun stopped").count() >= 1)
+    check("error toast shown", any("Autorun stopped" in t for t in toasts(pg)), toasts(pg))
     outs = kernel_log(pg)
     check("state flowed in order (cell 8 saw 1..8)", any("[1, 2, 3, 4, 5, 6, 7, 8]" in o for o in outs), [o for o in outs if 'cell 8' in o])
     shot(pg, "autorun_3")

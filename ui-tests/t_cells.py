@@ -42,7 +42,11 @@ with phone() as pg:
     pg.locator('.jpm-sheet-item', has_text="Delete cell").click(); pg.wait_for_timeout(500)
     # Markdown: select, then Edit from the cell row
     pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-Cell.jp-MarkdownCell').scrollIntoView(); }})()"); pg.wait_for_timeout(300)
-    pg.locator('.jp-MarkdownCell .jp-MarkdownOutput').first.click(); pg.wait_for_timeout(400)
+    md_box = pg.evaluate(f"(() => {{ const p={NB}; const r = p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput').getBoundingClientRect(); return [r.x + r.width / 2, r.y + Math.min(r.height / 2, 20), p.querySelectorAll('.jp-MarkdownCell').length]; }})()")
+    print("markdown box", md_box)
+    md_top = nb("p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput').getBoundingClientRect().top")
+    pg.mouse.click(md_box[0], md_box[1]); pg.wait_for_timeout(400)
+    check("selecting a markdown cell doesn't move it", abs(nb("p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput').getBoundingClientRect().top") - md_top) < 1)
     check("active markdown cell shows its row", nb("!!p.querySelector('.jp-MarkdownCell.jp-mod-active .jpm-cellbtn-edit')?.offsetParent"))
     pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-MarkdownCell.jp-mod-active .jpm-cellbtn-edit').click(); }})()"); pg.wait_for_timeout(500)
     check("Edit opens the markdown source with keyboard", pg.evaluate("!!document.activeElement.closest('.jp-MarkdownCell .cm-editor') && document.body.classList.contains('jpm-mod-keyboard')"))

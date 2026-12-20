@@ -123,8 +123,13 @@ export interface IMobileLayout {
   /** Whether an editor has focus with the on-screen keyboard bar showing. */
   readonly isEditing: boolean;
   readonly editingChanged: ISignal<IMobileLayout, boolean>;
-  /** A setting of this extension (e.g. 'wrapCode'). */
+  /** A setting of this extension (e.g. 'wrapCode'), with per-device choices applied. */
   setting<T = unknown>(name: string): T;
+  /**
+   * A short status message in a pill above the bottom bars (about 1.8 s),
+   * e.g. "Running 3 cells above first…". It never takes taps.
+   */
+  toast(text: string, options?: { duration?: number }): void;
 }
 
 export const IMobileLayout = new Token<IMobileLayout>(

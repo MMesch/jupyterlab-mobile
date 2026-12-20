@@ -40,6 +40,7 @@ import {
   IMobileProfile
 } from '../tokens';
 import { IShellAdapter } from './adapter';
+import { EdgeFades } from './fades';
 import { BottomSheet } from './sheet';
 import { ImageViewer, imageForTap } from './viewer';
 import {
@@ -52,6 +53,8 @@ import {
 
 /** Per-device override kept in localStorage: 'mobile' | 'desktop'. */
 const OVERRIDE_KEY = 'jupyterlab-mobile:override';
+/** Per-device wrap choice kept in localStorage: 'wrap' | 'scroll'. */
+const WRAP_KEY = 'jupyterlab-mobile:wrap';
 /** Per-device text scale kept in localStorage (the user's A-/A+ choice). */
 const SCALE_KEY = 'jupyterlab-mobile:text-scale';
 const SCALES = [0.85, 1, 1.15, 1.3, 1.5];
@@ -68,6 +71,16 @@ export interface ISettings {
   wrapCode: boolean;
   /** File extension (".jgis") -> command ids for the action bar. */
   pinned: Record<string, string[]>;
+  /** Open this document on start when none is open ('' = launcher). */
+  startupDocument: string;
+  /** Kernel name for startupDocument ('' = the notebook's own). */
+  startupKernel: string;
+  /** Pause (ms) between cells started by Autorun, so it can be followed. */
+  autorunPace: number;
+  /** Tap a name in code to see its type (kernel inspect request). */
+  tapToInspect: boolean;
+  /** Use run plans from kernels that publish them (see RUN_PLAN.md). */
+  runPlans: boolean;
 }
 
 export const DEFAULTS: ISettings = {
@@ -78,8 +91,13 @@ export const DEFAULTS: ISettings = {
   codeFontSize: 14,
   compactPrompts: true,
   singleTapOpen: true,
-  wrapCode: true,
-  pinned: {}
+  wrapCode: false,
+  pinned: {},
+  startupDocument: '',
+  startupKernel: '',
+  autorunPace: 350,
+  tapToInspect: true,
+  runPlans: true
 };
 
 const isIOS =
@@ -149,6 +167,12 @@ export class MobileLayout implements IMobileLayout {
   private _activeChanged = new Signal<IMobileLayout, boolean>(this);
   private _editingChanged = new Signal<IMobileLayout, boolean>(this);
   private _slotId: string | null = null;
+  private _fades = new EdgeFades();
+  private _wrap = ((v: string | null) => (v === 'wrap' ? true : v === 'scroll' ? false : null))(
+    load(WRAP_KEY)
+  );
+  private _toast: HTMLElement | null = null;
+  private _toastTimer = 0;
 
   readonly header = new MobileHeader();
   readonly nav = new ButtonBar('jpm-nav', 'jpm-nav', 'navigation');
@@ -175,7 +199,13 @@ export class MobileLayout implements IMobileLayout {
 
     _shell.currentChanged.connect(() => this._bindCurrent(), this);
     _shell.activeChanged.connect(this._onActiveChanged, this);
-    _shell.layoutChanged.connect(() => this._refreshNav(), this);
+    _shell.layoutChanged.connect(() => {
+      if (this._active && this._bound !== this._shell.currentWidget) {
+        this._bindCurrent();
+      } else {
+        this._refreshNav();
+      }
+    }, this);
   }
 
   // ------------------------------------------------------------ public API
@@ -201,7 +231,48 @@ export class MobileLayout implements IMobileLayout {
   }
 
   setting<T = unknown>(name: string): T {
+    if (name === 'wrapCode' && this._wrap !== null) {
+      return this._wrap as unknown as T;
+    }
     return (this._settings as any)[name] as T;
+  }
+
+  toast(text: string, options: { duration?: number } = {}): void {
+    if (!this._toast) {
+      const el = document.createElement('div');
+      el.className = 'jpm-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+      this._toast = el;
+    }
+    const el = this._toast;
+    el.textContent = text;
+    el.classList.add('jpm-mod-show');
+    window.clearTimeout(this._toastTimer);
+    this._toastTimer = window.setTimeout(
+      () => el.classList.remove('jpm-mod-show'),
+      options.duration ?? 1800
+    );
+  }
+
+  /** Code lines: wrap, or scroll sideways with edge fades (per device). */
+  private _applyWrap(): void {
+    const wrap = this.setting<boolean>('wrapCode');
+    document.body.classList.toggle('jpm-mod-nowrap', !wrap);
+    if (this._active && !wrap) {
+      this._fades.start(document.getElementById('main') ?? document.body);
+    } else {
+      this._fades.stop();
+    }
+  }
+
+  private _setWrap(wrap: boolean): void {
+    this._wrap = wrap;
+    store(WRAP_KEY, wrap ? 'wrap' : 'scroll');
+    this._teardownAll();
+    this._bindCurrent(true);
+    this._applyWrap();
   }
 
   registerProfile(profile: IMobileProfile): IDisposable {
@@ -281,6 +352,7 @@ export class MobileLayout implements IMobileLayout {
       `${this._settings.codeFontSize}px`
     );
     this._applyScale();
+    this._applyWrap();
     document.body.classList.toggle(
       'jpm-mod-compact-prompts',
       this._settings.compactPrompts
@@ -310,6 +382,41 @@ export class MobileLayout implements IMobileLayout {
       .catch(err => console.error('jupyterlab-mobile:', err));
   }
 
+  /**
+   * Open the configured start document when no document is open, so a
+   * notebook (and its bar) is there before the first tap. Closes launchers.
+   */
+  async openStartupDocument(): Promise<void> {
+    await this._queue;
+    const path = this._settings.startupDocument;
+    if (!path || !this.commands.hasCommand('docmanager:open')) {
+      return;
+    }
+    const isLauncher = (w: Widget) => !!w.node.querySelector('.jp-Launcher');
+    const main = this._shell.mainWidgets();
+    if (main.some(w => !isLauncher(w))) {
+      return;
+    }
+    try {
+      const kernel = this._settings.startupKernel;
+      const widget = (await this.commands.execute('docmanager:open', {
+        path,
+        ...(kernel ? { kernel: { name: kernel } } : {})
+      })) as Widget | undefined;
+      if (widget) {
+        this._shell.activate(widget.id);
+      }
+      for (const w of main) {
+        if (isLauncher(w)) {
+          w.close();
+        }
+      }
+      this._bindCurrent(true);
+    } catch (err) {
+      console.warn('jupyterlab-mobile: could not open', path, err);
+    }
+  }
+
   // ------------------------------------------------------------ enter/exit
 
   private async _enter(): Promise<void> {
@@ -322,9 +429,11 @@ export class MobileLayout implements IMobileLayout {
     this.header.show();
     this.nav.show();
     this._installListeners();
+    this._applyWrap();
     this._bindCurrent(true);
     if (
       this._shell.mainWidgets().length === 0 &&
+      !this._settings.startupDocument &&
       this.commands.hasCommand('launcher:create')
     ) {
       void this.commands.execute('launcher:create');
@@ -341,6 +450,7 @@ export class MobileLayout implements IMobileLayout {
     this._boundProfile = null;
     this._teardownAll();
     this._removeListeners();
+    this._fades.stop();
     this._setEditing(false);
     this.header.hide();
     this.nav.hide();
@@ -1079,6 +1189,13 @@ export class MobileLayout implements IMobileLayout {
         title: 'Display',
         items: [
           { label: 'Text size', render: () => this._renderScaleRow() },
+          {
+            label: this.setting<boolean>('wrapCode')
+              ? 'Scroll long code lines sideways'
+              : 'Wrap long code lines',
+            detail: 'On this device',
+            action: () => this._setWrap(!this.setting<boolean>('wrapCode'))
+          },
           {
             label: 'Switch to desktop layout',
             detail: 'On this device. Use the "Mobile layout" button to return.',

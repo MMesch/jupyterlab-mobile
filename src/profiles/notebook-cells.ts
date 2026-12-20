@@ -1,4 +1,3 @@
-import { Notification } from '@jupyterlab/apputils';
 import { Cell, CodeCell, ICellModel } from '@jupyterlab/cells';
 import { Notebook, NotebookActions, NotebookPanel } from '@jupyterlab/notebook';
 import {
@@ -10,6 +9,10 @@ import {
   stopIcon
 } from '@jupyterlab/ui-components';
 import { CommandRegistry } from '@lumino/commands';
+import { IMobileLayout } from '../tokens';
+import { CellMarks } from './notebook-marks';
+import { CellRunner } from './notebook-runner';
+import { IRunPlan, RunPlanClient } from './run-plan';
 
 /** Play-and-scroll icon for Autorun. */
 export const autorunIcon = new LabIcon({
@@ -20,20 +23,27 @@ export const autorunIcon = new LabIcon({
 
 export interface INotebookMobileOptions {
   commands: CommandRegistry;
+  layout: IMobileLayout;
+  runner: CellRunner;
+  marks: CellMarks;
+  planner: RunPlanClient;
   /** Open the cell menu (⋯) for the active cell. */
   openCellSheet: () => void;
   /** Called when Autorun is switched on or off for a notebook. */
   onAutorunChanged: () => void;
 }
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 /**
  * Notebook-specific mobile behaviour:
- * - a row of actions on each cell (Run on every code cell; Edit/Done and ⋯
- *   on the active cell), so running or editing never needs a trip to the
- *   bottom of the screen;
+ * - a row of actions on each cell (Run on every code cell, with a "+N"
+ *   badge when the kernel says running it also runs other cells; Edit/Done
+ *   and ⋯ on the active cell);
  * - Autorun: code cells run in notebook order as they scroll into the
- *   upper part of the screen; cells skipped by fast scrolling still run,
- *   in order; nothing re-runs on scrolling back; the first error stops it.
+ *   upper part of the screen, paced so they can be followed;
+ * - run plans from the kernel: cells a cell needs run first, dependents
+ *   re-run (with a flash) or marked out of date.
  */
 export class NotebookMobile {
   private _panel: NotebookPanel | null = null;
@@ -42,18 +52,22 @@ export class NotebookMobile {
   /** Cell models executed since the kernel (re)started, per notebook. */
   private _executed = new WeakMap<NotebookPanel, WeakSet<ICellModel>>();
   private _watched = new WeakSet<NotebookPanel>();
-  private _queue: Promise<void> = Promise.resolve();
-  private _queued = new Set<CodeCell>();
-  private _generation = 0;
   private _raf = 0;
+  private _programmaticScroll = 0;
 
   constructor(private _opts: INotebookMobileOptions) {
-    // Cells run any other way (Run, Run all, keyboard) count as executed,
-    // so Autorun does not run them a second time.
+    // Cells run any way count as executed, so Autorun won't repeat them.
     NotebookActions.executed.connect((_, args) => {
       const panel = this._panelOf(args.notebook);
       if (panel) {
         this._markExecuted(panel, args.cell);
+      }
+    });
+    _opts.runner.ran.connect((_, { panel, cell }) => this._markExecuted(panel, cell));
+    _opts.planner.plan.connect((_, { panel, plan }) => void this._onPlan(panel, plan));
+    _opts.planner.previewChanged.connect((_, panel) => {
+      if (panel === this._panel) {
+        this._refreshBadges();
       }
     });
   }
@@ -82,17 +96,18 @@ export class NotebookMobile {
     if (!this._watched.has(panel)) {
       this._watched.add(panel);
       // A restarted kernel has run nothing: Autorun starts over.
+      const reset = () => {
+        this._executed.set(panel, new WeakSet());
+        this._opts.runner.cancel(panel);
+      };
       panel.sessionContext.statusChanged.connect((_, status) => {
         if (status === 'restarting' || status === 'autorestarting') {
-          this._executed.set(panel, new WeakSet());
-          this._cancelQueue();
+          reset();
         }
       });
-      panel.sessionContext.kernelChanged.connect(() => {
-        this._executed.set(panel, new WeakSet());
-        this._cancelQueue();
-      });
+      panel.sessionContext.kernelChanged.connect(reset);
     }
+    this._opts.planner.watch(panel);
     this._ensureHeads();
     this._scheduleCheck();
   }
@@ -115,7 +130,7 @@ export class NotebookMobile {
       this.detach();
     }
     this._autorun.delete(panel);
-    this._cancelQueue();
+    this._opts.runner.cancel(panel);
     if (panel.isDisposed) {
       return;
     }
@@ -125,17 +140,7 @@ export class NotebookMobile {
       cell.node.classList.remove('jpm-has-head');
     }
     panel.node.querySelectorAll('.jpm-cellhead').forEach(h => h.remove());
-  }
-
-  /** Remove every cell action row (leaving the mobile layout). */
-  removeAll(): void {
-    this.detach();
-    this._cancelQueue();
-    document.querySelectorAll('.jpm-cellhead').forEach(h => h.remove());
-    document
-      .querySelectorAll('.jpm-has-head')
-      .forEach(c => c.classList.remove('jpm-has-head'));
-    this._heads = new WeakMap();
+    this._opts.marks.clear(panel);
   }
 
   // ------------------------------------------------------------ cell rows
@@ -158,6 +163,7 @@ export class NotebookMobile {
         this._heads.set(cell, this._createHead(cell));
       }
     }
+    this._refreshBadges();
   }
 
   private _createHead(cell: Cell): HTMLElement {
@@ -221,6 +227,29 @@ export class NotebookMobile {
     return head;
   }
 
+  /** "+N" on a Run button when running it also runs N other cells. */
+  private _refreshBadges(): void {
+    const panel = this._panel;
+    if (!panel) {
+      return;
+    }
+    for (const cell of panel.content.widgets) {
+      const run = this._heads.get(cell)?.querySelector<HTMLElement>('.jpm-cellbtn-run');
+      if (!run) {
+        continue;
+      }
+      const p = this._opts.planner.preview(panel, cell.model.sharedModel.getId());
+      const extra = p ? p.before.length + p.after.length : 0;
+      run.dataset.extra = extra ? `+${extra}` : '';
+      const label = extra
+        ? `Run this cell and ${plural(extra, 'other cell', 'other cells')}` +
+          (p!.before.length ? ` (${p!.before.length} above first)` : '')
+        : 'Run this cell';
+      run.setAttribute('aria-label', label);
+      run.title = label;
+    }
+  }
+
   /** Make a cell the active one without scrolling the notebook. */
   private _activate(cell: Cell): boolean {
     const nb = this._panel?.content;
@@ -238,14 +267,40 @@ export class NotebookMobile {
     return true;
   }
 
+  private _cells(panel: NotebookPanel, ids: string[]): CodeCell[] {
+    const out: CodeCell[] = [];
+    for (const id of ids) {
+      const cell = this._opts.marks.cellById(panel, id);
+      if (cell instanceof CodeCell) {
+        out.push(cell);
+      }
+    }
+    return out;
+  }
+
   private _runCell(cell: CodeCell): void {
-    if (cell.model.executionState === 'running' || this._queued.has(cell)) {
-      this._cancelQueue();
+    const panel = this._panel;
+    if (!panel) {
+      return;
+    }
+    if (cell.model.executionState === 'running' || this._opts.runner.isQueued(cell)) {
+      this.cancel(panel);
       void this._opts.commands.execute('notebook:interrupt-kernel');
       return;
     }
+    // The kernel told us what this cell needs: run that first.
+    const preview = this._opts.planner.preview(panel, cell.model.sharedModel.getId());
+    const before = preview ? this._cells(panel, preview.before) : [];
+    if (before.length) {
+      void this._opts.runner.run(panel, [...before, cell], {
+        follow: 'always',
+        startToast: `Running ${plural(before.length, 'cell', 'cells')} above first…`,
+        failToast: () => 'A cell above failed.'
+      });
+      return;
+    }
     if (this._activate(cell)) {
-      const nb = this._panel!.content;
+      const nb = panel.content;
       const top = nb.outerNode.scrollTop;
       void this._opts.commands.execute('notebook:run-cell').then(() => {
         // "Run" stays put: keep the cell where the user's thumb is.
@@ -269,6 +324,41 @@ export class NotebookMobile {
     cell.editor?.focus();
   }
 
+  // ------------------------------------------------------------ run plans
+
+  private async _onPlan(panel: NotebookPanel, plan: IRunPlan): Promise<void> {
+    const runner = this._opts.runner;
+    const from = this._opts.marks.cellById(panel, plan.from);
+    if (plan.stale.length) {
+      this._opts.marks.stale(panel, plan.stale);
+    }
+    // Cells already waiting to run (e.g. the user's own Run) aren't queued twice.
+    const cells = this._cells(panel, plan.run).filter(
+      c => c === from || !runner.isQueued(c)
+    );
+    if (!cells.length) {
+      return;
+    }
+    // Act once the cell that produced the plan has finished.
+    if (from instanceof CodeCell) {
+      await finished(from);
+    }
+    if (plan.kind === 'prerequisites') {
+      const above = cells.filter(c => c !== from).length;
+      await runner.run(panel, cells, {
+        follow: 'always',
+        startToast: above ? `Running ${plural(above, 'cell', 'cells')} above first…` : undefined,
+        failToast: () => 'A cell above failed.'
+      });
+    } else {
+      await runner.run(panel, cells, {
+        follow: 'gentle',
+        flash: true,
+        doneToast: `Updated ${plural(cells.length, 'cell', 'cells')}`
+      });
+    }
+  }
+
   // ------------------------------------------------------------ autorun
 
   setAutorun(on: boolean, panel: NotebookPanel | null = this._panel): void {
@@ -277,21 +367,27 @@ export class NotebookMobile {
     }
     if (on) {
       this._autorun.add(panel);
-      Notification.info(
-        'Autorun is on: code cells run in order as you scroll to them. It stops at the first error.',
-        { autoClose: 5000 }
-      );
+      this._opts.layout.toast('Autorun on: cells run as you scroll to them', {
+        duration: 2600
+      });
       this._scheduleCheck();
     } else {
       this._autorun.delete(panel);
-      this._cancelQueue();
+      this._opts.runner.cancel(panel);
     }
     this._opts.onAutorunChanged();
   }
 
-  /** Stop: drop cells waiting for Autorun (the caller interrupts the kernel). */
-  cancel(): void {
-    this._cancelQueue();
+  /** Stop: drop queued cells and turn Autorun off (caller interrupts). */
+  cancel(panel: NotebookPanel | null = this._panel): void {
+    if (!panel) {
+      return;
+    }
+    const wasOn = this._autorun.delete(panel);
+    this._opts.runner.cancel(panel);
+    if (wasOn) {
+      this._opts.onAutorunChanged();
+    }
   }
 
   /** Re-check after something other than scrolling (e.g. editing ended). */
@@ -299,7 +395,12 @@ export class NotebookMobile {
     this._scheduleCheck();
   }
 
-  private _onScroll = (): void => this._scheduleCheck();
+  private _onScroll = (): void => {
+    if (Date.now() - this._programmaticScroll > 300) {
+      this._opts.runner.noteUserScroll();
+    }
+    this._scheduleCheck();
+  };
 
   private _scheduleCheck(): void {
     if (this._raf) {
@@ -318,7 +419,7 @@ export class NotebookMobile {
       return;
     }
     // Typing: don't run cells while the user is editing.
-    if (document.body.classList.contains('jpm-mod-keyboard')) {
+    if (this._opts.layout.isEditing) {
       return;
     }
     const nb = panel.content;
@@ -337,64 +438,33 @@ export class NotebookMobile {
       }
     });
     const done = this._executedSet(panel);
+    const todo: CodeCell[] = [];
     for (let i = 0; i <= frontier; i++) {
       const cell = nb.widgets[i];
       if (
         cell instanceof CodeCell &&
         !done.has(cell.model) &&
-        !this._queued.has(cell) &&
-        cell.model.sharedModel.getSource().trim()
+        !this._opts.runner.isQueued(cell)
       ) {
-        this._enqueue(panel, cell);
+        todo.push(cell);
       }
     }
-  }
-
-  private _enqueue(panel: NotebookPanel, cell: CodeCell): void {
-    const gen = this._generation;
-    this._queued.add(cell);
-    cell.setPrompt('*');
-    this._queue = this._queue.then(async () => {
-      if (gen !== this._generation || !this._autorun.has(panel)) {
-        this._resetPrompt(cell);
-        this._queued.delete(cell);
-        return;
-      }
-      let reply;
-      try {
-        reply = await CodeCell.execute(cell, panel.sessionContext);
-      } catch (e) {
-        reply = { content: { status: 'error' } } as any;
-      }
-      this._queued.delete(cell);
-      this._markExecuted(panel, cell);
-      if (reply && reply.content && reply.content.status !== 'ok') {
-        const count = cell.model.executionCount;
-        this._autorun.delete(panel);
-        this._cancelQueue();
-        this._opts.onAutorunChanged();
-        Notification.warning(
-          `Autorun stopped: cell [${count ?? '?'}] raised an error.`,
-          { autoClose: 6000 }
-        );
-      }
-    });
-  }
-
-  private _cancelQueue(): void {
-    this._generation++;
-    for (const cell of this._queued) {
-      this._resetPrompt(cell);
-    }
-    this._queued.clear();
-  }
-
-  private _resetPrompt(cell: CodeCell): void {
-    if (cell.isDisposed || cell.model.executionState === 'running') {
+    if (!todo.length) {
       return;
     }
-    const n = cell.model.executionCount;
-    cell.setPrompt(n === null ? '' : String(n));
+    void this._opts.runner
+      .run(panel, todo, {
+        follow: 'gentle',
+        pace: this._opts.layout.setting<number>('autorunPace') ?? 350,
+        failToast: c => `Autorun stopped: cell [${c.model.executionCount ?? '?'}] failed.`
+      })
+      .then(ok => {
+        if (!ok && this._autorun.has(panel)) {
+          this._autorun.delete(panel);
+          this._opts.runner.cancel(panel);
+          this._opts.onAutorunChanged();
+        }
+      });
   }
 
   private _executedSet(panel: NotebookPanel): WeakSet<ICellModel> {
@@ -417,4 +487,29 @@ export class NotebookMobile {
     }
     return p as NotebookPanel | null;
   }
+}
+
+/** Resolves when the cell is not running (now or once it finishes). */
+function finished(cell: CodeCell): Promise<void> {
+  if (cell.model.executionState !== 'running') {
+    // It may not have started yet: give the kernel a moment.
+    return new Promise(resolve =>
+      window.setTimeout(() => {
+        if (cell.model.executionState !== 'running') {
+          resolve();
+        } else {
+          void finished(cell).then(resolve);
+        }
+      }, 50)
+    );
+  }
+  return new Promise(resolve => {
+    const on = (_: unknown, args: { name: string; newValue: unknown }) => {
+      if (args.name === 'executionState' && args.newValue !== 'running') {
+        cell.model.stateChanged.disconnect(on);
+        resolve();
+      }
+    };
+    cell.model.stateChanged.connect(on);
+  });
 }
