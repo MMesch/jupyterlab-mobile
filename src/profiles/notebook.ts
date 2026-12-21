@@ -119,9 +119,20 @@ export class NotebookProfile implements IMobileProfile {
     this._known.add(nb);
     nb.disposed.connect(() => this._known.delete(nb));
     // Hide through Lumino (not CSS) so the panel gives the height back.
-    if (!nb.toolbar.isHidden) {
-      nb.toolbar.hide();
-      this._hiddenToolbars.add(nb);
+    this._hideToolbar(nb);
+    // Some layouts keep the toolbar's 32px until something re-lays them out
+    // (seen as the notebook jumping up on the first tap): fit again once
+    // shown, and whenever something shows the toolbar again.
+    const again = () => this._hideToolbar(nb);
+    nb.revealed.then(() => {
+      again();
+      window.setTimeout(again, 400);
+      window.setTimeout(again, 1500);
+    }).catch(() => undefined);
+    if (!this._toolbarObservers.has(nb)) {
+      const mo = new MutationObserver(again);
+      mo.observe(nb.toolbar.node, { attributes: true, attributeFilter: ['class', 'style'] });
+      this._toolbarObservers.set(nb, mo);
     }
     if (this._layout.setting<boolean>('wrapCode')) {
       this._setWrap(nb, true);
@@ -130,8 +141,11 @@ export class NotebookProfile implements IMobileProfile {
 
   teardown(w: Widget): void {
     const nb = w as NotebookPanel;
+    this._toolbarObservers.get(nb)?.disconnect();
+    this._toolbarObservers.delete(nb);
     if (this._hiddenToolbars.delete(nb) && !nb.isDisposed) {
       nb.toolbar.show();
+      nb.fit();
     }
     this._setWrap(nb, false);
     this._cells.removeFor(nb);
@@ -149,6 +163,18 @@ export class NotebookProfile implements IMobileProfile {
   }
 
   private _current: NotebookPanel | null = null;
+  private _toolbarObservers = new Map<NotebookPanel, MutationObserver>();
+
+  private _hideToolbar(nb: NotebookPanel): void {
+    if (nb.isDisposed || !this._layout.isActive) {
+      return;
+    }
+    if (!nb.toolbar.isHidden) {
+      nb.toolbar.hide();
+      this._hiddenToolbars.add(nb);
+    }
+    nb.fit();
+  }
 
   private _panelFor(path?: string): NotebookPanel | null {
     if (!path) {

@@ -541,6 +541,8 @@ export class MobileLayout implements IMobileLayout {
     document.addEventListener('dblclick', this._onDblClickCapture, true);
     window.visualViewport?.addEventListener('resize', this._onViewport);
     window.visualViewport?.addEventListener('scroll', this._onViewport);
+    window.addEventListener('touchstart', this._onTouchStart, { capture: true, passive: true });
+    window.addEventListener('contextmenu', this._onContextMenu, true);
   }
 
   private _removeListeners(): void {
@@ -551,7 +553,41 @@ export class MobileLayout implements IMobileLayout {
     document.removeEventListener('dblclick', this._onDblClickCapture, true);
     window.visualViewport?.removeEventListener('resize', this._onViewport);
     window.visualViewport?.removeEventListener('scroll', this._onViewport);
+    window.removeEventListener('touchstart', this._onTouchStart, true);
+    window.removeEventListener('contextmenu', this._onContextMenu, true);
   }
+
+  private _lastTouch = 0;
+
+  private _onTouchStart = (): void => {
+    this._lastTouch = Date.now();
+  };
+
+  /**
+   * A long press fires contextmenu; JupyterLab's menu handler cancels it,
+   * which also cancels the text selection. In text (cells, outputs,
+   * editors) let the browser select instead; a mouse right-click, and long
+   * presses elsewhere (file browser, tabs), still get JupyterLab's menu.
+   */
+  private _onContextMenu = (e: MouseEvent): void => {
+    const pt = (e as PointerEvent).pointerType;
+    const touch =
+      pt === 'touch' ||
+      pt === 'pen' ||
+      !!(e as any).sourceCapabilities?.firesTouchEvents ||
+      Date.now() - this._lastTouch < 2000;
+    if (!touch || e.shiftKey) {
+      return;
+    }
+    const target = e.target as Element | null;
+    if (
+      target?.closest?.(
+        '.jp-Notebook, .jp-FileEditor, .jp-CodeConsole, .jp-OutputArea, .jp-RenderedHTMLCommon, .jp-RenderedText, .cm-editor'
+      )
+    ) {
+      e.stopImmediatePropagation();
+    }
+  };
 
   /** Opening or focusing a document closes the full-screen side panels. */
   private _onActiveChanged(_: IShellAdapter, w: Widget | null): void {

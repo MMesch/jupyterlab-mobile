@@ -1507,3 +1507,25 @@ body.jp-mod-mobile .jp-Notebook .jp-Cell.jpm-updated .jp-Cell-outputWrapper {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ------------------------------------------------ Vega charts */
+
+/* Charts with width "container" fill the output (vega-embed's default
+   inline-block would collapse to zero); fixed-width charts keep their size
+   and scroll inside the output. The ⋯ menu floats over the title corner
+   instead of reserving a 38px column. */
+body.jp-mod-mobile .jp-RenderedVegaCommon5 {
+  width: 100%;
+  max-width: 760px;
+}
+
+body.jp-mod-mobile .jp-RenderedVegaCommon5.vega-embed,
+body.jp-mod-mobile .jp-RenderedVegaCommon5 > .vega-embed {
+  display: block;
+  width: 100%;
+}
+
+body.jp-mod-mobile .jp-RenderedVegaCommon5 .vega-embed.has-actions,
+body.jp-mod-mobile .jp-RenderedVegaCommon5.vega-embed.has-actions {
+  padding-right: 0;
+}

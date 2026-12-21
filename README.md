@@ -61,7 +61,7 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   each other can ask for cells above to run first ("Running 2 cells above
   first…"), re-run or mark *out of date* the cells below that use what
   changed, and say in advance what a Run will run: the cell's ▶ shows
-  "+2". A reference implementation for IPython ships in the package:
+  "↑2" (cells above first) or "↓3" (cells below re-run). A reference implementation for IPython ships in the package:
   `%load_ext jupyterlab_mobile.run_plan`. Other extensions can mark cells
   out of date or updated with the `mobile-notebook:mark-cells` command.
 * **Tap a name to see its type:** while editing, tapping a name shows what
@@ -79,7 +79,7 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   the code gets the full width. Long output lines and wide tables scroll
   inside the output rather than widening the page. Images scale down to fit.
   The code font is 14px (you can change it).
-* **Touch details:** 44–48px touch targets, single tap to open files, no
+* **Touch details:** long press selects text in cells and outputs (JupyterLab's context menu stays for the mouse and the file browser), 44–48px touch targets, single tap to open files, no
   300ms tap delay, safe-area insets for the notch and home bar, full-width
   dialogs with stacked buttons, toasts above the bars, and no keyboard-shortcut
   hints in context menus. On iOS it stops the zoom when you tap into a field,
@@ -213,7 +213,7 @@ before `jupyter lite build`. Either install the wheel in the environment
 you build from:
 
 ```bash
-pip install jupyterlab_mobile-0.5.0-py3-none-any.whl
+pip install jupyterlab_mobile-0.5.1-py3-none-any.whl
 jupyter lite build --contents <your-notebooks> --output-dir _output
 ```
 
@@ -221,7 +221,7 @@ or, without installing anything, point the build at the wheel in
 `jupyter_lite_config.json` next to where you build:
 
 ```json
-{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.5.0-py3-none-any.whl"] } }
+{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.5.1-py3-none-any.whl"] } }
 ```
 
 Check that `_output/extensions/jupyterlab-mobile/` exists, then serve
@@ -254,7 +254,7 @@ and *Mobile Layout: Follow Screen Size on This Device*.
 ## Tests and CI
 
 `ui-tests/run_all.sh` starts a throwaway JupyterLab, copies
-`ui-tests/fixtures/` into it and runs every suite (140 checks, with
+`ui-tests/fixtures/` into it and runs every suite (152 checks, with
 JupyterGIS). It needs
 `pip install playwright ipykernel` and `python -m playwright install
 chromium`. The JupyterGIS suite runs if `jupytergis` is installed. See

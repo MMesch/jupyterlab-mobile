@@ -239,12 +239,14 @@ export class NotebookMobile {
         continue;
       }
       const p = this._opts.planner.preview(panel, cell.model.sharedModel.getId());
-      const extra = p ? p.before.length + p.after.length : 0;
-      run.dataset.extra = extra ? `+${extra}` : '';
-      const label = extra
-        ? `Run this cell and ${plural(extra, 'other cell', 'other cells')}` +
-          (p!.before.length ? ` (${p!.before.length} above first)` : '')
-        : 'Run this cell';
+      const up = p?.before.length ?? 0;
+      const down = p?.after.length ?? 0;
+      run.dataset.extra = [up ? `↑${up}` : '', down ? `↓${down}` : ''].join('');
+      const parts = [
+        up ? `${plural(up, 'cell', 'cells')} above first` : '',
+        down ? `${plural(down, 'cell', 'cells')} below after` : ''
+      ].filter(Boolean);
+      const label = parts.length ? `Run this cell, with ${parts.join(' and ')}` : 'Run this cell';
       run.setAttribute('aria-label', label);
       run.title = label;
     }
@@ -399,8 +401,18 @@ export class NotebookMobile {
     if (Date.now() - this._programmaticScroll > 300) {
       this._opts.runner.noteUserScroll();
     }
-    this._scheduleCheck();
+    if (!this._panel || !this._autorun.has(this._panel)) {
+      return;
+    }
+    // Start cells when scrolling pauses, not the moment they cross the line.
+    window.clearTimeout(this._scrollTimer);
+    this._scrollTimer = window.setTimeout(
+      () => this._scheduleCheck(),
+      Math.min(this._opts.layout.setting<number>('autorunPace') ?? 350, 350)
+    );
   };
+
+  private _scrollTimer = 0;
 
   private _scheduleCheck(): void {
     if (this._raf) {

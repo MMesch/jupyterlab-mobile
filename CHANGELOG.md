@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.1
+From the R4TIO handoff:
+* Long press selects text in cells, outputs and editors again (JupyterLab's
+  context menu cancelled it). Mouse right-click, and long press in the file
+  browser and tabs, still open JupyterLab's menu.
+* The notebook no longer jumps up 32px on the first tap: the hidden
+  toolbar's space is given back when the notebook is shown and whenever
+  something shows the toolbar again.
+* Vega-Lite charts with `width: "container"` fill the output (up to 760px);
+  the ⋯ menu no longer reserves a column.
+* Autorun starts cells when scrolling pauses, not the moment they cross the
+  reading line.
+* Run badges show direction: ↑2 (cells above run first), ↓3 (cells below
+  re-run).
+* Accepts R4TIO's renamed formats: `application/vnd.r4tio.rerun+json` and
+  `application/vnd.r4tio.badges+json` (and the older `r4tiox` names).
+* Tests: `t_touch.py` (10 checks); `t_plans.py` now 52.
+
 ## 0.5.0
 * Run plans: a vendor-neutral protocol (`RUN_PLAN.md`, comm target
   `jupyter.run_plan`, MIME `application/vnd.jupyter.run-plan+json`) for

@@ -12,7 +12,7 @@ import { LabShellAdapter } from './core/adapter';
 import { MobileLayout } from './core/layout';
 import { GenericProfile } from './profiles/generic';
 import { NotebookProfile } from './profiles/notebook';
-import { LEGACY_MIME, PLAN_MIME } from './profiles/run-plan';
+import { ALL_MIMES } from './profiles/run-plan';
 import { IMobileLayout } from './tokens';
 
 export * from './tokens';
@@ -95,7 +95,7 @@ const notebookPlugin: JupyterFrontEndPlugin<void> = {
     rendermime?.addFactory(
       {
         safe: true,
-        mimeTypes: [PLAN_MIME, LEGACY_MIME],
+        mimeTypes: ALL_MIMES,
         createRenderer: () => {
           const w = new Widget() as any;
           w.addClass('jpm-plan-output');
