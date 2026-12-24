@@ -19,6 +19,7 @@ Suites (each prints PASS/FAIL lines and exits non-zero on failure):
 | `t_autorun.py` | 15 | Autorun order, error stop, no re-runs, restart |
 | `t_editing.py` | 16 | completion, tooltip, undo/redo, comment, indent, Esc, no autocorrect |
 | `t_gis_mobile.py` | 12 | JupyterGIS through the generic profile, pinned commands |
+| `t_multi.py` | 52 | several notebooks (page and iframe): cell row, title and JupyterLab's current widget follow; cell actions API at 390 and 320px |
 | `t_touch.py` | 10 | long press selects text, no jump on first tap, Vega container width |
 | `t_plans.py` | 52 | run plans with the reference kernel side, cell marks, Run all past `raises-exception`, follow-along, sideways code and fades, tap to inspect, startup document (also in an iframe) |
 | `t_jupyterlite.py` | 14 | inside a JupyterLite site; run with `run_jupyterlite.sh` (needs `jupyterlite-core jupyterlite-pyodide-kernel jupyter_server`) |

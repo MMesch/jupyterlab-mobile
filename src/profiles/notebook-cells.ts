@@ -10,6 +10,7 @@ import {
 } from '@jupyterlab/ui-components';
 import { CommandRegistry } from '@lumino/commands';
 import { IMobileLayout } from '../tokens';
+import { CellActions } from './notebook-actions';
 import { CellMarks } from './notebook-marks';
 import { CellRunner } from './notebook-runner';
 import { IRunPlan, RunPlanClient } from './run-plan';
@@ -27,6 +28,7 @@ export interface INotebookMobileOptions {
   runner: CellRunner;
   marks: CellMarks;
   planner: RunPlanClient;
+  actions: CellActions;
   /** Open the cell menu (⋯) for the active cell. */
   openCellSheet: () => void;
   /** Called when Autorun is switched on or off for a notebook. */
@@ -65,6 +67,8 @@ export class NotebookMobile {
     });
     _opts.runner.ran.connect((_, { panel, cell }) => this._markExecuted(panel, cell));
     _opts.planner.plan.connect((_, { panel, plan }) => void this._onPlan(panel, plan));
+    _opts.actions.changed.connect(() => this._refreshExtras());
+    window.addEventListener('resize', () => this._refreshExtras());
     _opts.planner.previewChanged.connect((_, panel) => {
       if (panel === this._panel) {
         this._refreshBadges();
@@ -90,6 +94,8 @@ export class NotebookMobile {
     this._panel = panel;
     panel.content.model?.cells.changed.connect(this._onCellsChanged, this);
     panel.content.modelChanged.connect(this._onCellsChanged, this);
+    panel.content.activeCellChanged.connect(this._refreshExtras, this);
+    panel.sessionContext.kernelChanged.connect(this._refreshExtras, this);
     panel.content.outerNode.addEventListener('scroll', this._onScroll, {
       passive: true
     });
@@ -120,6 +126,8 @@ export class NotebookMobile {
     }
     panel.content.model?.cells.changed.disconnect(this._onCellsChanged, this);
     panel.content.modelChanged.disconnect(this._onCellsChanged, this);
+    panel.content.activeCellChanged.disconnect(this._refreshExtras, this);
+    panel.sessionContext.kernelChanged.disconnect(this._refreshExtras, this);
     panel.content.outerNode.removeEventListener('scroll', this._onScroll);
     this._panel = null;
   }
@@ -164,6 +172,55 @@ export class NotebookMobile {
       }
     }
     this._refreshBadges();
+    this._refreshExtras();
+  }
+
+  /** Extra buttons from other extensions (IMobileCellActions). */
+  private _refreshExtras(): void {
+    const panel = this._panel;
+    if (!panel) {
+      return;
+    }
+    const active = panel.content.activeCell;
+    for (const cell of panel.content.widgets) {
+      const slot = this._heads.get(cell)?.querySelector<HTMLElement>('.jpm-cellhead-extra');
+      if (!slot) {
+        continue;
+      }
+      const { shown } = this._opts.actions.buttonsFor(cell, panel, cell === active);
+      const states = shown.map(b => ({
+        b,
+        on: this._opts.actions.toggled(b, cell, panel),
+        enabled: this._opts.actions.enabled(b, cell, panel)
+      }));
+      const key = states.map(x => `${x.b.id}:${x.on ? 1 : 0}:${x.enabled ? 1 : 0}`).join('|');
+      if (slot.dataset.key === key) {
+        continue;
+      }
+      slot.dataset.key = key;
+      slot.textContent = '';
+      for (const { b, on, enabled } of states) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `jpm-cellbtn jpm-cellbtn-x jpm-cellbtn-x-${b.id.replace(/[^\w-]/g, '-')}`;
+        btn.classList.toggle('jpm-mod-always', b.show === 'always');
+        btn.setAttribute('aria-label', b.label);
+        btn.title = b.label;
+        btn.disabled = !enabled;
+        if (b.isToggled || b.command) {
+          btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        const span = document.createElement('span');
+        b.icon.element({ container: span });
+        btn.appendChild(span);
+        btn.addEventListener('click', () => {
+          this._activate(cell);
+          this._opts.actions.run(b, cell, panel);
+          window.setTimeout(() => this._refreshExtras(), 0);
+        });
+        slot.appendChild(btn);
+      }
+    }
   }
 
   private _createHead(cell: Cell): HTMLElement {
@@ -211,6 +268,9 @@ export class NotebookMobile {
         cell.model.executionState === 'running'
       );
     }
+    const extra = document.createElement('span');
+    extra.className = 'jpm-cellhead-extra';
+    head.appendChild(extra);
     btn('jpm-cellbtn-edit', 'Edit this cell', [
       [editIcon, 'jpm-i-edit'],
       [checkIcon, 'jpm-i-done']

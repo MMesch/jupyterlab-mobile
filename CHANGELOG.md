@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0
+* Fixed: only the first notebook got cell buttons, and the title stayed on
+  it. Opening a document while focus is elsewhere (filebrowser:open-path
+  focuses the hidden file browser; an iframe has no focus before the first
+  tap) left JupyterLab's current widget on the previous document. The
+  mobile layout now treats the document on screen as current, and tells
+  JupyterLab (focus, and the notebook tracker that notebook commands use).
+* Opening a document with filebrowser:open-path no longer leaves the Files
+  panel covering it.
+* Cell actions for other extensions: the `IMobileCellActions` token
+  (`addButton`, `addMenuItem`, `refresh`) and the JSON commands
+  `mobile-notebook:add-cell-action` / `mobile-notebook:remove-cell-action`.
+  Up to two extra buttons per row (one under 360px), the rest in ⋯.
+* Tests: `t_multi.py` (52 checks): several notebooks, in a page and an
+  iframe; cell actions at 390 and 320px.
+
 ## 0.5.1
 From the R4TIO handoff:
 * Long press selects text in cells, outputs and editors again (JupyterLab's

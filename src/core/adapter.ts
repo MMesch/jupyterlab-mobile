@@ -17,6 +17,11 @@ export interface IShellAdapter {
   readonly layoutChanged: ISignal<IShellAdapter, void>;
 
   readonly currentWidget: Widget | null;
+  /**
+   * Make the frontend agree that `w` is the current document (focus, and
+   * the trackers commands use), when it is on screen but focus is elsewhere.
+   */
+  makeCurrent(w: Widget): void;
   mainWidgets(): Widget[];
   sideWidgets(): Widget[];
   isMainWidget(w: Widget | null): boolean;
@@ -68,6 +73,7 @@ export class LabShellAdapter implements IShellAdapter {
       this._activeChanged.emit(args.newValue)
     );
     _shell.layoutModified.connect(() => this._layoutChanged.emit());
+    this.addFocusTracker((_shell as any)._tracker);
   }
 
   get currentChanged(): ISignal<IShellAdapter, void> {
@@ -87,12 +93,55 @@ export class LabShellAdapter implements IShellAdapter {
    */
   get currentWidget(): Widget | null {
     const current = this._shell.currentWidget;
+    const main = this.mainWidgets();
+    // In the mobile arrangement one document is on screen, and that is the
+    // current one, whatever has focus. Focus can be elsewhere: opening a
+    // file with filebrowser:open-path focuses the (hidden) file browser, and
+    // inside an iframe focus only arrives with the first tap.
+    if (this._entered) {
+      const shown = main.find(w => w.isVisible);
+      if (shown) {
+        return shown;
+      }
+    }
     if (current) {
       return current;
     }
-    const main = this.mainWidgets();
     return main.find(w => w.isVisible) ?? main[main.length - 1] ?? null;
   }
+
+  makeCurrent(w: Widget): void {
+    const shell = this._shell;
+    if (shell.currentWidget === w || w.isDisposed || this.openPanel()) {
+      return;
+    }
+    shell.activateById(w.id);
+    if (shell.currentWidget !== w) {
+      // No focus event (an unfocused iframe): tell the focus trackers
+      // directly. Private Lumino API, guarded; the visible widget is still
+      // used for everything the mobile layout does if this is unavailable.
+      for (const tracker of this._focusTrackers) {
+        try {
+          if (tracker.widgets.includes(w) && tracker.currentWidget !== w) {
+            (tracker as any)._setWidgets(w, w);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  /** Focus trackers that should follow makeCurrent (the shell's, plus any
+   * registered, e.g. the notebook tracker's). */
+  addFocusTracker(t: any): void {
+    if (t && typeof t._setWidgets === 'function' && !this._focusTrackers.includes(t)) {
+      this._focusTrackers.push(t);
+    }
+  }
+
+  private _focusTrackers: any[] = [];
+  private _entered = false;
 
   mainWidgets(): Widget[] {
     return Array.from(this._shell.widgets('main'));
@@ -157,6 +206,7 @@ export class LabShellAdapter implements IShellAdapter {
   }
 
   async enter(): Promise<void> {
+    this._entered = true;
     const shell = this._shell;
     // Remember the desktop layout in the workspace, unless a previous mobile
     // session already did (then the current layout *is* the mobile one).
@@ -204,6 +254,7 @@ export class LabShellAdapter implements IShellAdapter {
   }
 
   async exit(): Promise<void> {
+    this._entered = false;
     for (const w of this._hidden) {
       w.show();
     }

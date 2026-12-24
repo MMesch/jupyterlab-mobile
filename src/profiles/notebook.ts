@@ -32,6 +32,7 @@ import {
 import { CodeCell } from '@jupyterlab/cells';
 import { NotebookMobile, autorunIcon } from './notebook-cells';
 import { TapInspector } from './notebook-inspect';
+import { CellActions, iconFrom, whenFrom } from './notebook-actions';
 import { CellMarks } from './notebook-marks';
 import { CellRunner } from './notebook-runner';
 import { RunPlanClient } from './run-plan';
@@ -48,6 +49,7 @@ export class NotebookProfile implements IMobileProfile {
   readonly rank = 100;
   private _cells: NotebookMobile;
   readonly marks = new CellMarks();
+  readonly cellActions: CellActions;
   readonly runner: CellRunner;
   readonly planner: RunPlanClient;
   private _inspector: TapInspector;
@@ -60,6 +62,72 @@ export class NotebookProfile implements IMobileProfile {
     private _layout: IMobileLayout
   ) {
     this.runner = new CellRunner(_layout, this.marks);
+    this.cellActions = new CellActions(_commands);
+    // JSON version of IMobileCellActions, for code that can't import tokens.
+    const actionDisposables = new Map<string, { dispose(): void }>();
+    _commands.addCommand('mobile-notebook:add-cell-action', {
+      label: 'Add a cell action (mobile)',
+      describedBy: {
+        args: {
+          type: 'object',
+          required: ['id', 'label'],
+          properties: {
+            id: { type: 'string' },
+            label: { type: 'string' },
+            icon: { type: 'string', description: 'LabIcon name or SVG markup' },
+            command: { type: 'string' },
+            args: { type: 'object' },
+            placement: { type: 'string', enum: ['row', 'menu'] },
+            show: { type: 'string', enum: ['active', 'always'] },
+            section: { type: 'string' },
+            rank: { type: 'number' },
+            when: {
+              type: 'object',
+              properties: {
+                cellType: { type: 'array', items: { type: 'string' } },
+                kernel: { type: 'array', items: { type: 'string' } },
+                language: { type: 'array', items: { type: 'string' } },
+                tags: { type: 'array', items: { type: 'string' } }
+              }
+            }
+          }
+        }
+      },
+      execute: a => {
+        const id = String(a.id ?? '');
+        if (!id || !a.label) {
+          return false;
+        }
+        actionDisposables.get(id)?.dispose();
+        const common = {
+          id,
+          label: String(a.label),
+          icon: iconFrom(id, a.icon),
+          command: a.command ? String(a.command) : undefined,
+          args: a.args ? () => a.args : undefined,
+          when: whenFrom(a.when),
+          rank: typeof a.rank === 'number' ? a.rank : undefined
+        };
+        actionDisposables.set(
+          id,
+          a.placement === 'menu'
+            ? this.cellActions.addMenuItem({ ...common, section: a.section ? String(a.section) : undefined })
+            : this.cellActions.addButton({ ...common, show: a.show === 'always' ? 'always' : 'active' })
+        );
+        return true;
+      }
+    });
+    _commands.addCommand('mobile-notebook:remove-cell-action', {
+      label: 'Remove a cell action (mobile)',
+      describedBy: { args: { type: 'object', properties: { id: { type: 'string' } } } },
+      execute: a => {
+        const id = String(a.id ?? '');
+        actionDisposables.get(id)?.dispose();
+        actionDisposables.delete(id);
+        this.cellActions.remove(id);
+        return true;
+      }
+    });
     this.planner = new RunPlanClient(() => _layout.setting<boolean>('runPlans') !== false);
     this._inspector = new TapInspector(() => _layout.setting<boolean>('tapToInspect') !== false);
     this._cells = new NotebookMobile({
@@ -68,6 +136,7 @@ export class NotebookProfile implements IMobileProfile {
       runner: this.runner,
       marks: this.marks,
       planner: this.planner,
+      actions: this.cellActions,
       openCellSheet: () => this.openCellSheet(),
       onAutorunChanged: () => _layout.refresh()
     });
@@ -298,6 +367,17 @@ export class NotebookProfile implements IMobileProfile {
   }
 
   openCellSheet(): void {
+    const panel = this._current;
+    const cell = panel?.content.activeCell;
+    const extra =
+      panel && cell
+        ? this.cellActions.menuFor(cell, panel, () => {
+            const i = panel.content.widgets.indexOf(cell);
+            if (i >= 0) {
+              panel.content.activeCellIndex = i;
+            }
+          })
+        : [];
     this._layout.openSheet('Cell', [
       {
         title: 'Run',
@@ -307,6 +387,7 @@ export class NotebookProfile implements IMobileProfile {
           { label: 'Run this and below', command: 'notebook:run-all-below' }
         ]
       },
+      ...extra,
       {
         title: 'Edit',
         items: [

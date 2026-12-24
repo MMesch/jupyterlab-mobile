@@ -4,6 +4,7 @@ import {
   JupyterFrontEndPlugin
 } from '@jupyterlab/application';
 import { ICommandPalette } from '@jupyterlab/apputils';
+import { INotebookTracker } from '@jupyterlab/notebook';
 import { IRenderMimeRegistry } from '@jupyterlab/rendermime';
 import { ISettingRegistry } from '@jupyterlab/settingregistry';
 import { Widget } from '@lumino/widgets';
@@ -13,7 +14,7 @@ import { MobileLayout } from './core/layout';
 import { GenericProfile } from './profiles/generic';
 import { NotebookProfile } from './profiles/notebook';
 import { ALL_MIMES } from './profiles/run-plan';
-import { IMobileLayout } from './tokens';
+import { IMobileCellActions, IMobileLayout } from './tokens';
 
 export * from './tokens';
 
@@ -79,18 +80,24 @@ const corePlugin: JupyterFrontEndPlugin<IMobileLayout> = {
 };
 
 /** Notebooks: cell actions, Autorun, notebook bar. */
-const notebookPlugin: JupyterFrontEndPlugin<void> = {
+const notebookPlugin: JupyterFrontEndPlugin<IMobileCellActions> = {
   id: 'jupyterlab-mobile:notebook',
   description: 'Mobile layout for notebooks.',
   autoStart: true,
   requires: [IMobileLayout],
-  optional: [IRenderMimeRegistry],
+  optional: [IRenderMimeRegistry, INotebookTracker],
+  provides: IMobileCellActions,
   activate: (
     app: JupyterFrontEnd,
     layout: IMobileLayout,
-    rendermime: IRenderMimeRegistry | null
+    rendermime: IRenderMimeRegistry | null,
+    notebooks: INotebookTracker | null
   ) => {
-    layout.registerProfile(new NotebookProfile(app.commands, layout));
+    // Notebook commands act on the notebook tracker's current widget: keep
+    // it on the notebook that is on screen.
+    (layout as any).addFocusTracker?.((notebooks as any)?._focusTracker);
+    const profile = new NotebookProfile(app.commands, layout);
+    layout.registerProfile(profile);
     // Run plans are instructions for the frontend, not something to show.
     rendermime?.addFactory(
       {
@@ -105,6 +112,7 @@ const notebookPlugin: JupyterFrontEndPlugin<void> = {
       },
       0
     );
+    return profile.cellActions;
   }
 };
 

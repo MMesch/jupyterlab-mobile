@@ -179,6 +179,66 @@ slot; `preferred` wins over a chat), `keyboardRun` (what Run on the
 extra-keys bar does), and `badge` (a status pill in the header). The
 highest `rank` that `matches` wins. The generic profile has rank -1000.
 
+## For extension developers: cell actions
+
+Add a button to notebook cells' action row (Run, *your buttons*, Edit, ⋯)
+or an entry to the cell's ⋯ sheet with the `IMobileCellActions` token:
+
+```ts
+import { IMobileCellActions } from 'jupyterlab-mobile';
+
+const plugin = {
+  id: 'qurio:mobile',
+  autoStart: true,
+  optional: [IMobileCellActions],
+  activate: (app, cellActions: IMobileCellActions | null) => {
+    cellActions?.addButton({
+      id: 'qurio-step',
+      label: 'Step through this cell',
+      icon: stepIcon,
+      command: 'qurio:step',               // run after the cell is made active
+      when: (cell, panel) =>
+        cell.model.type === 'code' &&
+        panel.sessionContext.session?.kernel?.name === 'qurio'
+    });
+    cellActions?.addMenuItem({
+      id: 'qurio-explain', section: 'Qurio', label: 'Explain this cell',
+      command: 'qurio:explain'
+    });
+  }
+};
+```
+
+Buttons have the same 44×40 touch size as Run and Edit. By default they
+show on the active cell only (`show: 'always'` puts them on every matching
+cell). A row holds at most two extra buttons (one under 360px); the rest
+move into the ⋯ sheet under "Actions". `when` is re-checked when the
+active cell, the kernel or the cells change, and on `refresh()`. Commands
+that don't exist or aren't visible hide the button; disabled commands grey
+it out; toggled commands show it pressed. Each button has the class
+`jpm-cellbtn-x-<id>`.
+
+Without importing the token (a page script, or to avoid the dependency),
+use commands with JSON arguments:
+
+```js
+app.commands.execute('mobile-notebook:add-cell-action', {
+  id: 'qurio-step',
+  label: 'Step through this cell',
+  icon: '<svg …>…</svg>',          // or a LabIcon name, e.g. 'ui-components:bug'
+  command: 'qurio:step',
+  args: {},                         // passed to the command
+  placement: 'row',                 // or 'menu' (with section: 'Qurio')
+  show: 'active',                   // or 'always'
+  when: { cellType: ['code'], kernel: ['qurio'] }   // also language, tags
+});
+app.commands.execute('mobile-notebook:remove-cell-action', { id: 'qurio-step' });
+```
+
+These only affect the mobile layout. On desktop, add the same command to
+JupyterLab's own cell toolbar (the `"Cell"` entry of `jupyter.lab.toolbars`
+in your plugin's settings schema), so it doesn't overlap that toolbar.
+
 ## How it's built
 
 ```
@@ -213,7 +273,7 @@ before `jupyter lite build`. Either install the wheel in the environment
 you build from:
 
 ```bash
-pip install jupyterlab_mobile-0.5.1-py3-none-any.whl
+pip install jupyterlab_mobile-0.6.0-py3-none-any.whl
 jupyter lite build --contents <your-notebooks> --output-dir _output
 ```
 
@@ -221,7 +281,7 @@ or, without installing anything, point the build at the wheel in
 `jupyter_lite_config.json` next to where you build:
 
 ```json
-{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.5.1-py3-none-any.whl"] } }
+{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.6.0-py3-none-any.whl"] } }
 ```
 
 Check that `_output/extensions/jupyterlab-mobile/` exists, then serve
@@ -254,7 +314,7 @@ and *Mobile Layout: Follow Screen Size on This Device*.
 ## Tests and CI
 
 `ui-tests/run_all.sh` starts a throwaway JupyterLab, copies
-`ui-tests/fixtures/` into it and runs every suite (152 checks, with
+`ui-tests/fixtures/` into it and runs every suite (204 checks, with
 JupyterGIS). It needs
 `pip install playwright ipykernel` and `python -m playwright install
 chromium`. The JupyterGIS suite runs if `jupytergis` is installed. See

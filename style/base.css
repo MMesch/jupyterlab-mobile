@@ -1529,3 +1529,23 @@ body.jp-mod-mobile .jp-RenderedVegaCommon5 .vega-embed.has-actions,
 body.jp-mod-mobile .jp-RenderedVegaCommon5.vega-embed.has-actions {
   padding-right: 0;
 }
+
+/* ------------------------------------------------ extra cell buttons */
+
+.jpm-cellhead-extra {
+  display: contents;
+}
+
+/* Extra buttons shown only on the active cell (the default), like Edit. */
+body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-x:not(.jpm-mod-always) {
+  display: none;
+}
+
+.jpm-cellbtn-x[aria-pressed='true'] {
+  background: var(--jp-brand-color3, rgba(33, 150, 243, 0.15));
+  border-radius: 20px;
+}
+
+.jpm-cellbtn-x:disabled {
+  opacity: 0.4;
+}

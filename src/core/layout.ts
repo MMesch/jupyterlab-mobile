@@ -144,6 +144,14 @@ const CHAT_PATTERN = /chat/i;
  * bottom navigation, action bar, sheets, extra-keys bar and viewport, and
  * delegates everything document-specific to the current profile.
  */
+/** Commands that open documents (their result is the opened widget). */
+const OPENING_COMMANDS = new Set([
+  'filebrowser:open-path',
+  'docmanager:open',
+  'filebrowser:open',
+  'docmanager:open-browser-tab'
+]);
+
 export class MobileLayout implements IMobileLayout {
   private _settings: ISettings = { ...DEFAULTS };
   private _mql: MediaQueryList | null = null;
@@ -198,6 +206,23 @@ export class MobileLayout implements IMobileLayout {
     _shell.setOwnWidgets([this.header, this.nav, this.actionbar]);
 
     _shell.currentChanged.connect(() => this._bindCurrent(), this);
+    // Commands that open a document may also reveal it in the file browser
+    // (filebrowser:open-path does). On a phone, show the document.
+    this.commands.commandExecuted.connect((_, args) => {
+      if (!OPENING_COMMANDS.has(args.id)) {
+        return;
+      }
+      void Promise.resolve(args.result)
+        .then(result => {
+          if (!this._active || !(result instanceof Widget) || !this._shell.isMainWidget(result)) {
+            return;
+          }
+          this._shell.closePanels();
+          this._shell.activate(result.id);
+          this._bindCurrent();
+        })
+        .catch(() => undefined);
+    }, this);
     _shell.activeChanged.connect(this._onActiveChanged, this);
     _shell.layoutChanged.connect(() => {
       if (this._active && this._bound !== this._shell.currentWidget) {
@@ -209,6 +234,11 @@ export class MobileLayout implements IMobileLayout {
   }
 
   // ------------------------------------------------------------ public API
+
+  /** Let makeCurrent() also update a widget tracker's focus tracker. */
+  addFocusTracker(tracker: unknown): void {
+    (this._shell as any).addFocusTracker?.(tracker);
+  }
 
   get isActive(): boolean {
     return this._active;
@@ -525,6 +555,9 @@ export class MobileLayout implements IMobileLayout {
           profile.activate?.(w);
         }
       }
+    }
+    if (w && this._active) {
+      this._shell.makeCurrent(w);
     }
     this._refreshHeader();
     this._refreshActions();

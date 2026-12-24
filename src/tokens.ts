@@ -136,3 +136,72 @@ export const IMobileLayout = new Token<IMobileLayout>(
   'jupyterlab-mobile:IMobileLayout',
   'The mobile layout: register how your document type behaves on phones.'
 );
+
+// ---------------------------------------------------------------- cell actions
+
+/**
+ * A button in a notebook cell's action row (Run, [your buttons], Edit, ⋯).
+ * Rows show at most two extra buttons (one under 360px); the rest move into
+ * the cell's ⋯ sheet, under "Actions".
+ */
+export interface IMobileCellButton {
+  /** Unique id; also a class on the button: `jpm-cellbtn-x-<id>`. */
+  id: string;
+  /** Accessible name and tooltip. */
+  label: string;
+  icon: LabIcon;
+  /** A command to run. The cell is made the active cell first, so commands
+   * that act on the active cell act on this one. Hidden if it doesn't exist
+   * or isn't visible; disabled if it isn't enabled. */
+  command?: string;
+  /** Arguments for the command (default: `{}`). */
+  args?: (cell: any, panel: any) => any;
+  /** Or a callback, called after the cell is made active. */
+  execute?: (cell: any, panel: any) => void;
+  /** Whether this cell gets the button (default: every cell). Re-checked when
+   * the active cell, the kernel or the cells change, and on refresh(). */
+  when?: (cell: any, panel: any) => boolean;
+  /** 'active' (default): only on the active cell, like Edit. 'always': on
+   * every matching cell, like Run. */
+  show?: 'active' | 'always';
+  /** Order among extra buttons, lower first (default 100). */
+  rank?: number;
+  isToggled?: (cell: any, panel: any) => boolean;
+}
+
+/** An entry in the cell's ⋯ sheet. */
+export interface IMobileCellMenuItem {
+  id: string;
+  label: string;
+  icon?: LabIcon;
+  /** Section title; entries with the same section are grouped (default
+   * "Actions"). Extension sections come after "Run". */
+  section?: string;
+  command?: string;
+  args?: (cell: any, panel: any) => any;
+  execute?: (cell: any, panel: any) => void;
+  when?: (cell: any, panel: any) => boolean;
+  rank?: number;
+  danger?: boolean;
+}
+
+/**
+ * Add your own cell actions to the mobile notebook. `cell` is a JupyterLab
+ * `Cell`, `panel` its `NotebookPanel`.
+ *
+ * Without a dependency on this package, use the commands
+ * `mobile-notebook:add-cell-action` / `mobile-notebook:remove-cell-action`
+ * (JSON arguments; see README).
+ */
+export interface IMobileCellActions {
+  addButton(button: IMobileCellButton): IDisposable;
+  addMenuItem(item: IMobileCellMenuItem): IDisposable;
+  /** Re-check `when`, `isToggled` and commands' state on every cell. */
+  refresh(): void;
+  readonly changed: ISignal<IMobileCellActions, void>;
+}
+
+export const IMobileCellActions = new Token<IMobileCellActions>(
+  'jupyterlab-mobile:IMobileCellActions',
+  'Add buttons to notebook cells and entries to their ⋯ sheet in the mobile layout.'
+);

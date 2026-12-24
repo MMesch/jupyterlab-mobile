@@ -41,7 +41,7 @@ if ! curl -s -o /dev/null "$JUPYTER_BASE/lab"; then
   echo "JupyterLab did not start:"; tail -30 "$WORK/server.log"; exit 1
 fi
 
-DEFAULT="t_regress.py t_cells.py t_autorun.py t_editing.py t_plans.py t_touch.py"
+DEFAULT="t_regress.py t_cells.py t_autorun.py t_editing.py t_plans.py t_touch.py t_multi.py"
 python3 -c "import jupytergis" 2>/dev/null && DEFAULT="$DEFAULT t_gis_mobile.py"
 SUITES=${SUITES:-$DEFAULT}
 
