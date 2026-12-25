@@ -101,6 +101,27 @@
       "type": "boolean",
       "default": true
     },
+    "inspectCode": {
+      "title": "What a tap on a name sends",
+      "description": "cell: the whole cell and the cursor position, like Shift+Tab, so the kernel sees local names and can return a definition. name: only the tapped name. auto: name for IPython kernels (inside a call's parentheses IPython describes the call instead), cell for all others.",
+      "type": "string",
+      "enum": [
+        "auto",
+        "cell",
+        "name"
+      ],
+      "default": "auto"
+    },
+    "markdownButtons": {
+      "title": "Markdown cell buttons",
+      "description": "Where a selected markdown cell's buttons go: corner (over the cell's top-right corner) or bottom (floating at the bottom of the notebook, never over the text).",
+      "type": "string",
+      "enum": [
+        "corner",
+        "bottom"
+      ],
+      "default": "corner"
+    },
     "runPlans": {
       "title": "Run plans from the kernel",
       "description": "Follow run plans published by kernels that support them: run the cells a cell needs first, re-run or mark the cells that depend on it. See RUN_PLAN.md.",

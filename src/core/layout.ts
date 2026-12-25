@@ -79,6 +79,13 @@ export interface ISettings {
   autorunPace: number;
   /** Tap a name in code to see its type (kernel inspect request). */
   tapToInspect: boolean;
+  /** What tap-to-inspect sends: the whole cell with the cursor (like
+   * Shift+Tab), just the name, or auto (name for IPython, whose answer
+   * inside a call's parentheses describes the call; cell for others). */
+  inspectCode: 'auto' | 'cell' | 'name';
+  /** Where a selected markdown cell's buttons go: over its top-right
+   * corner, or floating at the bottom of the notebook. */
+  markdownButtons: 'corner' | 'bottom';
   /** Use run plans from kernels that publish them (see RUN_PLAN.md). */
   runPlans: boolean;
 }
@@ -97,6 +104,8 @@ export const DEFAULTS: ISettings = {
   startupKernel: '',
   autorunPace: 350,
   tapToInspect: true,
+  inspectCode: 'auto',
+  markdownButtons: 'corner',
   runPlans: true
 };
 
@@ -386,6 +395,10 @@ export class MobileLayout implements IMobileLayout {
     document.body.classList.toggle(
       'jpm-mod-compact-prompts',
       this._settings.compactPrompts
+    );
+    document.body.classList.toggle(
+      'jpm-mod-md-buttons-bottom',
+      this._settings.markdownButtons === 'bottom'
     );
     if (this._active) {
       // Settings such as wrapCode or pinned commands may have changed.

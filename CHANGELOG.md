@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.1
+* Runs on any JupyterLab 4 without "Unsatisfied version" warnings: the
+  shared packages now ask for `^4.0.0` (the build used to copy the
+  building JupyterLab's own ranges, e.g. `^4.7.0`). Tested with
+  JupyterLite 0.8.8 (JupyterLab 4.6) and 0.9.0 (4.7); CI runs both.
+* Tap to inspect sends the whole cell and the cursor position, like
+  Shift+Tab (setting `inspectCode`: `auto` keeps sending only the name to
+  IPython, whose answer inside a call describes the call). A definition in
+  the reply (`application/vnd.jupyter.definition+json` or
+  `metadata.definition`: cell id or path, line, column) adds a "Go to
+  definition" link. The bubble now opens above the line when there is room,
+  hides on scroll, and uses the element touched at pointerdown.
+* Setting `markdownButtons`: `bottom` puts a selected markdown cell's
+  buttons in a pill at the bottom of the notebook instead of its corner.
+* Tests: `t_inspect.py` (16 checks); JupyterLite suite checks for version
+  warnings.
+
 ## 0.6.0
 * Fixed: only the first notebook got cell buttons, and the title stayed on
   it. Opening a document while focus is elsewhere (filebrowser:open-path

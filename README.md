@@ -66,7 +66,12 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   out of date or updated with the `mobile-notebook:mark-cells` command.
 * **Tap a name to see its type:** while editing, tapping a name shows what
   the kernel knows about it (type, signature, value preview) in a small
-  bubble until the next tap. Setting `tapToInspect`.
+  bubble until the next tap or scroll. Like Shift+Tab, the kernel gets the
+  whole cell and the cursor position (setting `inspectCode`), so it can see
+  local names; IPython gets just the name by default, because inside a
+  call's parentheses it describes the call instead. If the reply says where
+  the name is defined, the bubble has a **Go to definition** link (see
+  "Definitions in inspect replies"). Setting `tapToInspect`.
 * **Extra keys bar** above the on-screen keyboard while you edit: Esc, Tab
   (completion, or indent where there's nothing to complete), ⇧Tab
   (documentation), ↶ undo, ↷ redo, arrow keys, #⇆ (comment or uncomment),
@@ -239,6 +244,23 @@ These only affect the mobile layout. On desktop, add the same command to
 JupyterLab's own cell toolbar (the `"Cell"` entry of `jupyter.lab.toolbars`
 in your plugin's settings schema), so it doesn't overlap that toolbar.
 
+## Definitions in inspect replies
+
+A kernel can say where a name is defined, in its `inspect_reply`, either as
+`data["application/vnd.jupyter.definition+json"]` or as
+`metadata.definition`:
+
+```json
+{"cell_id": "c1a2…", "line": 3, "column": 5, "label": "Go to definition"}
+{"path": "lib/helpers.py", "line": 42}
+```
+
+`cell_id` is a cell of the same notebook (or of the notebook at `path`);
+`path` alone opens that file. Lines and columns count from 1; `label` is
+optional. A list is accepted (the first entry is used). The tap-to-inspect
+bubble then shows a link that selects the cell or opens the file, with the
+cursor there.
+
 ## How it's built
 
 ```
@@ -273,7 +295,7 @@ before `jupyter lite build`. Either install the wheel in the environment
 you build from:
 
 ```bash
-pip install jupyterlab_mobile-0.6.0-py3-none-any.whl
+pip install jupyterlab_mobile-0.6.1-py3-none-any.whl
 jupyter lite build --contents <your-notebooks> --output-dir _output
 ```
 
@@ -281,7 +303,7 @@ or, without installing anything, point the build at the wheel in
 `jupyter_lite_config.json` next to where you build:
 
 ```json
-{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.6.0-py3-none-any.whl"] } }
+{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.6.1-py3-none-any.whl"] } }
 ```
 
 Check that `_output/extensions/jupyterlab-mobile/` exists, then serve
@@ -306,6 +328,8 @@ kernel; see `ui-tests/run_jupyterlite.sh`.
 | `startupKernel` | `""` | kernel for it (default: the notebook's own) |
 | `autorunPace` | `350` | pause (ms) between cells in Autorun, so you can follow |
 | `tapToInspect` | `true` | tap a name while editing to see its type |
+| `inspectCode` | `auto` | what a tap on a name sends: `cell` (whole cell and cursor, like Shift+Tab), `name`, or `auto` (name for IPython, cell for other kernels) |
+| `markdownButtons` | `corner` | a selected markdown cell's buttons: over its top-right `corner`, or at the `bottom` of the notebook, never over the text |
 | `runPlans` | `true` | follow run plans from kernels that send them (RUN_PLAN.md) |
 
 Commands in the command palette: *Use Mobile Layout on This Device* (toggle)
@@ -314,7 +338,7 @@ and *Mobile Layout: Follow Screen Size on This Device*.
 ## Tests and CI
 
 `ui-tests/run_all.sh` starts a throwaway JupyterLab, copies
-`ui-tests/fixtures/` into it and runs every suite (204 checks, with
+`ui-tests/fixtures/` into it and runs every suite (220 checks, with
 JupyterGIS). It needs
 `pip install playwright ipykernel` and `python -m playwright install
 chromium`. The JupyterGIS suite runs if `jupytergis` is installed. See

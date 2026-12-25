@@ -129,7 +129,11 @@ export class NotebookProfile implements IMobileProfile {
       }
     });
     this.planner = new RunPlanClient(() => _layout.setting<boolean>('runPlans') !== false);
-    this._inspector = new TapInspector(() => _layout.setting<boolean>('tapToInspect') !== false);
+    this._inspector = new TapInspector(
+      () => _layout.setting<boolean>('tapToInspect') !== false,
+      () => _layout.setting<'auto' | 'cell' | 'name'>('inspectCode') ?? 'auto',
+      _commands
+    );
     this._cells = new NotebookMobile({
       commands: _commands,
       layout: _layout,

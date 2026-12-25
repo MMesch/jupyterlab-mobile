@@ -1,16 +1,38 @@
+import { Cell } from '@jupyterlab/cells';
 import { NotebookPanel } from '@jupyterlab/notebook';
+import { CommandRegistry } from '@lumino/commands';
+
+/** Where a name is defined, as a kernel may return it with an inspect reply
+ * (`data["application/vnd.jupyter.definition+json"]` or
+ * `metadata.definition`). Lines and columns count from 1. */
+export interface IDefinition {
+  cell_id?: string;
+  path?: string;
+  line?: number;
+  column?: number;
+  /** Text for the link (default "Go to definition"). */
+  label?: string;
+}
+
+export const DEFINITION_MIME = 'application/vnd.jupyter.definition+json';
 
 /**
  * Tap a name in code to see what it is: an inspect request (detail level 0)
- * for the word under the cursor, answered in a small bubble near it until
- * the next tap. Works with any kernel that answers inspect requests.
+ * answered in a small bubble near it until the next tap or scroll. With
+ * `inspectCode: cell` the kernel gets the whole cell and the cursor, as with
+ * Shift+Tab. A definition in the reply adds a "Go to definition" link.
  */
 export class TapInspector {
   private _panel: NotebookPanel | null = null;
   private _bubble: HTMLElement | null = null;
   private _token = 0;
+  private _downTarget: EventTarget | null = null;
 
-  constructor(private _enabled: () => boolean) {}
+  constructor(
+    private _enabled: () => boolean,
+    private _mode: () => 'auto' | 'cell' | 'name',
+    private _commands: CommandRegistry
+  ) {}
 
   attach(panel: NotebookPanel): void {
     if (this._panel === panel) {
@@ -18,18 +40,29 @@ export class TapInspector {
     }
     this.detach();
     this._panel = panel;
+    panel.node.addEventListener('pointerdown', this._onDown, true);
     panel.node.addEventListener('pointerup', this._onTap);
+    panel.content.outerNode.addEventListener('scroll', this._hide, { passive: true });
     document.addEventListener('pointerdown', this._onAnyDown, true);
     document.addEventListener('keydown', this._hide, true);
   }
 
   detach(): void {
-    this._panel?.node.removeEventListener('pointerup', this._onTap);
+    const p = this._panel;
+    p?.node.removeEventListener('pointerdown', this._onDown, true);
+    p?.node.removeEventListener('pointerup', this._onTap);
+    p?.content.outerNode.removeEventListener('scroll', this._hide);
     document.removeEventListener('pointerdown', this._onAnyDown, true);
     document.removeEventListener('keydown', this._hide, true);
     this._panel = null;
     this._hide();
   }
+
+  private _onDown = (e: PointerEvent): void => {
+    // Use where the finger went down: by pointerup the element under it
+    // may have changed (cell buttons appearing).
+    this._downTarget = e.target;
+  };
 
   private _onAnyDown = (e: PointerEvent): void => {
     if (!(e.target as HTMLElement)?.closest?.('.jpm-inspect')) {
@@ -44,12 +77,27 @@ export class TapInspector {
   };
 
   private _onTap = (e: PointerEvent): void => {
-    if (!this._enabled() || !(e.target as HTMLElement)?.closest?.('.jp-CodeCell .cm-content')) {
+    const target = (this._downTarget ?? e.target) as HTMLElement | null;
+    this._downTarget = null;
+    if (!this._enabled() || !target?.closest?.('.jp-CodeCell .cm-content')) {
       return;
     }
     // Let the editor place the cursor first.
     window.setTimeout(() => void this._inspect(), 60);
   };
+
+  private async _sendCell(panel: NotebookPanel): Promise<boolean> {
+    const mode = this._mode();
+    if (mode !== 'auto') {
+      return mode === 'cell';
+    }
+    try {
+      const info = await panel.sessionContext.session?.kernel?.info;
+      return (info?.implementation ?? '').toLowerCase() !== 'ipython';
+    } catch {
+      return true;
+    }
+  }
 
   private async _inspect(): Promise<void> {
     const panel = this._panel;
@@ -60,16 +108,12 @@ export class TapInspector {
       return;
     }
     const code = cell.model.sharedModel.getSource();
-    const pos = editor.getCursorPosition();
-    let offset = editor.getOffsetAt(pos);
+    let offset = editor.getOffsetAt(editor.getCursorPosition());
     const word = /[\w.]/;
     // Only on a name: a character of one just before or after the cursor.
     if (!word.test(code[offset - 1] ?? '') && !word.test(code[offset] ?? '')) {
       return;
     }
-    // Inspect just the tapped name (with its dotted prefix, e.g. `df.shape`),
-    // not the code around it: inside a call's parentheses kernels would
-    // describe the function being called instead.
     let start = offset;
     while (start > 0 && word.test(code[start - 1])) {
       start--;
@@ -82,9 +126,22 @@ export class TapInspector {
       return;
     }
     const token = ++this._token;
+    const whole = await this._sendCell(panel);
+    if (token !== this._token) {
+      return;
+    }
     let reply;
     try {
-      reply = await kernel.requestInspect({ code: name, cursor_pos: name.length, detail_level: 0 });
+      reply = await kernel.requestInspect(
+        whole
+          ? {
+              code,
+              // The protocol counts unicode code points, not UTF-16 units.
+              cursor_pos: Array.from(code.slice(0, offset)).length,
+              detail_level: 0
+            }
+          : { code: name, cursor_pos: name.length, detail_level: 0 }
+      );
     } catch {
       return;
     }
@@ -93,31 +150,111 @@ export class TapInspector {
       return;
     }
     const text = summarize(String(content.data?.['text/plain'] ?? ''));
-    if (!text) {
+    const def = definitionFrom(content);
+    if (!text && !def) {
       return;
     }
     const coords = editor.getCoordinateForPosition(editor.getPositionAt(offset)!);
     if (!coords) {
       return;
     }
-    this._show(text, coords.left, coords.top, coords.bottom);
+    this._show(text, def, panel, coords.left, coords.top, coords.bottom);
   }
 
-  private _show(text: string, x: number, top: number, bottom: number): void {
+  private _show(
+    text: string,
+    def: IDefinition | null,
+    panel: NotebookPanel,
+    x: number,
+    top: number,
+    bottom: number
+  ): void {
     this._bubble?.remove();
     const el = document.createElement('div');
     el.className = 'jpm-inspect';
     el.setAttribute('role', 'tooltip');
-    el.textContent = text;
+    if (text) {
+      const t = document.createElement('div');
+      t.className = 'jpm-inspect-text';
+      t.textContent = text;
+      el.appendChild(t);
+    }
+    if (def) {
+      const link = document.createElement('button');
+      link.type = 'button';
+      link.className = 'jpm-inspect-def';
+      link.textContent = def.label || 'Go to definition';
+      link.addEventListener('click', () => {
+        this._hide();
+        void goToDefinition(def, panel, this._commands);
+      });
+      el.appendChild(link);
+    }
     document.body.appendChild(el);
     const r = el.getBoundingClientRect();
     const left = Math.max(8, Math.min(x - 16, window.innerWidth - r.width - 8));
-    // Below the line if there is room, else above it.
-    const below = bottom + 6 + r.height < window.innerHeight - 120;
+    // Above the line if there is room (the finger is below it), else below.
+    const above = top - r.height - 6 > 60;
     el.style.left = `${left}px`;
-    el.style.top = `${below ? bottom + 6 : Math.max(8, top - r.height - 6)}px`;
+    el.style.top = `${above ? top - r.height - 6 : bottom + 6}px`;
     this._bubble = el;
   }
+}
+
+function definitionFrom(content: any): IDefinition | null {
+  let d = content?.data?.[DEFINITION_MIME] ?? content?.metadata?.definition;
+  if (Array.isArray(d)) {
+    d = d[0];
+  }
+  if (!d || typeof d !== 'object' || (!d.cell_id && !d.path)) {
+    return null;
+  }
+  return d as IDefinition;
+}
+
+/** Open the definition: a cell of this notebook, or a file (and line). */
+export async function goToDefinition(
+  def: IDefinition,
+  panel: NotebookPanel,
+  commands: CommandRegistry
+): Promise<void> {
+  const line = Math.max(0, (Number(def.line) || 1) - 1);
+  const column = Math.max(0, (Number(def.column) || 1) - 1);
+  let target: NotebookPanel | null = panel;
+  if (def.path && def.path !== panel.context.path) {
+    const w: any = await commands.execute('docmanager:open', { path: def.path });
+    if (w instanceof NotebookPanel) {
+      target = w;
+      await w.revealed;
+    } else {
+      await w?.context?.ready;
+      await new Promise(r => requestAnimationFrame(r));
+      const editor = w?.content?.editor;
+      if (editor) {
+        const last = Math.max(0, (editor.lineCount ?? 1) - 1);
+        editor.setCursorPosition({ line: Math.min(line, last), column });
+        editor.revealPosition?.({ line, column });
+        editor.focus();
+      }
+      return;
+    }
+  }
+  if (!def.cell_id || !target) {
+    return;
+  }
+  const nb = target.content;
+  const i = nb.widgets.findIndex((c: Cell) => c.model.sharedModel.getId() === def.cell_id);
+  if (i < 0) {
+    return;
+  }
+  nb.activeCellIndex = i;
+  nb.deselectAll();
+  await nb.scrollToItem(i, 'center');
+  const cell = nb.widgets[i];
+  nb.mode = 'edit';
+  const lines = cell.editor?.lineCount ?? 1;
+  cell.editor?.setCursorPosition({ line: Math.min(line, Math.max(0, lines - 1)), column });
+  cell.editor?.focus();
 }
 
 /** The essentials of an inspect answer: type and signature, not the docs. */

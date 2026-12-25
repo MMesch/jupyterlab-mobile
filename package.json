@@ -1,6 +1,6 @@
 {
   "name": "jupyterlab-mobile",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "A touch-friendly mobile layout for JupyterLab that switches on automatically on small screens.",
   "keywords": [
     "jupyter",
@@ -60,7 +60,84 @@
   "jupyterlab": {
     "extension": true,
     "outputDir": "jupyterlab_mobile/labextension",
-    "schemaDir": "schema"
+    "schemaDir": "schema",
+    "sharedPackages": {
+      "@jupyterlab/application": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^4.0.0"
+      },
+      "@jupyterlab/apputils": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^4.0.0"
+      },
+      "@jupyterlab/notebook": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^4.0.0"
+      },
+      "@jupyterlab/settingregistry": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^4.0.0"
+      },
+      "@jupyterlab/ui-components": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^4.0.0"
+      },
+      "@lumino/widgets": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^2.0.0"
+      },
+      "@jupyterlab/statedb": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^4.0.0"
+      },
+      "@lumino/commands": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^2.0.0"
+      },
+      "@lumino/coreutils": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^2.0.0"
+      },
+      "@lumino/messaging": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^2.0.0"
+      },
+      "@jupyterlab/cells": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^4.0.0"
+      },
+      "@lumino/disposable": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^2.0.0"
+      },
+      "@lumino/signaling": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^2.0.0"
+      },
+      "@jupyterlab/services": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^7.0.0"
+      },
+      "@jupyterlab/rendermime": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^4.0.0"
+      }
+    }
   },
   "author": {
     "name": "jupyterlab-mobile contributors"

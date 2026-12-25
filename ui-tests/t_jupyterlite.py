@@ -10,6 +10,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
     pg = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True).new_page()
     errs = []; pg.on("pageerror", lambda e: errs.append(str(e)[:150]))
+    logs = []; pg.on("console", lambda m: logs.append(m.text))
     pg.goto(f"{L}/lab/index.html?path=demo.ipynb")
     pg.wait_for_selector("body.jp-mod-mobile", state="attached", timeout=60000)
     try:
@@ -49,6 +50,9 @@ with sync_playwright() as p:
     pg.set_viewport_size({"width": 1280, "height": 800}); pg.wait_for_timeout(1500)
     check("desktop width restores JupyterLite's desktop UI", not pg.evaluate("document.body.classList.contains('jp-mod-mobile')") and pg.evaluate("!!document.querySelector('#jp-menu-panel .lm-MenuBar')?.offsetParent"))
     check("no page errors (lab)", not errs, errs[:3])
+    ver = pg.evaluate("JSON.parse(document.getElementById('jupyter-config-data')?.textContent || '{}').appVersion")
+    unsat = [l for l in logs if "Unsatisfied version" in l]
+    check(f"no 'Unsatisfied version' warnings (JupyterLite {ver})", not unsat, unsat[:2])
     # The Notebook-style app (/notebooks) uses a different shell: extension stays off
     pg2 = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True).new_page()
     e2 = []; pg2.on("pageerror", lambda e: e2.append(str(e)[:150]))

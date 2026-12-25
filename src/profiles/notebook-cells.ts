@@ -95,6 +95,7 @@ export class NotebookMobile {
     panel.content.model?.cells.changed.connect(this._onCellsChanged, this);
     panel.content.modelChanged.connect(this._onCellsChanged, this);
     panel.content.activeCellChanged.connect(this._refreshExtras, this);
+    panel.content.activeCellChanged.connect(this._placeMarkdownHead, this);
     panel.sessionContext.kernelChanged.connect(this._refreshExtras, this);
     panel.content.outerNode.addEventListener('scroll', this._onScroll, {
       passive: true
@@ -127,6 +128,8 @@ export class NotebookMobile {
     panel.content.model?.cells.changed.disconnect(this._onCellsChanged, this);
     panel.content.modelChanged.disconnect(this._onCellsChanged, this);
     panel.content.activeCellChanged.disconnect(this._refreshExtras, this);
+    panel.content.activeCellChanged.disconnect(this._placeMarkdownHead, this);
+    this._restoreMarkdownHead();
     panel.sessionContext.kernelChanged.disconnect(this._refreshExtras, this);
     panel.content.outerNode.removeEventListener('scroll', this._onScroll);
     this._panel = null;
@@ -167,12 +170,56 @@ export class NotebookMobile {
       return;
     }
     for (const cell of nb.widgets) {
-      if (!this._heads.has(cell) || !cell.node.contains(this._heads.get(cell)!)) {
+      const existing = this._heads.get(cell);
+      if (existing && this._floating?.head === existing) {
+        continue;
+      }
+      if (!existing || !cell.node.contains(existing)) {
         this._heads.set(cell, this._createHead(cell));
       }
     }
     this._refreshBadges();
     this._refreshExtras();
+  }
+
+  /** markdownButtons: "bottom": the active markdown/raw cell's buttons
+   * move to a holder at the bottom of the notebook, never over the text. */
+  private _floating: { cell: Cell; head: HTMLElement } | null = null;
+
+  private _placeMarkdownHead(): void {
+    this._restoreMarkdownHead();
+    const panel = this._panel;
+    const cell = panel?.content.activeCell;
+    if (
+      !panel ||
+      !cell ||
+      cell instanceof CodeCell ||
+      this._opts.layout.setting<string>('markdownButtons') !== 'bottom'
+    ) {
+      return;
+    }
+    const head = this._heads.get(cell);
+    if (!head) {
+      return;
+    }
+    let host = panel.node.querySelector<HTMLElement>(':scope > .jpm-mdhost');
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'jpm-mdhost';
+      panel.node.appendChild(host);
+    }
+    host.appendChild(head);
+    this._floating = { cell, head };
+  }
+
+  private _restoreMarkdownHead(): void {
+    const f = this._floating;
+    this._floating = null;
+    if (f && !f.cell.isDisposed) {
+      f.cell.node.appendChild(f.head);
+    } else {
+      f?.head.remove();
+    }
   }
 
   /** Extra buttons from other extensions (IMobileCellActions). */
