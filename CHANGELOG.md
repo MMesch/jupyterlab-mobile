@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 * **Breaking: extensions add buttons and messages the JupyterLab way.**
   The phone layout now shows JupyterLab's cell toolbar items (`"Cell"` in
