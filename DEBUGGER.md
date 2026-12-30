@@ -7,14 +7,28 @@ before anyone builds on it.
 ## 1. What it is
 
 A separate plugin of jupyterlab-mobile, `jupyterlab-mobile:debugger`, with
-its own settings. It can be disabled on its own
-(`jupyter labextension disable jupyterlab-mobile:debugger`), and it works
-whether or not the touch layout is active: on a phone it uses the mobile
-layout's bottom bars and sheets, and on a desktop-sized screen it shows the
-same controls in a bar and a drawer at the bottom of the notebook.
+its own settings. It ships in every jupyterlab-mobile install, is on by
+default, and can be disabled on its own
+(`jupyter labextension disable jupyterlab-mobile:debugger`).
 
-It works in JupyterLab 4, Notebook 7 and JupyterLite. It needs only
-`INotebookTracker` and the kernel connection from `@jupyterlab/services`.
+**It appears only on mobile**, that is, only while the mobile layout is
+active. It uses that layout's bottom bars and sheets. On a desktop-sized
+screen, JupyterLab's own debugger, which JupyterLab 4 and Notebook 7 always
+include, stays in charge, and this plugin shows nothing. That way there is
+never a second Debug button, and the two never drive the kernel's debugger
+at the same time.
+- **Layout switches off** (a tablet turned to landscape, or a window made
+  wider): a running session of ours is stopped with `disconnect`. Its
+  breakpoints are remembered, and sent again the next time it is turned
+  on.
+- **JupyterLab's debugger already on for this kernel** (for example from a
+  desktop session): Debug asks before taking over (see section 7).
+
+It works wherever the mobile layout does: JupyterLab 4 and JupyterLite's
+lab interface. The mobile layout isn't active in Notebook 7's interface
+(`/notebooks`), so there JupyterLab's debugger is used (see "Notebook 7"
+in section 7). It needs `IMobileLayout`, `INotebookTracker` and the kernel
+connection from `@jupyterlab/services`.
 It does not use JupyterLab's debugger panel, sidebar or gutter
 (`@jupyterlab/debugger`), and none of its code. jupyterlab-ripple's code
 isn't used either.
@@ -365,18 +379,22 @@ src/debugger/
   kernel.ts      the session's transport: IKernelConnection.requestDebug + IOPub debug_event
   ui/            step bar, gutter (line numbers, breakpoints, current line,
                  inline values as CodeMirror decorations), variables sheet
-  plugin.ts      jupyterlab-mobile:debugger (INotebookTracker; optional IMobileLayout)
+  plugin.ts      jupyterlab-mobile:debugger (IMobileLayout, INotebookTracker)
 schema/debugger.json   settings: enabled, stopOnErrors, inlineValues, maxTextLength
 test/debugger/   Node unit tests (session, hash vs. Python's, values)
 ```
 
 ## 7. Works with the rest
 
-- **Mobile layout (optional, `IMobileLayout`):**
-  - On a phone, Debug is an action in the notebook bar, the step bar
-    replaces the notebook bar while stopped, and Variables is a bottom sheet.
-  - Without the layout (desktop, Notebook 7, layout turned off), the same
-    controls appear in a bar and a drawer at the bottom of the notebook.
+- **Mobile layout (`IMobileLayout`, required):**
+  - Debug is an action in the notebook bar, the step bar replaces the
+    notebook bar while stopped, and Variables is a bottom sheet.
+  - The plugin is active only while the layout is: `activeChanged` turns
+    it on and off.
+- **Notebook 7:** the mobile layout doesn't run in Notebook 7's interface,
+  so neither does this debugger; JupyterLab's own is used there. Bringing
+  it to Notebook 7 on phones would first need the mobile layout to support
+  Notebook 7's shell.
 - **Run plans / jupyterlab-reactive:**
   - The run-plan code isn't touched.
   - The debugger provides a token, `IMobileDebugger` (state, stopped and
@@ -446,9 +464,11 @@ JupyterLite-specific beyond what the kernel announces.
     continue; stop values (fallback);
   - `inlineValues` against a small test kernel (an ipykernel subclass
     implementing section 4), until qurio's kernel is available;
-  - each run twice: desktop (1280×800) and phone (390×844, touch events,
-    mobile layout on), with screenshots of the phone layout.
-- **Notebook 7:** the same scenario in `/notebooks`, with the desktop bar.
+  - in a phone viewport (390×844, touch events, mobile layout on), with
+    screenshots of the phone layout;
+  - at desktop size (1280×800): no Debug button of ours, JupyterLab's own
+    debugger untouched; widening the window during a session stops ours
+    and keeps its breakpoints.
 - **JupyterLite:**
   - with JupyterLite 0.9 and the Pyodide kernel: Debug stays hidden;
   - xeus-python in the browser: when a site can be built (section 8).
