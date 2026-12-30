@@ -546,7 +546,9 @@ export class NotebookMobile {
       const step =
         panel.hasClass('jpm-mod-debugging') &&
         this._opts.commands.hasCommand('mobile-debugger:step-cell');
-      void this._opts.commands.execute(step ? 'mobile-debugger:step-cell' : 'notebook:run-cell').then(() => {
+      void this._opts.commands
+        .execute(step ? 'mobile-debugger:step-cell' : 'notebook:run-cell', step ? { panel: panel.id } : {})
+        .then(() => {
         // "Run" stays put: keep the cell where the user's thumb is.
         nb.outerNode.scrollTop = top;
       });

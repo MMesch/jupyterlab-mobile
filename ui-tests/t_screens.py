@@ -152,7 +152,7 @@ with phone() as pg:
     # extension running a dependency would.
     pg.evaluate("""(() => { const p = window.jupyterapp.shell.currentWidget; const cells = p.content.widgets;
       const c = [...cells].reverse().find(c => c.model.type === 'code');
-      c.model.sharedModel.setSource('import time; time.sleep(3); print("done")');
+      c.model.sharedModel.setSource('import time; time.sleep(8); print("done")');
       window.__chipCell = cells.indexOf(c);
       void c.constructor.execute(c, p.sessionContext); })()""")
     try:
@@ -166,12 +166,16 @@ with phone() as pg:
       const bar = document.querySelector('#jpm-cellbar').getBoundingClientRect(); return [Math.round(c.bottom), Math.round(bar.top)]; })()""")
     check("…just above the bars", geo[0] <= geo[1] and geo[1] - geo[0] <= 16, geo)
     pg.locator(".jpm-runchip-down").tap()
-    pg.wait_for_timeout(1200)
-    seen = pg.evaluate("""(() => { const p = window.jupyterapp.shell.currentWidget; const c = p.content.widgets[window.__chipCell];
-      const r = c.node.getBoundingClientRect(); const o = p.content.outerNode.getBoundingClientRect();
-      return c.node.isConnected && r.top < o.bottom && r.bottom > o.top; })()""")
+    try:
+        pg.wait_for_function("""(() => { const p = window.jupyterapp.shell.currentWidget; const c = p.content.widgets[window.__chipCell];
+          const r = c.node.getBoundingClientRect(); const o = p.content.outerNode.getBoundingClientRect();
+          return c.node.isConnected && r.top < o.bottom && r.bottom > o.top; })()""", timeout=5000)
+        seen = True
+    except Exception:
+        seen = False
+    pg.wait_for_timeout(400)
     check("tapping the chip scrolls to the running cell, and the chip goes", seen and pg.locator(".jpm-runchip:not([hidden])").count() == 0, seen)
-    pg.wait_for_timeout(3500)
+    pg.wait_for_timeout(8000)
     check("no page errors (chip)", not errors(pg), errors(pg)[:3])
 
 # ---- the debugger: drawer, step bar

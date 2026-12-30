@@ -238,8 +238,11 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
       label: 'Step through this cell',
       caption: 'Run the active cell, stopping on its first line',
       isEnabled: () => !!current()?.support?.debugger,
-      execute: async () => {
-        const c = current();
+      execute: async args => {
+        // The notebook whose ▶ was tapped (args.panel: its widget id); the
+        // tracker's current notebook otherwise.
+        const id = typeof args.panel === 'string' ? args.panel : '';
+        const c = (id && [...dbg.controllers.values()].find(x => x.panel.id === id)) || current();
         const panel = c?.panel;
         const cell = panel?.content.activeCell;
         if (!c || !panel || !cell) {
