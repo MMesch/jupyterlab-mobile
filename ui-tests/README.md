@@ -20,7 +20,7 @@ Suites (each prints PASS/FAIL lines and exits non-zero on failure):
 | `t_editing.py` | 16 | completion, tooltip, undo/redo, comment, indent, Esc, no autocorrect |
 | `t_gis_mobile.py` | 12 | JupyterGIS through the generic profile, pinned commands |
 | `t_debugger.py` | 89 | the debugger with touch: breakpoint by line number, stop, step over / in / out, values at stops, variables drawer, continue (ipykernel; xeus-python 0.19 short, 1.0 full); inlineValues from `kernels/inline_kernel.py`, with and without a session; desktop shows nothing of ours; widening ends the session and keeps breakpoints; desktop values without a session, `valueLanguages`, `desktopValues`, `jpm-mod-values`; a step into another module (#7) |
-| `t_screens.py` | 18 | More repeats nothing one tap away; the title opens the document sheet; the header and bars stay put while a cell runs, Autorun or the debugger turn on, editing starts; screenshots of sheets, files, tabs |
+| `t_screens.py` | 21 | More repeats nothing one tap away; the title opens the document sheet; the header and bars stay put while a cell runs, Autorun or the debugger turn on, editing starts; screenshots of sheets, files, tabs |
 | `t_stability.py` | 18 | reading taps select nothing; nothing moves when Edit turns on or off, a cell is selected while editing, or a cell runs (phone and desktop) |
 | `t_multi.py` | 64 | several notebooks (page and iframe): cell row, title and JupyterLab's current widget follow; JupyterLab's cell and notebook toolbars and notifications at 390 and 320px |
 | `t_inspect.py` | 16 | what tap-to-inspect sends (name / whole cell), definition links to a cell and a file, hide on scroll, markdown buttons at the bottom |

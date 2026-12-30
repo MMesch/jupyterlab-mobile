@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* **The Settings editor shows one column at a time:** the list of settings,
+  then the chosen one's form full width with "‹ All settings" to go back.
 * **Breakpoints are a small dot** beside the line number, which keeps its
   colour; the whole gutter still toggles them (#9).
 * **A line's value stands alone** (`1` beside `a = x`, not `a = 1`); a line

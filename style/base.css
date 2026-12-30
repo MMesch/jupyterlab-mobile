@@ -2005,3 +2005,48 @@ body.jp-mod-mobile .jp-Cell.jpm-mod-autorun-next .jpm-cellbtn-run::before {
 .jpm-runchip[hidden] {
   display: none;
 }
+
+/* ------------------------------------------------ Settings editor */
+
+/* One column at a time (src/core/settings.ts): the list, or a form with
+   "‹ All settings" above it. */
+body.jp-mod-mobile .jpm-settings-list > .lm-SplitPanel-handle,
+body.jp-mod-mobile .jpm-settings-form > .lm-SplitPanel-handle {
+  display: none !important;
+}
+
+.jpm-settings-back {
+  display: none;
+}
+
+/* The column on show fills the editor (Lumino may keep its old width). */
+body.jp-mod-mobile .jpm-settings-list > .jp-PluginList,
+body.jp-mod-mobile .jpm-settings-form > .lm-SplitPanel-child:not(.jp-PluginList) {
+  left: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+}
+
+body.jp-mod-mobile .jpm-settings-form > .jpm-settings-back {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--jp-border-color2);
+  background: var(--jp-layout-color1);
+  color: var(--jp-brand-color1);
+  font-family: var(--jp-ui-font-family);
+  font-size: 15px;
+  text-align: left;
+}
+
+body.jp-mod-mobile .jpm-settings-form > .lm-SplitPanel-child:not(.jp-PluginList) {
+  top: 44px !important;
+  height: calc(100% - 44px) !important;
+}

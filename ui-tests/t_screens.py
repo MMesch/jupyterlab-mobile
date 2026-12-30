@@ -203,6 +203,21 @@ with phone() as pg:
     else:
         check("settings search field found", False, host)
     shot(pg, "screens_settings_search")
+    # One column at a time: the list full width, then a form with a way back.
+    W = """(() => { const l = document.querySelector('.jp-PluginList'); const f = l.parentElement.querySelector(':scope > .lm-SplitPanel-child:not(.jp-PluginList)'); const vis = e => e.offsetParent ? Math.round(e.getBoundingClientRect().width) : 0;
+      const b = document.querySelector('.jpm-settings-back'); return [vis(l), vis(f),
+      !!b && getComputedStyle(b).display !== 'none', innerWidth]; })()"""
+    pg.evaluate("(() => { const h = [...document.querySelectorAll('jp-search')].find(e => e.offsetParent); const i = h?.shadowRoot?.querySelector('input'); if (i) { i.value = ''; i.dispatchEvent(new Event('input', {bubbles: true})); } document.activeElement?.blur?.(); })()")
+    pg.wait_for_timeout(500)
+    w = pg.evaluate(W)
+    check("settings: the list takes the whole width", w[0] >= w[3] - 2 and w[1] <= 1 and not w[2], w)
+    pg.locator(".jp-PluginList-entry:visible").first.tap(); pg.wait_for_timeout(800)
+    w = pg.evaluate(W)
+    check("settings: choosing one shows its form full width, with a way back", w[1] >= w[3] - 2 and w[0] <= 1 and w[2], w)
+    shot(pg, "screens_settings_form")
+    pg.locator(".jpm-settings-back").tap(); pg.wait_for_timeout(600)
+    w = pg.evaluate(W)
+    check("settings: ‹ All settings goes back to the list", w[0] >= w[3] - 2 and not w[2], w)
     check("no page errors (settings)", not errors(pg), errors(pg)[:3])
 
 # ---- the debugger: drawer, step bar

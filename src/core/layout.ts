@@ -42,6 +42,7 @@ import {
 import { IShellAdapter } from './adapter';
 import { EdgeFades } from './fades';
 import { BottomSheet } from './sheet';
+import { SettingsEditorAdapter } from './settings';
 import { ImageViewer, imageForTap } from './viewer';
 import {
   ButtonBar,
@@ -201,6 +202,7 @@ export class MobileLayout implements IMobileLayout {
   readonly actionbar = new ButtonBar('jpm-cellbar', 'jpm-cellbar');
   readonly keybar = document.createElement('div');
   readonly viewer = new ImageViewer();
+  private _settingsEditors = new SettingsEditorAdapter();
   private _tabsBadge = document.createElement('span');
 
   constructor(
@@ -478,6 +480,7 @@ export class MobileLayout implements IMobileLayout {
     }
     this._boundProfile = null;
     this._teardownAll();
+    this._settingsEditors.detachAll();
     this._removeListeners();
     this._fades.stop();
     this._setEditing(false);
@@ -557,6 +560,15 @@ export class MobileLayout implements IMobileLayout {
     }
     if (w && this._active) {
       this._shell.makeCurrent(w);
+      // JupyterLab's Settings editor: one column at a time (its content may
+      // arrive a moment later).
+      for (const ms of [0, 300, 1000, 2500]) {
+        window.setTimeout(() => {
+          if (this._active && this._shell.currentWidget === w) {
+            this._settingsEditors.attach(w);
+          }
+        }, ms);
+      }
     }
     this._refreshHeader();
     this._refreshActions();
