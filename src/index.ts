@@ -11,7 +11,7 @@ import { LabShellAdapter } from './core/adapter';
 import { MobileLayout } from './core/layout';
 import { GenericProfile } from './profiles/generic';
 import { NotebookProfile } from './profiles/notebook';
-import { IMobileCellActions, IMobileLayout } from './tokens';
+import { IMobileLayout } from './tokens';
 
 export * from './tokens';
 import { debuggerPlugin } from './debugger/plugin';
@@ -77,25 +77,25 @@ const corePlugin: JupyterFrontEndPlugin<IMobileLayout> = {
   }
 };
 
-/** Notebooks: cell actions, Autorun, notebook bar. */
-const notebookPlugin: JupyterFrontEndPlugin<IMobileCellActions> = {
+/** Notebooks: cell rows (with JupyterLab's cell toolbar items), Autorun,
+ * notebook bar (More includes the notebook toolbar's extra buttons). */
+const notebookPlugin: JupyterFrontEndPlugin<void> = {
   id: 'jupyterlab-mobile:notebook',
   description: 'Mobile layout for notebooks.',
   autoStart: true,
   requires: [IMobileLayout],
-  optional: [INotebookTracker],
-  provides: IMobileCellActions,
+  optional: [INotebookTracker, ISettingRegistry],
   activate: (
     app: JupyterFrontEnd,
     layout: IMobileLayout,
-    notebooks: INotebookTracker | null
+    notebooks: INotebookTracker | null,
+    registry: ISettingRegistry | null
   ) => {
     // Notebook commands act on the notebook tracker's current widget: keep
     // it on the notebook that is on screen.
     (layout as any).addFocusTracker?.((notebooks as any)?._focusTracker);
-    const profile = new NotebookProfile(app.commands, layout);
+    const profile = new NotebookProfile(app.commands, layout, registry);
     layout.registerProfile(profile);
-    return profile.cellActions;
   }
 };
 

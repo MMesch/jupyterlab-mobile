@@ -51,6 +51,8 @@ import {
   MobileHeader,
   makeButton
 } from './widgets';
+import { Notification } from '@jupyterlab/apputils';
+import { hideKeptToasts, keptNotifications, notificationSection } from './notifications';
 
 /** Per-device override kept in localStorage: 'mobile' | 'desktop'. */
 const OVERRIDE_KEY = 'jupyterlab-mobile:override';
@@ -186,14 +188,13 @@ export class MobileLayout implements IMobileLayout {
   private _wrap = ((v: string | null) => (v === 'wrap' ? true : v === 'scroll' ? false : null))(
     load(WRAP_KEY)
   );
-  private _toast: HTMLElement | null = null;
-  private _toastTimer = 0;
 
   readonly header = new MobileHeader();
   readonly nav = new ButtonBar('jpm-nav', 'jpm-nav', 'navigation');
   readonly actionbar = new ButtonBar('jpm-cellbar', 'jpm-cellbar');
   readonly keybar = document.createElement('div');
   readonly viewer = new ImageViewer();
+  private _moreBadge = document.createElement('span');
   private _tabsBadge = document.createElement('span');
 
   constructor(
@@ -272,25 +273,6 @@ export class MobileLayout implements IMobileLayout {
       return this._wrap as unknown as T;
     }
     return (this._settings as any)[name] as T;
-  }
-
-  toast(text: string, options: { duration?: number } = {}): void {
-    if (!this._toast) {
-      const el = document.createElement('div');
-      el.className = 'jpm-toast';
-      el.setAttribute('role', 'status');
-      el.setAttribute('aria-live', 'polite');
-      document.body.appendChild(el);
-      this._toast = el;
-    }
-    const el = this._toast;
-    el.textContent = text;
-    el.classList.add('jpm-mod-show');
-    window.clearTimeout(this._toastTimer);
-    this._toastTimer = window.setTimeout(
-      () => el.classList.remove('jpm-mod-show'),
-      options.duration ?? 1800
-    );
   }
 
   /** Code lines: wrap, or scroll sideways with edge fades (per device). */
@@ -950,9 +932,22 @@ export class MobileLayout implements IMobileLayout {
     this._tabsBadge.className = 'jpm-badge';
     tabs.querySelector('.jpm-btn-icon')?.appendChild(this._tabsBadge);
     tabs.addEventListener('click', () => this.openTabs());
-    n.add(
+    const more = n.add(
       makeButton(ellipsesIcon, 'More', { showLabel: true, target: 'more' })
-    ).addEventListener('click', () => this.openMore());
+    );
+    more.addEventListener('click', () => this.openMore());
+    // Notifications kept for More (see notifications.ts): their count.
+    this._moreBadge.className = 'jpm-badge jpm-badge-more';
+    more.querySelector('.jpm-btn-icon')?.appendChild(this._moreBadge);
+    const count = () => {
+      hideKeptToasts();
+      const k = keptNotifications().length;
+      this._moreBadge.textContent = k ? String(k) : '';
+      this._moreBadge.hidden = !k;
+      more.setAttribute('aria-label', k ? `More, ${k} notification${k > 1 ? 's' : ''}` : 'More');
+    };
+    Notification.manager.changed.connect(count);
+    count();
   }
 
   private _toggleSide(id: string): void {
@@ -1253,8 +1248,10 @@ export class MobileLayout implements IMobileLayout {
 
   openMore(): void {
     const w = this._bound;
-    const sections: IMobileMenuSection[] =
-      w && this._boundProfile?.menu ? [...this._boundProfile.menu(w)] : [];
+    const sections: IMobileMenuSection[] = [
+      ...[notificationSection()].filter((x): x is IMobileMenuSection => !!x),
+      ...(w && this._boundProfile?.menu ? this._boundProfile.menu(w) : [])
+    ];
     const side = new Set(this._shell.sideWidgets().map(x => x.id));
     // Destinations that didn't get the bar slot.
     const extraPanels = [

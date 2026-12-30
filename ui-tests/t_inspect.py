@@ -139,7 +139,9 @@ with phone() as pg:
     check("bottom: markdown text doesn't move when selected", abs(g["md"] - md_top) < 1, (md_top, g["md"]))
     check("bottom: buttons float at the bottom of the notebook, above the bars",
           g["head"][3] > 30 and g["outer"][1] - 60 < g["head"][1] <= g["outer"][1] and (g["bar"] is None or g["head"][1] <= g["bar"]), g)
-    pg.evaluate("document.querySelectorAll('.Toastify').forEach(e => e.remove())")
+    # Dismiss JupyterLab's notifications (a tour's prompts); removing their
+    # container would stop later ones from showing.
+    pg.evaluate("window.jupyterapp.commands.execute('apputils:dismiss-notification', {})")
     shot(pg, "inspect_md_bottom")
     pg.locator(".jpm-mdhost .jpm-cellbtn-edit").click(); pg.wait_for_timeout(400)
     check("bottom: Edit works from there", pg.evaluate("window.jupyterapp.shell.currentWidget.content.mode") == "edit")

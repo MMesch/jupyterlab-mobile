@@ -93,7 +93,9 @@ for width in (390, 1280):
         pg.wait_for_function("window.jupyterapp.shell.currentWidget?.context?.path === 'demo.ipynb'", timeout=30000)
         pg.wait_for_function("window.jupyterapp.shell.currentWidget.sessionContext.session?.kernel?.status === 'idle'", timeout=60000)
         pg.wait_for_timeout(1200)
-        pg.evaluate("document.querySelectorAll('.Toastify__toast').forEach(t => t.closest('.Toastify')?.remove())")
+        # Dismiss JupyterLab's notifications (a tour's prompts); removing their
+        # container would stop later ones from showing.
+        pg.evaluate("window.jupyterapp.commands.execute('apputils:dismiss-notification', {})")
         # Start with the first code cell selected in command mode, as after opening.
         pg.evaluate("(() => { const nb = window.jupyterapp.shell.currentWidget.content; nb.activeCellIndex = 0; nb.mode = 'command'; })()")
         pg.wait_for_timeout(400)

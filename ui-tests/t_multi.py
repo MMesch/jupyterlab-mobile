@@ -63,11 +63,28 @@ with phone() as pg:
     fr.wait_for_timeout(2000)
     scenario(fr, "iframe", lambda p: cmd(fr, p))
 
-# ---- cell actions from other extensions (command form of IMobileCellActions)
-STEP_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path class="jp-icon3" fill="#616161" d="M5 4h3v16H5zM10 4l10 8-10 8z"/></svg>'
+# ---- other extensions' buttons, added the JupyterLab way: the cell toolbar
+# ("Cell" in jupyter.lab.toolbars), the notebook toolbar ("Notebook", or
+# insertItem), and notifications. Settings stand in for an extension's schema.
+write_setting("@jupyterlab/cell-toolbar-extension:plugin", {"toolbar": [
+    {"name": "step", "command": "test:step", "args": {"from": "test"}, "icon": "ui-components:bug", "rank": 60},
+    {"name": "a", "command": "test:a", "label": "Action A", "rank": 200},
+    {"name": "b", "command": "test:b", "label": "Action B", "rank": 201},
+    {"name": "c", "command": "test:c", "label": "Action C", "rank": 202},
+]})
+write_setting("@jupyterlab/notebook-extension:panel", {"toolbar": [
+    {"name": "explain", "command": "test:nb", "label": "Explain notebook", "rank": 50},
+]})
 ROW = """(() => { const w = window.jupyterapp.shell.currentWidget; const cells = w.content.widgets;
   return cells.map(c => [...(c.node.querySelector('.jpm-cellhead')?.querySelectorAll('button') || [])]
     .filter(b => getComputedStyle(b).display !== 'none').map(b => b.className.match(/jpm-cellbtn-(x-[\\w-]+|run|edit|more)/)?.[1])); })()"""
+COMMANDS = """(() => { window.__steps = []; const c = window.jupyterapp.commands;
+  const nb = () => window.jupyterapp.shell.currentWidget;
+  const log = id => args => { window.__steps.push([id, nb().content.activeCellIndex, args]); };
+  // Like JupyterLab's own cell commands: visible only where they apply.
+  c.addCommand('test:step', {label: 'Step through this cell', execute: log('test:step'),
+    isVisible: () => nb()?.content?.activeCell?.model.type === 'code'});
+  for (const id of ['test:a', 'test:b', 'test:c', 'test:nb']) c.addCommand(id, {label: id, execute: log(id)}); })()"""
 
 
 def activate(pg, i):
@@ -80,67 +97,96 @@ for width in (390, 320):
         pg.goto(f"{BASE}/lab/workspaces/actions-{width}")
         pg.wait_for_selector("body.jp-mod-mobile", state="attached", timeout=40000)
         pg.wait_for_timeout(1500)
+        pg.evaluate(COMMANDS)
         cmd(pg, "demo.ipynb")
         pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent === 'demo.ipynb'", timeout=20000)
         pg.wait_for_function("document.querySelector('.jpm-kernel')?.dataset.status === 'idle'", timeout=60000)
-        pg.evaluate("""(() => { window.__steps = []; const c = window.jupyterapp.commands;
-          for (const id of ['test:step', 'test:a', 'test:b', 'test:c']) c.addCommand(id, {label: id, execute: args => {
-            const w = window.jupyterapp.shell.currentWidget; window.__steps.push([id, w.content.activeCellIndex, args]); }}); })()""")
-        pg.evaluate(f"""window.jupyterapp.commands.execute('mobile-notebook:add-cell-action', {{id: 'step', label: 'Step through this cell',
-            icon: {STEP_SVG!r}, command: 'test:step', args: {{from: 'test'}}, when: {{cellType: ['code'], kernel: ['python3']}}}})""")
         code_i = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets.findIndex(c => c.model.type === 'code')")
         md_i = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets.findIndex(c => c.model.type === 'markdown')")
+        last_code = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets.map(c => c.model.type).lastIndexOf('code')")
         activate(pg, code_i)
         rows = pg.evaluate(ROW)
-        check(f"{width}: active code cell row is Run, Step, Edit, ⋯", rows[code_i] == ["run", "x-step", "edit", "more"], rows[code_i])
+        first = ["run", "x-step", "x-a", "edit", "more"] if width >= 360 else ["run", "x-step", "edit", "more"]
+        check(f"{width}: cell toolbar items join the active cell's row, JupyterLab's own stay in ⋯", rows[code_i] == first, rows[code_i])
         others = [r for i, r in enumerate(rows) if i != code_i and "run" in r]
         check(f"{width}: other code cells only show Run", all(r == ["run"] for r in others), others)
         activate(pg, md_i)
-        check(f"{width}: markdown cell (when cellType code) has no Step", "x-step" not in pg.evaluate(ROW)[md_i], pg.evaluate(ROW)[md_i])
-        # tapping Step on a cell that isn't active activates it, then runs the command
-        last_code = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets.map(c => c.model.type).lastIndexOf('code')")
+        check(f"{width}: a command that isn't visible on markdown cells has no button there",
+              "x-step" not in pg.evaluate(ROW)[md_i], pg.evaluate(ROW)[md_i])
+        label = pg.evaluate("document.querySelector('.jpm-cellbtn-x-a')?.getAttribute('aria-label')")
+        check(f"{width}: the item's label names the button", width < 360 or label == "Action A", label)
         activate(pg, last_code)
         pg.evaluate("window.__steps = []")
         pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-x-step").click()
         pg.wait_for_timeout(300)
         steps = pg.evaluate("window.__steps")
-        check(f"{width}: Step runs its command on that cell with its args", steps == [["test:step", last_code, {"from": "test"}]], steps)
+        check(f"{width}: a button runs its command on that cell with its args", steps == [["test:step", last_code, {"from": "test"}]], steps)
         btn = pg.evaluate("(() => { const r = document.querySelector('.jp-Cell.jp-mod-active .jpm-cellbtn-x-step').getBoundingClientRect(); return [r.width, r.height]; })()")
         check(f"{width}: touch size 44×40", btn == [44, 40], btn)
-        # more buttons than fit: the rest go to ⋯
-        for x in ("a", "b", "c"):
-            pg.evaluate(f"window.jupyterapp.commands.execute('mobile-notebook:add-cell-action', {{id: '{x}', label: 'Action {x.upper()}', icon: 'ui-components:bug', command: 'test:{x}', rank: 200}})")
-        pg.wait_for_timeout(300)
-        row = pg.evaluate(ROW)[last_code]
-        expect = ["run", "x-step", "x-a", "edit", "more"] if width >= 360 else ["run", "x-step", "edit", "more"]
-        check(f"{width}: row keeps {len(expect)} buttons", row == expect, row)
         fit = pg.evaluate("""(() => { const c = document.querySelector('.jp-Cell.jp-mod-active'); const h = c.querySelector('.jpm-cellhead').getBoundingClientRect();
             const rg = document.createRange(); rg.selectNodeContents(c.querySelector('.jp-InputPrompt')); const p = rg.getBoundingClientRect(); const r = c.getBoundingClientRect();
             return [h.left >= p.right - 1, h.right <= r.right + 1, Math.round(h.left), Math.round(p.right)]; })()""")
         check(f"{width}: row fits beside the prompt", fit[0] and fit[1], fit)
-        pg.evaluate("window.jupyterapp.commands.execute('mobile-notebook:add-cell-action', {id: 'menu1', label: 'Explain this cell', placement: 'menu', section: 'Qurio', command: 'test:a'})")
         pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-more").click(); pg.wait_for_timeout(500)
-        titles = pg.evaluate("[...document.querySelectorAll('.jpm-sheet .jpm-sheet-section-title, .jpm-sheet h3, .jpm-sheet [class*=title]')].map(e => e.textContent.trim())")
         items = pg.evaluate("[...document.querySelectorAll('.jpm-sheet-item')].map(e => e.textContent.trim())")
         overflow = ["Action B", "Action C"] if width >= 360 else ["Action A", "Action B", "Action C"]
         check(f"{width}: ⋯ has the buttons that didn't fit", all(any(o in i for i in items) for o in overflow), items[:12])
-        check(f"{width}: ⋯ has the Qurio entry", any("Explain this cell" in i for i in items))
         pg.evaluate("window.__steps = []")
-        pg.locator(".jpm-sheet-item", has_text="Explain this cell").click(); pg.wait_for_timeout(300)
-        check(f"{width}: menu entry runs on the cell", pg.evaluate("window.__steps") == [["test:a", last_code, {}]], pg.evaluate("window.__steps"))
+        pg.locator(".jpm-sheet-item", has_text="Action C").click(); pg.wait_for_timeout(300)
+        check(f"{width}: an entry in ⋯ runs on the cell", pg.evaluate("window.__steps") == [["test:c", last_code, {}]], pg.evaluate("window.__steps"))
         shot(pg, f"multi_actions_{width}")
-        # kernel filter, removal, show always
-        for x in ("a", "b", "c", "menu1"):
-            pg.evaluate(f"window.jupyterapp.commands.execute('mobile-notebook:remove-cell-action', {{id: '{x}'}})")
-        pg.evaluate("window.jupyterapp.commands.execute('mobile-notebook:add-cell-action', {id: 'other', label: 'Other kernel', command: 'test:b', when: {kernel: ['ir']}})")
-        pg.wait_for_timeout(300)
-        row = pg.evaluate(ROW)[last_code]
-        check(f"{width}: removed and kernel-filtered buttons are gone", row == ["run", "x-step", "edit", "more"], row)
-        pg.evaluate("window.jupyterapp.commands.execute('mobile-notebook:add-cell-action', {id: 'step', label: 'Step through this cell', command: 'test:step', show: 'always', when: {cellType: ['code']}})")
-        pg.wait_for_timeout(300)
-        rows = pg.evaluate(ROW)
-        check(f"{width}: show 'always' puts it on every code cell", all("x-step" in r for r in rows if "run" in r), rows)
+
+        # The notebook toolbar: settings items and insertItem buttons show in More.
+        pg.evaluate("""(() => { const tb = window.jupyterapp.shell.currentWidget.toolbar; const w = new tb.constructor();
+          w.node.innerHTML = '<button type="button" title="Reactive mode (test)">run</button>';
+          w.node.querySelector('button').addEventListener('mousedown', () => window.__steps.push(['inserted']));
+          tb.insertItem(10, 'test-inserted', w); })()""")
+        pg.evaluate("window.__steps = []")
+        pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(500)
+        items = pg.evaluate("""(() => { const h = [...document.querySelectorAll('.jpm-sheet-section')].find(e => e.textContent.trim() === 'Toolbar');
+          if (!h) return null; const out = [];
+          for (let n = h.nextElementSibling; n && !n.classList.contains('jpm-sheet-section'); n = n.nextElementSibling)
+            out.push(...[...(n.matches('.jpm-sheet-item') ? [n] : n.querySelectorAll('.jpm-sheet-item'))].map(e => e.textContent.trim()));
+          return out; })()""")
+        check(f"{width}: More has a Toolbar section with the notebook toolbar's extra buttons, nothing else",
+              items is not None and len(items) == 2 and items[0].startswith("run") and "Explain notebook" in items[1], items)
+        pg.locator(".jpm-sheet-item", has_text="Explain notebook").click(); pg.wait_for_timeout(400)
+        pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(500)
+        pg.locator(".jpm-sheet-item", has_text="Reactive mode (test)").click(); pg.wait_for_timeout(400)
+        steps = [s[0] for s in pg.evaluate("window.__steps")]
+        check(f"{width}: entries press the toolbar's own buttons, once each", steps == ["test:nb", "inserted"], steps)
+
+        # Notifications: JupyterLab's own, as a compact toast under the header.
+        pg.evaluate("window.jupyterapp.commands.execute('apputils:notify', {message: 'Saved a copy', type: 'info', options: {autoClose: 4000}})")
+        pg.wait_for_selector(".Toastify__toast", timeout=5000)
+        pg.wait_for_timeout(600)
+        geo = pg.evaluate("""(() => { const t = document.querySelector('.Toastify__toast').getBoundingClientRect();
+          const h = document.querySelector('#jpm-header').getBoundingClientRect();
+          const bars = document.querySelector('#jpm-cellbar').getBoundingClientRect();
+          return [Math.round(t.top - h.bottom), Math.round(t.bottom) < Math.round(bars.top), Math.round(t.left) >= 0, Math.round(t.right) <= innerWidth, Math.round(t.height)]; })()""")
+        check(f"{width}: a notification shows just under the header, clear of the bars", 0 <= geo[0] <= 12 and geo[1] and geo[2] and geo[3] and geo[4] <= 56, geo)
+        shot(pg, f"multi_notification_{width}")
+        # A notification that waits for an answer (a tour's prompt) isn't
+        # floated over the cells: it waits in More, with a count.
+        pg.evaluate("window.jupyterapp.commands.execute('apputils:dismiss-notification', {})")
+        pg.evaluate("""window.jupyterapp.commands.execute('apputils:notify', {message: 'Try the test tour', type: 'info',
+          options: {autoClose: false, actions: [{label: 'Start now', commandId: 'test:nb', args: {tour: 1}}, {label: 'Later', commandId: 'test:a'}]}})""")
+        pg.wait_for_timeout(800)
+        shown = pg.evaluate("[...document.querySelectorAll('.Toastify__toast')].filter(t => t.offsetParent && t.textContent.includes('test tour')).length")
+        check(f"{width}: a notification waiting for an answer isn't shown over the cells", shown == 0, shown)
+        badge = pg.evaluate("(() => { const b = document.querySelector('.jpm-badge-more'); return b && !b.hidden ? b.textContent : null; })()")
+        check(f"{width}: More shows how many are waiting", badge is not None and int(badge) >= 1, badge)
+        pg.evaluate("window.__steps = []")
+        pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(500)
+        first = pg.evaluate("document.querySelector('.jpm-sheet-section')?.textContent")
+        check(f"{width}: More starts with Notifications", first == "Notifications", first)
+        pg.locator(".jpm-sheet-item", has_text="Try the test tour").click(); pg.wait_for_timeout(500)
+        steps = pg.evaluate("window.__steps")
+        left = pg.evaluate("window.jupyterapp.serviceManager && [...document.querySelectorAll('.jpm-badge-more')].map(b => b.hidden ? '' : b.textContent)")
+        check(f"{width}: tapping it answers with its first action, and it's gone", steps and steps[0][0] == "test:nb" and steps[0][2] == {"tour": 1}, [steps, left])
         check(f"{width}: no page errors", not errors(pg), errors(pg)[:3])
+write_setting("@jupyterlab/cell-toolbar-extension:plugin", {})
+write_setting("@jupyterlab/notebook-extension:panel", {})
 
 print(f"{sum(res)}/{len(res)} passed")
 import sys

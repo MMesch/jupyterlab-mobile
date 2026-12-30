@@ -56,6 +56,8 @@ for s in $SUITES; do
     grep -E "^(PASS|FAIL)|passed$" "$WORK/$s.log"
     echo "--- last lines of $s output:"; tail -15 "$WORK/$s.log"
   fi
+  # KEEP_LOGS=dir: keep each suite's whole output.
+  [ -n "${KEEP_LOGS:-}" ] && mkdir -p "$KEEP_LOGS" && cp "$WORK/$s.log" "$KEEP_LOGS/"
 done
 echo
 [ $status = 0 ] && echo "All suites passed." || echo "Some suites failed. Screenshots: $SHOTS_DIR"

@@ -46,7 +46,9 @@ def phone(width=390, height=844, ios=False, scale=2):
         ctx.add_init_script(TOAST_RECORDER)
         pg = ctx.new_page()
         pg.logs = []
-        pg.on("console", lambda m: pg.logs.append(f"{m.type}: {m.text}"))
+        # The URL for errors, so known upstream ones can be told apart.
+        pg.on("console", lambda m: pg.logs.append(
+            f"{m.type}: {m.text}" + (f" @ {m.location.get('url', '')}" if m.type == "error" else "")))
         pg.on("pageerror", lambda e: pg.logs.append(f"PAGEERROR {e} :: {(e.stack or '')[:600]}"))
         try:
             yield pg
@@ -57,8 +59,11 @@ def phone(width=390, height=844, ios=False, scale=2):
 TOAST_RECORDER = """
 window.__toasts = [];
 new MutationObserver(() => {
-  const t = document.querySelector('.jpm-toast.jpm-mod-show');
-  if (t && window.__toasts[window.__toasts.length - 1] !== t.textContent) window.__toasts.push(t.textContent);
+  // JupyterLab's notifications (the extension's status messages use them too).
+  for (const t of document.querySelectorAll('.Toastify__toast-body')) {
+    const text = t.textContent.trim();
+    if (text && !window.__toasts.includes(text)) window.__toasts.push(text);
+  }
 }).observe(document, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class']});
 """
 
@@ -81,7 +86,12 @@ def shot(pg, name):
 # link at phone width (reproduced with this extension disabled).
 KNOWN_UPSTREAM = ["Cannot read properties of null (reading 'observe')",
                   # Fonts and map tiles from the internet, blocked in sandboxed CI.
-                  "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED"]
+                  "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+                  # JupyterGIS's SQL wasm file is missing from its package here
+                  # (404); it then falls back to another way of loading it.
+                  "sql-wasm-browser.wasm",
+                  "wasm streaming compile failed",
+                  "falling back to ArrayBuffer instantiation"]
 
 
 def errors(pg):

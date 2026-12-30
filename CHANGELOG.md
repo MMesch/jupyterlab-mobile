@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* **Breaking: extensions add buttons and messages the JupyterLab way.**
+  The phone layout now shows JupyterLab's cell toolbar items (`"Cell"` in
+  `jupyter.lab.toolbars`) as buttons in the active cell's row, the
+  notebook toolbar's extra buttons in More, and JupyterLab's notifications
+  as compact toasts under the header. Notifications with buttons wait in
+  More under "Notifications", with a count. Removed: the
+  `IMobileCellActions` token, the `mobile-notebook:add-cell-action` /
+  `remove-cell-action` commands and `IMobileLayout.toast()`. See the
+  README, "For extension developers".
 * **Nothing moves when a cell is selected.** Run stays at the right edge of
   the cell row, with Edit and ⋯ appearing to its left; markdown cells keep
   their top-right corner free, so their buttons never cover text, and look

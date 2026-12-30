@@ -2,6 +2,7 @@ import { Cell, CodeCell } from '@jupyterlab/cells';
 import { NotebookPanel } from '@jupyterlab/notebook';
 import { ISignal, Signal } from '@lumino/signaling';
 import { IMobileLayout } from '../tokens';
+import { notify } from '../core/notify';
 
 export interface IRunOptions {
   /**
@@ -77,7 +78,7 @@ export class CellRunner {
       c.setPrompt('*');
     }
     if (opts.startToast) {
-      this._layout.toast(opts.startToast);
+      notify(opts.startToast);
     }
     const previous = this._queues.get(panel) ?? Promise.resolve();
     const job = previous.then(async () => {
@@ -109,7 +110,7 @@ export class CellRunner {
         this._ran.emit({ panel, cell, ok: ok || expected });
         if (!ok && !expected) {
           this._drop(todo.slice(i + 1));
-          this._layout.toast(
+          notify(
             opts.failToast
               ? opts.failToast(cell)
               : `Cell [${cell.model.executionCount ?? '?'}] failed. Stopped there.`,
@@ -119,7 +120,7 @@ export class CellRunner {
         }
       }
       if (opts.doneToast) {
-        this._layout.toast(opts.doneToast);
+        notify(opts.doneToast);
       }
       return true;
     });

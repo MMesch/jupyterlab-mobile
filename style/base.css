@@ -248,6 +248,10 @@ body.jp-mod-mobile .jp-DirListing-item {
   font-weight: 600;
 }
 
+.jpm-badge[hidden] {
+  display: none !important;
+}
+
 .jpm-badge {
   position: absolute;
   top: -4px;
@@ -709,12 +713,60 @@ body.jp-mod-mobile .jp-Dialog-content select {
   min-height: 40px;
 }
 
-/* Toast notifications above our bottom bars */
+/* JupyterLab's notifications (also this extension's status messages): a
+   compact toast just under the header, clear of the cells' buttons, the
+   bottom bars and sheets or drawers above them. */
 body.jp-mod-mobile .Toastify__toast-container {
-  width: calc(100vw - 16px) !important;
+  top: calc(var(--jpm-header-h) + var(--jpm-safe-top) + 6px) !important;
+  bottom: auto !important;
   left: 8px !important;
   right: 8px !important;
-  bottom: calc(var(--jpm-nav-h) + var(--jpm-cellbar-h) + 8px + var(--jpm-safe-bottom)) !important;
+  width: auto !important;
+  padding: 0 !important;
+  transform: none !important;
+}
+
+body.jp-mod-mobile .Toastify__toast {
+  min-height: 0 !important;
+  margin: 0 auto 6px !important;
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 12px !important;
+  border-radius: 18px !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18) !important;
+  font-size: 14px !important;
+  line-height: 1.35;
+}
+
+body.jp-mod-mobile .Toastify__toast-body {
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* The type shows as a slim edge on the left, not a thick band on top. */
+body.jp-mod-mobile .Toastify__toast {
+  border-top: 0 !important;
+}
+
+body.jp-mod-mobile .Toastify__toast--info {
+  border-left: 4px solid var(--jp-info-color1) !important;
+}
+
+body.jp-mod-mobile .Toastify__toast--success {
+  border-left: 4px solid var(--jp-success-color1) !important;
+}
+
+body.jp-mod-mobile .Toastify__toast--warning {
+  border-left: 4px solid var(--jp-warn-color1) !important;
+}
+
+body.jp-mod-mobile .Toastify__toast--error {
+  border-left: 4px solid var(--jp-error-color1) !important;
+}
+
+/* No progress bar under a status message. */
+body.jp-mod-mobile .Toastify__progress-bar {
+  display: none;
 }
 
 /* Command palette as a full-width sheet */
@@ -1378,40 +1430,6 @@ body.jp-mod-mobile .jp-Notebook.jp-mod-scrollPastEnd > .jp-WindowedPanel-outer::
   min-height: 45dvh !important;
 }
 
-/* ------------------------------------------------ toast */
-
-.jpm-toast {
-  position: fixed;
-  z-index: 10003;
-  left: 50%;
-  bottom: calc(140px + var(--jpm-safe-bottom));
-  transform: translate(-50%, 8px);
-  max-width: calc(100vw - 32px);
-  padding: 8px 16px;
-  border-radius: 18px;
-  background: var(--jp-inverse-layout-color1, #333);
-  color: var(--jp-ui-inverse-font-color0, #fff);
-  font-family: var(--jp-ui-font-family);
-  font-size: 14px;
-  line-height: 1.35;
-  text-align: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 160ms ease, transform 160ms ease;
-}
-
-.jpm-toast.jpm-mod-show {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .jpm-toast {
-    transition: none;
-  }
-}
-
 /* ------------------------------------------------ sideways code */
 
 /* Long code lines scroll sideways (no wrapping, no visible scrollbar); a
@@ -1502,7 +1520,7 @@ body.jp-mod-mobile .jp-RenderedVegaCommon5.vega-embed.has-actions {
 }
 
 /* Extra buttons shown only on the active cell (the default), like Edit. */
-body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-x:not(.jpm-mod-always) {
+body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-x {
   display: none;
 }
 

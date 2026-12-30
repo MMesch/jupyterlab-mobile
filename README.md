@@ -100,7 +100,7 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   The code font is 14px (you can change it).
 * **Touch details:** long press selects text in cells and outputs (JupyterLab's context menu stays for the mouse and the file browser), 44–48px touch targets, single tap to open files, no
   300ms tap delay, safe-area insets for the notch and home bar, full-width
-  dialogs with stacked buttons, toasts above the bars, and no keyboard-shortcut
+  dialogs with stacked buttons, compact notifications under the header, and no keyboard-shortcut
   hints in context menus. On iOS it stops the zoom when you tap into a field,
   while pinch zoom still works. On Android the layout resizes when the
   keyboard opens (`interactive-widget=resizes-content`).
@@ -117,8 +117,12 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
 * **Opens a notebook on start** (`startupDocument`, `startupKernel`) when
   nothing else is open, with the notebook bar ready before the first tap,
   also inside an iframe where the page gets focus only on the first tap.
-* **Short messages** ("Updated 2 cells") appear as a small pill above the
-  bars and fade out. Extensions can use `IMobileLayout.toast()`.
+* **Notifications:** JupyterLab's own notifications (`Notification` from
+  `@jupyterlab/apputils`, which this extension also uses for its short
+  messages) show as compact toasts under the header. Ones that ask for an
+  answer, like a tour's "Try the Welcome Tour", wait in More under
+  "Notifications" with a count on More instead of covering the first cells.
+  Warnings and errors still show as toasts.
 * **Jupyter AI and jupyterlab-chat:** when a chat side panel is installed,
   Chat takes a slot in the bottom bar (Outline moves into More). The chat
   controls are touch-sized, the input uses 16px text, and code blocks and
@@ -198,65 +202,39 @@ slot; `preferred` wins over a chat), `keyboardRun` (what Run on the
 extra-keys bar does), and `badge` (a status pill in the header). The
 highest `rank` that `matches` wins. The generic profile has rank -1000.
 
-## For extension developers: cell actions
+## For extension developers: buttons and messages, the JupyterLab way
 
-Add a button to notebook cells' action row (Run, *your buttons*, Edit, ⋯)
-or an entry to the cell's ⋯ sheet with the `IMobileCellActions` token:
+Nothing here needs a dependency on this extension. The phone layout picks
+up what you add to JupyterLab itself:
 
-```ts
-import { IMobileCellActions } from 'jupyterlab-mobile';
+| You add | On desktop | On a phone |
+|---|---|---|
+| A `"Cell"` item in `jupyter.lab.toolbars` (your settings schema) | JupyterLab's cell toolbar | a button in the active cell's row, beside Run (two fit, one under 360px; the rest go to the cell's ⋯ sheet under "Actions") |
+| A `"Notebook"` item in `jupyter.lab.toolbars`, or `panel.toolbar.insertItem(...)` | the notebook toolbar | an entry in More, under "Toolbar" |
+| `Notification.info(...)` and friends | a toast, and the notification center | a compact toast under the header; if it has buttons, an entry in More under "Notifications" |
 
-const plugin = {
-  id: 'qurio:mobile',
-  autoStart: true,
-  optional: [IMobileCellActions],
-  activate: (app, cellActions: IMobileCellActions | null) => {
-    cellActions?.addButton({
-      id: 'qurio-step',
-      label: 'Step through this cell',
-      icon: stepIcon,
-      command: 'qurio:step',               // run after the cell is made active
-      when: (cell, panel) =>
-        cell.model.type === 'code' &&
-        panel.sessionContext.session?.kernel?.name === 'qurio'
-    });
-    cellActions?.addMenuItem({
-      id: 'qurio-explain', section: 'Qurio', label: 'Explain this cell',
-      command: 'qurio:explain'
-    });
-  }
-};
+For example, in your plugin's schema:
+
+```json
+"jupyter.lab.toolbars": {
+  "Cell": [{ "name": "qurio-step", "command": "qurio:step", "rank": 60 }]
+}
 ```
 
-Buttons have the same 44×40 touch size as Run and Edit. By default they
-show on the active cell only (`show: 'always'` puts them on every matching
-cell). A row holds at most two extra buttons (one under 360px); the rest
-move into the ⋯ sheet under "Actions". `when` is re-checked when the
-active cell, the kernel or the cells change, and on `refresh()`. Commands
-that don't exist or aren't visible hide the button; disabled commands grey
-it out; toggled commands show it pressed. Each button has the class
-`jpm-cellbtn-x-<id>`.
-
-Without importing the token (a page script, or to avoid the dependency),
-use commands with JSON arguments:
-
-```js
-app.commands.execute('mobile-notebook:add-cell-action', {
-  id: 'qurio-step',
-  label: 'Step through this cell',
-  icon: '<svg …>…</svg>',          // or a LabIcon name, e.g. 'ui-components:bug'
-  command: 'qurio:step',
-  args: {},                         // passed to the command
-  placement: 'row',                 // or 'menu' (with section: 'Qurio')
-  show: 'active',                   // or 'always'
-  when: { cellType: ['code'], kernel: ['qurio'] }   // also language, tags
-});
-app.commands.execute('mobile-notebook:remove-cell-action', { id: 'qurio-step' });
-```
-
-These only affect the mobile layout. On desktop, add the same command to
-JupyterLab's own cell toolbar (the `"Cell"` entry of `jupyter.lab.toolbars`
-in your plugin's settings schema), so it doesn't overlap that toolbar.
+Notes:
+- The command decides when the button shows (`isVisible`, checked for the
+  active cell), whether it's greyed out (`isEnabled`) and pressed
+  (`isToggled`). Its label and icon are used unless the item sets its own
+  `label` or `icon`. Each button has the class `jpm-cellbtn-x-<name>`.
+- Items the phone layout already has are left out: move, insert,
+  duplicate and delete for cells; save, cut/copy/paste, run, interrupt,
+  restart, the cell type, the kernel name and the debugger toggle for
+  notebooks.
+- A notebook toolbar entry presses the toolbar's own button, so it does
+  what it does on desktop. Toolbar items that aren't buttons (a select, a
+  status) are left out.
+- Toolbar items made by your own widget factory (no `command`) can't be
+  shown in a cell's row.
 
 ## Definitions in inspect replies
 
@@ -288,6 +266,7 @@ src/
   profiles/generic.ts  any document: toolbar -> action bar
   profiles/notebook.ts notebooks: notebook bar, cell menu, Outline, Autorun badge
   profiles/notebook-cells.ts  per-cell actions and Autorun
+  profiles/notebook-toolbars.ts  JupyterLab's cell and notebook toolbars on the phone
 ```
 
 A Notebook 7 adapter would implement `IShellAdapter` for its shell. The

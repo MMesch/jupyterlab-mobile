@@ -34,8 +34,9 @@ def open_nb(pg, path, ws):
         print("   kernel:", pg.evaluate("[window.jupyterapp.shell.currentWidget?.title.label, window.jupyterapp.shell.currentWidget?.sessionContext?.session?.kernel?.status, document.querySelector('.jp-Dialog')?.innerText]"))
         raise
     pg.wait_for_timeout(1000)
-    # JupyterLab's own notifications (tours, news) would cover the drawer.
-    pg.evaluate("document.querySelectorAll('.Toastify__toast').forEach(t => t.closest('.Toastify')?.remove())")
+    # Dismiss JupyterLab's notifications (a tour's prompts); removing their
+    # container would stop later ones from showing.
+    pg.evaluate("window.jupyterapp.commands.execute('apputils:dismiss-notification', {})")
 
 
 def cell_node(i):
@@ -291,13 +292,12 @@ with phone() as pg:
     run_cell(pg, 0)
     stopped = wait_current(pg, "x = helper")
     check("outside: stops at the breakpoint", stopped, current(pg))
-    pg.evaluate("document.querySelectorAll('.jpm-toast').forEach(t => t.remove())")
     tap_action(pg, "dbg-in")
     try:
-        pg.wait_for_function("[...document.querySelectorAll('.jpm-toast')].some(t => t.textContent.includes('helper.py'))", timeout=30000)
+        pg.wait_for_function("(window.__toasts || []).some(t => t.includes('helper.py'))", timeout=30000)
     except Exception:
         pass
-    toast = pg.evaluate("[...document.querySelectorAll('.jpm-toast')].map(t => t.textContent).join(' | ')")
+    toast = " | ".join(toasts(pg))
     check("outside: Step into helper.double says where it stopped", "helper.py:5" in toast and "Out goes back" in toast, toast)
     check("outside: the calling line stays marked in the cell", current(pg) == [0, "x = helper.double(21)"], current(pg))
     btn = lambda a: pg.evaluate(f"document.querySelector('#jpm-cellbar button[data-action={a}]')?.className || ''")

@@ -23,6 +23,7 @@ import { IInlineValue, IStackFrame, kernelSupport } from './protocol';
 import { DebugSession, IStop, SessionState } from './session';
 import { IVariableValue, displayLines, stillValid, stopValues } from './values';
 import { cellFrameIndex, placeOf, shouldStepOut } from './stops';
+import { notify } from '../core/notify';
 
 const STORE_KEY = 'jupyterlab-mobile:breakpoints';
 
@@ -257,7 +258,7 @@ export class NotebookDebugger {
     const ok = await session.start();
     if (!ok) {
       this.enabled = false;
-      this._hooks.layout.toast('The kernel’s debugger did not start');
+      notify('The kernel’s debugger did not start');
       this._hooks.changed(this);
       return false;
     }
@@ -451,13 +452,13 @@ export class NotebookDebugger {
     // The top frame is not in a cell: say where it is; Out goes back.
     this.outside = index !== 0 ? placeOf(stop.frames[0]) : null;
     if (stop.description) {
-      this._hooks.layout.toast(stop.description, { duration: 4000 });
+      notify(stop.description, { duration: 4000 });
     } else if (this.outside) {
       const where =
         index < 0
           ? `Stopped outside the notebook, in ${this.outside}.`
           : `Stopped in ${this.outside}, called from the marked line.`;
-      this._hooks.layout.toast(`${where} Out goes back.`, { duration: 5000 });
+      notify(`${where} Out goes back.`, { duration: 5000 });
     }
     this._showFrame();
     this._hooks.stopped(this, stop);

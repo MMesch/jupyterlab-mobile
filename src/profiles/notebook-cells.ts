@@ -10,8 +10,9 @@ import {
 } from '@jupyterlab/ui-components';
 import { CommandRegistry } from '@lumino/commands';
 import { IMobileLayout } from '../tokens';
-import { CellActions } from './notebook-actions';
+import { CellToolbarItems } from './notebook-toolbars';
 import { CellRunner } from './notebook-runner';
+import { notify } from '../core/notify';
 
 /** Play-and-scroll icon for Autorun. */
 export const autorunIcon = new LabIcon({
@@ -24,7 +25,7 @@ export interface INotebookMobileOptions {
   commands: CommandRegistry;
   layout: IMobileLayout;
   runner: CellRunner;
-  actions: CellActions;
+  actions: CellToolbarItems;
   /** Open the cell menu (⋯) for the active cell. */
   openCellSheet: () => void;
   /** Called when Autorun is switched on or off for a notebook. */
@@ -204,47 +205,50 @@ export class NotebookMobile {
     }
   }
 
-  /** Extra buttons from other extensions (IMobileCellActions). */
+  /** Buttons from JupyterLab's cell toolbar (other extensions' "Cell" items). */
   private _refreshExtras(): void {
     const panel = this._panel;
     if (!panel) {
       return;
     }
+    const actions = this._opts.actions;
     const active = panel.content.activeCell;
     for (const cell of panel.content.widgets) {
       const slot = this._heads.get(cell)?.querySelector<HTMLElement>('.jpm-cellhead-extra');
       if (!slot) {
         continue;
       }
-      const { shown } = this._opts.actions.buttonsFor(cell, panel, cell === active);
+      const { shown } = actions.buttonsFor(cell === active);
       const states = shown.map(b => ({
         b,
-        on: this._opts.actions.toggled(b, cell, panel),
-        enabled: this._opts.actions.enabled(b, cell, panel)
+        label: actions.label(b),
+        on: actions.toggled(b),
+        enabled: actions.enabled(b)
       }));
-      const key = states.map(x => `${x.b.id}:${x.on ? 1 : 0}:${x.enabled ? 1 : 0}`).join('|');
+      const key = states
+        .map(x => `${x.b.id}:${x.label}:${x.on ? 1 : 0}:${x.enabled ? 1 : 0}`)
+        .join('|');
       if (slot.dataset.key === key) {
         continue;
       }
       slot.dataset.key = key;
       slot.textContent = '';
-      for (const { b, on, enabled } of states) {
+      for (const { b, label, on, enabled } of states) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `jpm-cellbtn jpm-cellbtn-x jpm-cellbtn-x-${b.id.replace(/[^\w-]/g, '-')}`;
-        btn.classList.toggle('jpm-mod-always', b.show === 'always');
-        btn.setAttribute('aria-label', b.label);
-        btn.title = b.label;
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
         btn.disabled = !enabled;
-        if (b.isToggled || b.command) {
+        if (actions.isToggleable(b)) {
           btn.setAttribute('aria-pressed', on ? 'true' : 'false');
         }
         const span = document.createElement('span');
-        b.icon.element({ container: span });
+        actions.icon(b).element({ container: span });
         btn.appendChild(span);
         btn.addEventListener('click', () => {
           this._activate(cell);
-          this._opts.actions.run(b, cell, panel);
+          actions.run(b);
           window.setTimeout(() => this._refreshExtras(), 0);
         });
         slot.appendChild(btn);
@@ -376,7 +380,7 @@ export class NotebookMobile {
     }
     if (on) {
       this._autorun.add(panel);
-      this._opts.layout.toast('Autorun on: cells run as you scroll to them', {
+      notify('Autorun on: cells run as you scroll to them', {
         duration: 2600
       });
       this._scheduleCheck();
