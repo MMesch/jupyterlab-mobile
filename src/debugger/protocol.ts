@@ -1,0 +1,128 @@
+/**
+ * Jupyter Debug Protocol types used by the mobile debugger: the Debug
+ * Adapter Protocol (DAP) messages carried in debug_request / debug_reply /
+ * debug_event, the Jupyter additions (debugInfo, dumpCell,
+ * richInspectVariables) and the optional inlineValues request
+ * (DEBUGGER.md, section 4). No imports: usable in Node tests.
+ */
+
+export interface IRequest {
+  type: 'request';
+  seq: number;
+  command: string;
+  arguments?: any;
+}
+
+export interface IResponse<B = any> {
+  type?: 'response';
+  request_seq?: number;
+  success: boolean;
+  command?: string;
+  message?: string;
+  body?: B;
+}
+
+export interface IEvent<B = any> {
+  type?: 'event';
+  seq?: number;
+  event: string;
+  body?: B;
+}
+
+export interface ISource {
+  path?: string;
+  name?: string;
+  sourceReference?: number;
+}
+
+export interface IStackFrame {
+  id: number;
+  name: string;
+  line: number;
+  column: number;
+  source?: ISource;
+}
+
+export interface IScope {
+  name: string;
+  variablesReference: number;
+  expensive?: boolean;
+  presentationHint?: string;
+}
+
+export interface IVariable {
+  name: string;
+  value: string;
+  type?: string;
+  evaluateName?: string;
+  variablesReference: number;
+  namedVariables?: number;
+  indexedVariables?: number;
+}
+
+export interface IInlineValuesOptions {
+  afterRun?: boolean;
+  atStop?: boolean;
+}
+
+/** Capabilities from `initialize` (DAP) plus inlineValues (section 4.1). */
+export interface ICapabilities {
+  supportsInlineValues?: boolean;
+  inlineValuesOptions?: IInlineValuesOptions;
+  supportsDelayedStackTraceLoading?: boolean;
+  exceptionBreakpointFilters?: { filter: string; label: string; default?: boolean }[];
+  [key: string]: unknown;
+}
+
+export interface IDebugInfo {
+  isStarted: boolean;
+  hashMethod?: string;
+  hashSeed?: number;
+  tmpFilePrefix?: string;
+  tmpFileSuffix?: string;
+  breakpoints?: { source: string; breakpoints: { line: number }[] }[];
+  stoppedThreads?: number[];
+  richRendering?: boolean;
+  exceptionPaths?: string[];
+  copyToGlobals?: boolean;
+  supportsInlineValues?: boolean;
+  inlineValuesOptions?: IInlineValuesOptions;
+}
+
+/** One entry of an inlineValues reply (section 4.3). */
+export interface IInlineValue {
+  line: number;
+  endLine?: number;
+  text: string;
+  fullText: string;
+  type: string;
+  name?: string;
+  count?: number;
+  variablesReference?: number;
+}
+
+export interface IInlineValuesArguments {
+  cellId?: string;
+  code?: string;
+  source?: ISource;
+  frameId?: number;
+  maxTextLength?: number;
+  maxFullTextLength?: number;
+}
+
+export interface IInlineValuesBody {
+  cellId?: string;
+  executionCount?: number;
+  values: IInlineValue[];
+}
+
+/** What a kernel_info_reply says about debugging and inline values. */
+export function kernelSupport(info: any): { debugger: boolean; inlineValues: boolean } {
+  const features: unknown[] = Array.isArray(info?.supported_features)
+    ? info.supported_features
+    : [];
+  return {
+    debugger: info?.debugger === true || features.includes('debugger'),
+    inlineValues: info?.inline_values === true || features.includes('inline_values')
+  };
+}

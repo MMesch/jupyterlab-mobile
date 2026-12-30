@@ -57,6 +57,23 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
 * **Run all and Restart & run** run cells one at a time with the selection
   following along, and carry on past cells tagged `raises-exception` (as
   nbconvert does), stopping at any other error with a short message.
+* **A debugger on the phone** (`DEBUGGER.md`), for any kernel with the
+  Jupyter Debug Protocol (ipykernel, xeus-python). **Debug** in the
+  notebook bar turns it on:
+  * tap a line number to set a breakpoint;
+  * when the code stops, the current line is highlighted, the bar becomes
+    Continue / Over / Into / Out / Variables, and Variables opens a drawer
+    above the bar (variables, call stack, a value in full);
+  * values beside lines: at stops, and after every run for kernels that
+    answer the optional `inlineValues` request.
+
+  It is shown only while the mobile layout is active; on desktop,
+  JupyterLab's own debugger is used. **On desktop, values beside lines**
+  still show for kernels that provide them without a debug session (e.g.
+  qurio): the kernel's debugger is never started, so JupyterLab's debugger
+  is not affected. Settings `desktopValues` and `valueLanguages` (limit to
+  some languages). Other extensions can follow it with the
+  `IMobileDebugger` token.
 * **Run plans** (`RUN_PLAN.md`): a kernel that knows how cells depend on
   each other can ask for cells above to run first ("Running 2 cells above
   first…"), re-run or mark *out of date* the cells below that use what
@@ -338,11 +355,16 @@ and *Mobile Layout: Follow Screen Size on This Device*.
 ## Tests and CI
 
 `ui-tests/run_all.sh` starts a throwaway JupyterLab, copies
-`ui-tests/fixtures/` into it and runs every suite (220 checks, with
-JupyterGIS). It needs
+`ui-tests/fixtures/` into it and runs every suite (292 checks, with
+JupyterGIS and both xeus-python versions). It needs
 `pip install playwright ipykernel` and `python -m playwright install
-chromium`. The JupyterGIS suite runs if `jupytergis` is installed. See
-`ui-tests/README.md`.
+chromium`. The JupyterGIS suite runs if `jupytergis` is installed, the
+xeus-python debugger runs if `xeus-python` is, and
+`XEUS_PREFIX=/path/to/env` adds a second xeus-python (for example 1.0
+from conda-forge). See `ui-tests/README.md`.
+
+`npm run test:unit` runs the debugger's unit tests in Node, without
+JupyterLab (session states, Murmur2 against ipykernel's, line values).
 
 GitHub Actions (`.github/workflows/`):
 * `build.yml` runs on every push and pull request. It builds the extension,
@@ -396,6 +418,18 @@ build works without network access to look up `@jupyterlab/core-meta`.
   It was tested with ipykernel 7 (IPython 9), not in Pyodide.
 * Autorun runs cells that are new to this kernel session. A cell you edit
   after it ran is not re-run by scrolling; use its ▶ button.
+* Debugger: xeus-python 0.19.0 (the pip version) deadlocks when it gets
+  several `variables` requests at once after a step, and JupyterLab's own
+  debugger sends some on every stop, even when it isn't turned on. Fixed in
+  xeus-python 0.19.2; 1.0 works fully. With 0.19.0, stopping at a
+  breakpoint and continuing work.
+* Debugger: while it is on, JupyterLab's own debugger also sees the
+  kernel's debugger start and opens its sidebar; the mobile layout closes
+  it again at once.
+* Debugger in JupyterLite: the Pyodide kernel can't debug. xeus-python can
+  since December 2026 (xeus-python 1.0, jupyterlite-xeus 8), with
+  JupyterLite 0.10 or a cross-origin-isolated site; not tested here (see
+  DEBUGGER.md, section 8).
 * JupyterLab 4.7 itself logs `Cannot read properties of null (reading
   'observe')` when a notebook opens from a `/lab/tree/…` link at phone width.
   This happens with the extension disabled too, and the tests ignore it.

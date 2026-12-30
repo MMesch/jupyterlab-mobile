@@ -9,3 +9,5 @@ jupyterlab_mobile/labextension/
 *.egg-info/
 ui-tests/screenshots/
 /install_jupyterlab_mobile.py
+.jupyter_ystore.db
+build-test

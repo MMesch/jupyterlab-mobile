@@ -129,6 +129,15 @@ export interface IMobileLayout {
    * A short status message in a pill above the bottom bars (about 1.8 s),
    * e.g. "Running 3 cells above first…". It never takes taps.
    */
+  /**
+   * Add actions to the bottom action bar. `actions` are appended to the
+   * document's own; `override`, when it returns actions, replaces them (a
+   * debugger's step bar while stopped). Call refresh() when they change.
+   */
+  addActionProvider(provider: IMobileActionProvider): IDisposable;
+  /** The bottom bars' top edge in px from the top of the window (for
+   * panels that sit just above them). */
+  readonly barsTop: number;
   toast(text: string, options?: { duration?: number }): void;
 }
 
@@ -136,6 +145,14 @@ export const IMobileLayout = new Token<IMobileLayout>(
   'jupyterlab-mobile:IMobileLayout',
   'The mobile layout: register how your document type behaves on phones.'
 );
+
+/** Extra actions for the bottom bar, see IMobileLayout.addActionProvider. */
+export interface IMobileActionProvider {
+  /** Higher ranks win when several providers override. */
+  rank?: number;
+  actions?(widget: Widget): IMobileAction[];
+  override?(widget: Widget): IMobileAction[] | null;
+}
 
 // ---------------------------------------------------------------- cell actions
 
@@ -204,4 +221,48 @@ export interface IMobileCellActions {
 export const IMobileCellActions = new Token<IMobileCellActions>(
   'jupyterlab-mobile:IMobileCellActions',
   'Add buttons to notebook cells and entries to their ⋯ sheet in the mobile layout.'
+);
+
+// ---------------------------------------------------------------- debugger
+
+/** A value beside a line (the inlineValues reply, DEBUGGER.md section 4.3). */
+export interface IMobileInlineValue {
+  line: number;
+  endLine?: number;
+  text: string;
+  fullText: string;
+  type: string;
+  name?: string;
+  count?: number;
+  variablesReference?: number;
+}
+
+export interface IMobileDebuggerStop {
+  threadId: number;
+  reason: string;
+  frames: { id: number; name: string; line: number; column: number; source?: { path?: string } }[];
+  description?: string;
+}
+
+export type MobileDebuggerState = 'off' | 'starting' | 'running' | 'stopped';
+
+/**
+ * The mobile debugger (plugin jupyterlab-mobile:debugger). `panel` is a
+ * NotebookPanel, `cell` a Cell. For jupyterlab-reactive: pause scheduling
+ * between `stopped` and `continued`, and ask for values after own runs.
+ */
+export interface IMobileDebugger {
+  readonly stateChanged: ISignal<IMobileDebugger, { panel: any; state: MobileDebuggerState }>;
+  readonly stopped: ISignal<IMobileDebugger, { panel: any; stop: IMobileDebuggerStop }>;
+  readonly continued: ISignal<IMobileDebugger, { panel: any }>;
+  state(panel: any): MobileDebuggerState;
+  /** Values beside the cell's lines from the kernel (inlineValues), also
+   * with the debugger off for kernels that announce values without a
+   * session. Null when the kernel has none. */
+  inlineValues(panel: any, cell: any): Promise<IMobileInlineValue[] | null>;
+}
+
+export const IMobileDebugger = new Token<IMobileDebugger>(
+  'jupyterlab-mobile:IMobileDebugger',
+  'The mobile debugger: its state per notebook, stops, and values beside lines.'
 );

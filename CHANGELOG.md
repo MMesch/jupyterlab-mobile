@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased (debugger branch)
+* A debugger on the phone (plugin `jupyterlab-mobile:debugger`, spec in
+  `DEBUGGER.md`): Debug in the notebook bar, breakpoints by tapping line
+  numbers, the current line highlighted, a step bar (Continue / Over /
+  Into / Out / Variables), and a drawer with variables, call stack and full
+  values. Values beside lines at stops, and after runs for kernels with the
+  optional `inlineValues` request (also without a debug session, issue
+  #2). Breakpoints are kept per notebook in the browser. Only while the
+  mobile layout is active; JupyterLab's own debugger on desktop.
+* On desktop: values beside lines for kernels that provide them without a
+  debug session, never starting the kernel's debugger, so JupyterLab's own
+  is unaffected (issue #3). Settings `desktopValues` (on) and
+  `valueLanguages` (empty: every such kernel).
+* `IMobileDebugger` token (state, stopped / continued, inline values), for
+  jupyterlab-reactive (issue #4).
+* `IMobileLayout.addActionProvider` and `barsTop`: extensions can add
+  actions to the bottom bar, or replace it (the step bar).
+* Tests: `npm run test:unit` (30 Node tests), `t_debugger.py` (72 checks:
+  ipykernel, xeus-python 0.19 and 1.0, an inlineValues test kernel, desktop
+  and layout switches).
+
 ## 0.6.1
 * Runs on any JupyterLab 4 without "Unsatisfied version" warnings: the
   shared packages now ask for `^4.0.0` (the build used to copy the
