@@ -295,9 +295,19 @@ core and the profiles stay as they are.
 
 ## Install
 
+From a release (no Node needed): download the wheel attached to the
+[latest release](https://github.com/mmesch/jupyterlab-mobile/releases) and
+install it:
+
 ```bash
-pip install ./jupyterlab-mobile        # uses the prebuilt extension, no Node needed
+pip install jupyterlab_mobile-0.7.0-py3-none-any.whl
 jupyter labextension list              # should show jupyterlab-mobile enabled
+```
+
+From a clone (builds the extension, so it needs Node.js 18 or newer):
+
+```bash
+pip install ./jupyterlab-mobile
 ```
 
 Then open JupyterLab on a phone, or narrow a desktop window below 768px.
@@ -309,7 +319,7 @@ before `jupyter lite build`. Either install the wheel in the environment
 you build from:
 
 ```bash
-pip install jupyterlab_mobile-0.6.1-py3-none-any.whl
+pip install jupyterlab_mobile-0.7.0-py3-none-any.whl
 jupyter lite build --contents <your-notebooks> --output-dir _output
 ```
 
@@ -317,7 +327,7 @@ or, without installing anything, point the build at the wheel in
 `jupyter_lite_config.json` next to where you build:
 
 ```json
-{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.6.1-py3-none-any.whl"] } }
+{ "LiteBuildConfig": { "federated_extensions": ["jupyterlab_mobile-0.7.0-py3-none-any.whl"] } }
 ```
 
 Check that `_output/extensions/jupyterlab-mobile/` exists, then serve

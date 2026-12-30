@@ -9,6 +9,14 @@
     "mobile",
     "responsive"
   ],
+  "homepage": "https://github.com/mmesch/jupyterlab-mobile",
+  "bugs": {
+    "url": "https://github.com/mmesch/jupyterlab-mobile/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mmesch/jupyterlab-mobile.git"
+  },
   "license": "BSD-3-Clause",
   "files": [
     "lib/**/*.{d.ts,js,js.map}",
