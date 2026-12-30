@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+* **Autorun is off by default** and offered only with the new `autorun`
+  setting. When on, a cell runs once all of it is on screen and you keep
+  scrolling a little further (`autorunResistance`, 96px; 0 for right
+  away). A faint ring around the next cell's Run button fills as you
+  scroll and empties if you stop, so it's clear which cell runs and when.
+  Turning Autorun on runs what's on screen in full.
+* **Calmer screens.** Turning a toggle on (Autorun, Debug) no longer
+  widens its button and shifts the bar; status messages have no close
+  button; the selected file in the file browser is marked softly instead
+  of with a solid blue row. New suite `t_screens.py` checks that the
+  header and bars stay put while a cell runs, Autorun or the debugger turn
+  on, and editing starts, and screenshots each screen.
+
 ## 0.7.0
 
 * **Breaking: extensions add buttons and messages the JupyterLab way.**

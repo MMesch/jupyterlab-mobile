@@ -78,6 +78,11 @@ export interface ISettings {
   startupDocument: string;
   /** Kernel name for startupDocument ('' = the notebook's own). */
   startupKernel: string;
+  /** Offer Autorun (in the notebook bar and More). */
+  autorun: boolean;
+  /** How far (px) to scroll on past a cell that is on screen in full before
+   * Autorun runs it (0: as soon as it is on screen). */
+  autorunResistance: number;
   /** Pause (ms) between cells started by Autorun, so it can be followed. */
   autorunPace: number;
   /** Tap a name in code to see its type (kernel inspect request). */
@@ -103,6 +108,8 @@ export const DEFAULTS: ISettings = {
   pinned: {},
   startupDocument: '',
   startupKernel: '',
+  autorun: false,
+  autorunResistance: 96,
   autorunPace: 350,
   tapToInspect: true,
   inspectCode: 'auto',
@@ -980,8 +987,9 @@ export class MobileLayout implements IMobileLayout {
         const host = slotBtn.querySelector('.jpm-btn-icon') as HTMLElement;
         host.textContent = '';
         (slot.icon ?? listIcon).element({ container: host });
-        (slotBtn.querySelector('.jpm-btn-label') as HTMLElement).textContent =
-          slot.label;
+        const label = slotBtn.querySelector('.jpm-btn-label') as HTMLElement;
+        label.textContent = slot.label;
+        label.dataset.text = slot.label;
         slotBtn.setAttribute('aria-label', slot.label);
         slotBtn.title = slot.label;
       }

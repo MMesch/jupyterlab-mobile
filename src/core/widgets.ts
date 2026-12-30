@@ -26,6 +26,9 @@ export function makeButton(
     const span = document.createElement('span');
     span.className = 'jpm-btn-label';
     span.textContent = label;
+    // Reserves the bold label's width (style/base.css), so a button that
+    // turns on doesn't widen and push its neighbours.
+    span.dataset.text = label;
     btn.appendChild(span);
   }
   return btn;

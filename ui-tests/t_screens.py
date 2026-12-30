@@ -1,0 +1,151 @@
+"""Design review of the phone screens beyond cell selection: the header
+while a cell runs and when Autorun turns on, the bars while editing, the
+debugger's drawer, the sheets, the file browser and the tab list.
+
+Checks that what stays on screen doesn't move or resize when state changes
+(kernel busy/idle, a badge appearing, a sheet opening), and saves a
+screenshot of each screen for review.
+"""
+import sys
+
+from harness import *
+
+res = []
+
+
+def check(name, ok, detail=""):
+    res.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + (f"  [{detail}]" if detail != "" else ""))
+
+
+HEADER = """(() => { const out = {};
+  for (const sel of ['.jpm-title', '.jpm-title-label', '.jpm-kernel', '.jpm-kernel-name', '.jpm-badge-pill']) {
+    const el = document.querySelector('#jpm-header ' + sel);
+    if (!el || el.hidden || getComputedStyle(el).display === 'none') continue;
+    const r = el.getBoundingClientRect(); if (!r.width) continue;
+    out[sel] = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+  }
+  for (const b of document.querySelectorAll('#jpm-header button')) {
+    const n = (b.getAttribute('aria-label') || b.title || '').slice(0, 20); const r = b.getBoundingClientRect();
+    if (n && r.width && !b.closest('.jpm-title, .jpm-kernel')) out['btn:' + n] = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+  }
+  return out; })()"""
+
+BARS = """(() => { const out = {};
+  for (const b of document.querySelectorAll('#jpm-cellbar button, #jpm-nav button')) {
+    const n = (b.dataset.action || b.dataset.target || b.getAttribute('aria-label') || '').slice(0, 20); const r = b.getBoundingClientRect();
+    if (n && r.width) out[n] = [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+  }
+  return out; })()"""
+
+
+def moved(a, b, tol=1):
+    return {k: (a[k], b[k]) for k in a if k in b and any(abs(x - y) > tol for x, y in zip(a[k], b[k]))}
+
+
+def open_nb(pg, path, ws):
+    pg.goto(f"{BASE}/lab/workspaces/{ws}")
+    pg.wait_for_selector("body.jp-mod-mobile", state="attached", timeout=40000)
+    pg.wait_for_timeout(1500)
+    pg.evaluate(f"void window.jupyterapp.commands.execute('filebrowser:open-path', {{path: {path!r}}})")
+    pg.wait_for_function(f"window.jupyterapp.shell.currentWidget?.context?.path === {path!r}", timeout=30000)
+    pg.wait_for_function("document.querySelector('.jpm-kernel')?.dataset.status === 'idle'", timeout=60000)
+    pg.wait_for_timeout(800)
+    pg.evaluate("window.jupyterapp.commands.execute('apputils:dismiss-notification', {})")
+
+
+write_setting("jupyterlab-mobile:plugin", {"autorun": True})
+with phone() as pg:
+    open_nb(pg, "chain.ipynb", "screens")
+
+    # ---- the header while a cell runs (kernel busy, then idle)
+    idle = pg.evaluate(HEADER)
+    pg.evaluate("""(() => { const nb = window.jupyterapp.shell.currentWidget.content; nb.activeCellIndex = 1;
+      const cell = nb.activeCell; cell.model.sharedModel.setSource('import time\\ntime.sleep(2)'); })()""")
+    # Sample the header and bars every 100 ms while the cell runs.
+    pg.evaluate(f"""(() => {{ window.__samples = []; const t0 = Date.now();
+      const tick = () => {{ window.__samples.push([document.querySelector('.jpm-kernel')?.dataset.status, {HEADER.strip()}, {BARS.strip()}]);
+        if (Date.now() - t0 < 3500) setTimeout(tick, 100); }}; tick(); }})()""")
+    pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-run").tap()
+    pg.wait_for_timeout(1200)
+    shot(pg, "screens_busy")
+    pg.wait_for_timeout(2600)
+    samples = pg.evaluate("window.__samples")
+    statuses = sorted({s[0] for s in samples if s[0]})
+    hm = [moved(idle, s[1]) for s in samples]; hm = [m for m in hm if m]
+    check("header: nothing moves while the cell runs", not hm, [statuses, hm[:2]])
+    bm = [moved(samples[0][2], s[2]) for s in samples]; bm = [m for m in bm if m]
+    check("bars: nothing moves while the cell runs", not bm, bm[:2])
+    print("   statuses seen:", statuses)
+
+    # ---- Autorun on: its badge appears in the header
+    before = pg.evaluate(HEADER)
+    pg.locator('#jpm-cellbar button[data-action="autorun"]').tap()
+    pg.wait_for_timeout(800)
+    on = pg.evaluate(HEADER)
+    shot(pg, "screens_autorun_badge")
+    # The title's button may narrow (a long name then shortens); its text and
+    # the kernel pill stay where they are.
+    m = {k: v for k, v in moved(before, on).items() if k not in ('.jpm-badge-pill', '.jpm-title')}
+    check("header: the Autorun badge doesn't push the title or the kernel", not m, m)
+    pg.locator('#jpm-cellbar button[data-action="autorun"]').tap()
+    pg.wait_for_timeout(600)
+
+    # ---- editing: keyboard bar
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.activeCellIndex = 1")
+    pg.wait_for_timeout(300)
+    head_before = pg.evaluate(HEADER)
+    pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-edit").tap()
+    pg.wait_for_timeout(800)
+    shot(pg, "screens_editing")
+    head_edit = pg.evaluate(HEADER)
+    check("header: nothing moves when editing starts", not moved(head_before, head_edit), moved(head_before, head_edit))
+    pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-edit").tap()
+    pg.wait_for_timeout(600)
+
+    # ---- sheets
+    pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-more").tap()
+    pg.wait_for_timeout(600)
+    shot(pg, "screens_cell_sheet")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+    pg.locator('#jpm-nav [data-target="more"]').tap()
+    pg.wait_for_timeout(600)
+    shot(pg, "screens_more_sheet")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+    pg.locator('#jpm-nav [data-target="tabs"]').tap()
+    pg.wait_for_timeout(600)
+    shot(pg, "screens_tabs")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+    bars_before = pg.evaluate(BARS)
+    pg.locator('#jpm-nav [data-target="files"]').tap()
+    pg.wait_for_timeout(900)
+    shot(pg, "screens_files")
+    bars_files = pg.evaluate(BARS)
+    nav = {k: v for k, v in moved(bars_before, bars_files).items() if k in ("files", "slot", "tabs", "more")}
+    check("nav: its buttons stay put when Files opens", not nav, nav)
+    pg.locator('#jpm-nav [data-target="files"]').tap()
+    pg.wait_for_timeout(600)
+    check("no page errors", not errors(pg), errors(pg)[:3])
+
+write_setting("jupyterlab-mobile:plugin", {})
+
+# ---- the debugger: drawer, step bar
+with phone() as pg:
+    open_nb(pg, "debug.ipynb", "screens-debug")
+    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-CodeCell").first.locator(".jpm-cellbtn-run").tap()
+    pg.wait_for_timeout(1500)
+    bars_off = pg.evaluate(BARS)
+    head_off = pg.evaluate(HEADER)
+    pg.locator('#jpm-cellbar button[data-action="debug"]').tap()
+    pg.wait_for_selector(".jpm-dbg-gutter", timeout=20000)
+    pg.wait_for_timeout(1500)
+    shot(pg, "screens_debug_on")
+    head_on = pg.evaluate(HEADER)
+    check("header: nothing moves when the debugger turns on", not moved(head_off, head_on), moved(head_off, head_on))
+    bars_on = pg.evaluate(BARS)
+    m = {k: v for k, v in moved(bars_off, bars_on).items()}
+    check("bars: the action bar's buttons stay put when Debug turns on", not m, m)
+    check("no page errors (debugger)", not errors(pg), errors(pg)[:3])
+
+print(f"{sum(res)}/{len(res)} passed")
+sys.exit(0 if all(res) else 1)

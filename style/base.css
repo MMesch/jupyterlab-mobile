@@ -97,6 +97,25 @@ body.jp-mod-mobile .jp-DirListing-item {
   white-space: nowrap;
 }
 
+/* A label that turns bold (the current tab, a toggle that is on) keeps its
+   width: an invisible bold copy reserves it. */
+.jpm-btn-label[data-text] {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.jpm-btn-label[data-text]::after {
+  content: attr(data-text);
+  content: attr(data-text) / '';
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* Header ---------------------------------------------------------------- */
 
 .jpm-header {
@@ -764,6 +783,12 @@ body.jp-mod-mobile .Toastify__toast--error {
   border-left: 4px solid var(--jp-error-color1) !important;
 }
 
+/* A status message closes by itself: no close button. Warnings, errors
+   and messages with buttons keep theirs. */
+body.jp-mod-mobile .Toastify__toast--default:not(:has(.jp-toast-button)) .jp-Notification-Toast-Close {
+  display: none;
+}
+
 /* No progress bar under a status message. */
 body.jp-mod-mobile .Toastify__progress-bar {
   display: none;
@@ -1391,11 +1416,15 @@ body.jp-mod-mobile .jp-Notebook.jp-mod-editMode .jp-Cell.jp-mod-active .jpm-i-do
 
 /* ------------------------------------------------ notebook bar */
 
+/* The "on" pill is wider than the icon but takes no more room (negative
+   margins), so turning a toggle on doesn't push the other buttons. */
 .jpm-cellbar .jpm-toggle.jpm-mod-on .jpm-btn-icon {
   background: rgba(33, 150, 243, 0.2);
   background: color-mix(in srgb, var(--jp-brand-color1) 24%, transparent);
   border-radius: 12px;
-  width: 44px;
+  box-sizing: content-box;
+  padding: 0 11px;
+  margin: 0 -11px;
 }
 
 .jpm-cellbar .jpm-toggle.jpm-mod-on .jpm-btn-label {
@@ -1423,8 +1452,8 @@ body.jp-mod-mobile .jp-Notebook.jp-mod-editMode .jp-Cell.jp-mod-active .jpm-i-do
 }
 
 /* JupyterLab lets the notebook scroll a full screen past its end, so a
-   fling to the bottom shows an empty screen. Keep enough room for the last
-   cell to cross Autorun's reading line (60% down), no more. */
+   fling to the bottom shows an empty screen. Keep some room below the last
+   cell, no more. */
 body.jp-mod-mobile .jp-Notebook.jp-mod-scrollPastEnd > .jp-WindowedPanel-outer::after {
   min-height: 45vh !important;
   min-height: 45dvh !important;
@@ -1854,4 +1883,61 @@ body.jp-mod-mobile .jpm-dbg-gutter {
   display: block;
   max-width: calc(100% - 32px);
   margin: 8px 16px;
+}
+
+/* ------------------------------------------------ file browser */
+
+/* The selected file is marked softly, not with a solid blue row: on a
+   phone the first item is often selected without anyone choosing it. */
+body.jp-mod-mobile .jp-DirListing-item.jp-mod-selected {
+  background: rgba(33, 150, 243, 0.14);
+  background: color-mix(in srgb, var(--jp-brand-color1) 14%, transparent);
+  color: var(--jp-ui-font-color1);
+}
+
+body.jp-mod-mobile .jp-DirListing-item.jp-mod-selected .jp-DirListing-itemText,
+body.jp-mod-mobile .jp-DirListing-item.jp-mod-selected .jp-DirListing-itemModified {
+  color: var(--jp-ui-font-color1);
+}
+
+body.jp-mod-mobile .jp-DirListing-item.jp-mod-selected .jp-icon-selectable[fill] {
+  fill: var(--jp-inverse-layout-color3);
+}
+
+body.jp-mod-mobile .jp-DirListing-item.jp-mod-selected .jp-icon-selectable-inverse[fill] {
+  fill: var(--jp-layout-color1);
+}
+
+/* ------------------------------------------------ Autorun */
+
+/* The cell Autorun runs next: a faint ring around its Run button, which
+   fills clockwise as you scroll on past it (--jpm-charge, 0 to 1, set by
+   the extension). Nothing else changes, so nothing moves. */
+@property --jpm-charge {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+body.jp-mod-mobile .jp-Cell.jpm-mod-autorun-next .jpm-cellbtn-run {
+  position: relative;
+}
+
+body.jp-mod-mobile .jp-Cell.jpm-mod-autorun-next .jpm-cellbtn-run::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 38px;
+  height: 38px;
+  margin: -19px 0 0 -19px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--jp-brand-color1) calc(var(--jpm-charge) * 360deg),
+    color-mix(in srgb, var(--jp-brand-color1) 22%, transparent) 0
+  );
+  -webkit-mask: radial-gradient(circle, transparent 16.5px, #000 17px);
+  mask: radial-gradient(circle, transparent 16.5px, #000 17px);
+  transition: --jpm-charge 120ms linear;
+  pointer-events: none;
 }

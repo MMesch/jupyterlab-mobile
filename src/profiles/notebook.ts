@@ -177,14 +177,18 @@ export class NotebookProfile implements IMobileProfile {
             await this.runAll(nb);
           })()
       },
-      {
-        id: 'autorun',
-        label: 'Autorun',
-        caption: 'Run cells in order as you scroll to them',
-        icon: autorunIcon,
-        isToggled: () => this._cells.isAutorun(nb),
-        execute: () => this._cells.setAutorun(!this._cells.isAutorun(nb), nb)
-      },
+      ...(this._autorunOffered(nb)
+        ? [
+            {
+              id: 'autorun',
+              label: 'Autorun',
+              caption: 'Run cells in order as you scroll past them',
+              icon: autorunIcon,
+              isToggled: () => this._cells.isAutorun(nb),
+              execute: () => this._cells.setAutorun(!this._cells.isAutorun(nb), nb)
+            }
+          ]
+        : []),
       {
         id: 'stop',
         label: 'Stop',
@@ -218,12 +222,16 @@ export class NotebookProfile implements IMobileProfile {
         title: 'Notebook',
         items: [
           { label: 'Run all cells', icon: fastForwardIcon, action: () => void this.runAll(nb) },
-          {
-            label: on ? 'Turn Autorun off' : 'Turn Autorun on',
-            detail: 'Run cells in order as you scroll to them',
-            icon: autorunIcon,
-            action: () => this._cells.setAutorun(!on, nb)
-          },
+          ...(this._autorunOffered(nb)
+            ? [
+                {
+                  label: on ? 'Turn Autorun off' : 'Turn Autorun on',
+                  detail: 'Run cells in order as you scroll past them',
+                  icon: autorunIcon,
+                  action: () => this._cells.setAutorun(!on, nb)
+                }
+              ]
+            : []),
           { label: 'Restart kernel and run all', icon: refreshIcon, command: 'notebook:restart-run-all' },
           { label: 'Interrupt kernel', icon: stopIcon, command: 'notebook:interrupt-kernel' },
           { label: 'Clear all outputs', command: 'notebook:clear-all-cell-outputs' },
@@ -253,6 +261,12 @@ export class NotebookProfile implements IMobileProfile {
       caption: 'Autorun is on. Tap to turn it off.',
       onClick: () => this._cells.setAutorun(false, nb)
     };
+  }
+
+  /** Autorun is offered when the setting is on (or it's on already, so it
+   * can be turned off). */
+  private _autorunOffered(nb: NotebookPanel): boolean {
+    return !!this._layout.setting<boolean>('autorun') || this._cells.isAutorun(nb);
   }
 
   openCellSheet(): void {

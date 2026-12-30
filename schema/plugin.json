@@ -87,6 +87,20 @@
       "type": "string",
       "default": ""
     },
+    "autorun": {
+      "title": "Offer Autorun",
+      "description": "Show Autorun in the notebook bar and in More: cells run in order as you scroll through the notebook.",
+      "type": "boolean",
+      "default": false
+    },
+    "autorunResistance": {
+      "title": "Autorun resistance (px)",
+      "description": "How far to keep scrolling past a cell that is on screen in full before Autorun runs it. The ring around its Run button fills as you scroll. 0 runs it as soon as all of it is on screen.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600,
+      "default": 96
+    },
     "autorunPace": {
       "title": "Autorun pace (ms)",
       "description": "Pause between cells started by Autorun, so you can follow along.",

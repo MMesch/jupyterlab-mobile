@@ -43,17 +43,24 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   cell menu: run options, move up/down, insert, duplicate, copy/cut/paste,
   split/merge, output, cell type, undo/redo and delete.
 * **Notebook bar** (above the bottom bar) for notebook-wide actions: Run all
-  · Restart & run · Autorun · Stop · Add cell.
-* **Autorun:** while it's on, code cells run in notebook order as they
-  scroll past a line 60% down the screen. Scrolling fast runs the skipped
-  cells too, still in order. Scrolling back up re-runs nothing, and cells
-  already run in this kernel session (by any means) aren't repeated. It
-  pauses while you type and switches itself off at the first error, with a
-  notice. After a kernel restart it starts again from the top. A header
-  pill shows it's on; tap the pill to turn it off. Cells run at a readable
-  pace (setting `autorunPace`, 350 ms), and the selection follows the
-  running cell, scrolling only when it would leave the screen and never
-  while you're scrolling yourself.
+  · Restart & run · Stop · Add cell (and Autorun, if offered).
+* **Autorun** (off unless the `autorun` setting offers it; then it's in
+  the notebook bar and More): while it's on, code cells run in notebook
+  order as you scroll past them. Turning it on runs the cells that are on
+  screen in full. After that, the next cell waits until all of it is on
+  screen and you keep scrolling a little further (`autorunResistance`,
+  96px); a faint ring around its Run button fills as you scroll and empties
+  again if you stop or scroll back. At the end of the notebook, keep
+  pushing up. A cell taller than the screen counts as on screen once its
+  top reaches the upper quarter. Scrolling fast runs the cells you pass,
+  still in order. Scrolling back up re-runs nothing, and cells already run
+  in this kernel session (by any means) aren't repeated. It pauses while
+  you type and switches itself off at the first error, with a notice.
+  After a kernel restart it starts again from the top. A header pill shows
+  it's on; tap the pill to turn it off. Cells run at a readable pace
+  (setting `autorunPace`, 350 ms), and the selection follows the running
+  cell, scrolling only when it would leave the screen and never while
+  you're scrolling yourself.
 * **Run all and Restart & run** run cells one at a time with the selection
   following along, and carry on past cells tagged `raises-exception` (as
   nbconvert does), stopping at any other error with a short message.
@@ -319,6 +326,8 @@ kernel; see `ui-tests/run_jupyterlite.sh`.
 | `wrapCode` | `false` | wrap long code lines instead of scrolling them sideways (each device can switch in More → Display) |
 | `startupDocument` | `""` | notebook to open when the app starts with nothing open, e.g. `index.ipynb` |
 | `startupKernel` | `""` | kernel for it (default: the notebook's own) |
+| `autorun` | `false` | offer Autorun in the notebook bar and More |
+| `autorunResistance` | `96` | how far (px) to keep scrolling past a cell on screen in full before Autorun runs it; 0 runs it right away |
 | `autorunPace` | `350` | pause (ms) between cells in Autorun, so you can follow |
 | `tapToInspect` | `true` | tap a name while editing to see its type |
 | `inspectCode` | `auto` | what a tap on a name sends: `cell` (whole cell and cursor, like Shift+Tab), `name`, or `auto` (name for IPython, cell for other kernels) |

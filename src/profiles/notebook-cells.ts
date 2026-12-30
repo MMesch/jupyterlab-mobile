@@ -83,9 +83,12 @@ export class NotebookMobile {
     panel.content.activeCellChanged.connect(this._refreshExtras, this);
     panel.content.activeCellChanged.connect(this._placeMarkdownHead, this);
     panel.sessionContext.kernelChanged.connect(this._refreshExtras, this);
-    panel.content.outerNode.addEventListener('scroll', this._onScroll, {
-      passive: true
-    });
+    const outer = panel.content.outerNode;
+    outer.addEventListener('scroll', this._onScroll, { passive: true });
+    outer.addEventListener('touchstart', this._onTouchStart, { passive: true });
+    outer.addEventListener('touchmove', this._onTouchMove, { passive: true });
+    outer.addEventListener('wheel', this._onWheel, { passive: true });
+    this._lastTop = outer.scrollTop;
     if (!this._watched.has(panel)) {
       this._watched.add(panel);
       // A restarted kernel has run nothing: Autorun starts over.
@@ -116,7 +119,12 @@ export class NotebookMobile {
     panel.content.activeCellChanged.disconnect(this._placeMarkdownHead, this);
     this._restoreMarkdownHead();
     panel.sessionContext.kernelChanged.disconnect(this._refreshExtras, this);
-    panel.content.outerNode.removeEventListener('scroll', this._onScroll);
+    const outer = panel.content.outerNode;
+    outer.removeEventListener('scroll', this._onScroll);
+    outer.removeEventListener('touchstart', this._onTouchStart);
+    outer.removeEventListener('touchmove', this._onTouchMove);
+    outer.removeEventListener('wheel', this._onWheel);
+    this._charge = 0;
     this._panel = null;
   }
 
@@ -380,13 +388,19 @@ export class NotebookMobile {
     }
     if (on) {
       this._autorun.add(panel);
-      notify('Autorun on: cells run as you scroll to them', {
-        duration: 2600
-      });
+      this._runVisible = true;
+      this._charge = 0;
+      notify(
+        this._resistance()
+          ? 'Autorun on: scroll on past a cell to run it'
+          : 'Autorun on: each cell runs once all of it is on screen',
+        { duration: 2600 }
+      );
       this._scheduleCheck();
     } else {
       this._autorun.delete(panel);
       this._opts.runner.cancel(panel);
+      this._markNext(panel);
     }
     this._opts.onAutorunChanged();
   }
@@ -398,6 +412,7 @@ export class NotebookMobile {
     }
     const wasOn = this._autorun.delete(panel);
     this._opts.runner.cancel(panel);
+    this._markNext(panel);
     if (wasOn) {
       this._opts.onAutorunChanged();
     }
@@ -408,20 +423,120 @@ export class NotebookMobile {
     this._scheduleCheck();
   }
 
+  // Autorun with resistance: once the next cell is on screen in full, it
+  // runs after you keep scrolling down a little further (setting
+  // autorunResistance, in px). The ring around its Run button fills as you
+  // do, and empties again if you stop or scroll back. With no resistance,
+  // cells run when scrolling pauses, as soon as they're on screen.
+
+  /** Downward scrolling (px) counted towards the next cell. */
+  private _charge = 0;
+  private _lastTop = -1;
+  private _decayTimer = 0;
+  private _touchY: number | null = null;
+  /** Run what's on screen at the next check (Autorun just turned on). */
+  private _runVisible = false;
+
+  private _resistance(): number {
+    return Math.max(0, this._opts.layout.setting<number>('autorunResistance') ?? 96);
+  }
+
   private _onScroll = (): void => {
-    if (Date.now() - this._programmaticScroll > 300) {
+    const user = Date.now() - this._programmaticScroll > 300;
+    if (user) {
       this._opts.runner.noteUserScroll();
     }
-    if (!this._panel || !this._autorun.has(this._panel)) {
+    const panel = this._panel;
+    if (!panel) {
       return;
     }
-    // Start cells when scrolling pauses, not the moment they cross the line.
+    const top = panel.content.outerNode.scrollTop;
+    const delta = this._lastTop < 0 ? 0 : top - this._lastTop;
+    this._lastTop = top;
+    if (!this._autorun.has(panel)) {
+      return;
+    }
+    if (this._resistance() > 0) {
+      if (user) {
+        this._feed(delta);
+      }
+      return;
+    }
+    // Start cells when scrolling pauses, not the moment they're on screen.
     window.clearTimeout(this._scrollTimer);
     this._scrollTimer = window.setTimeout(
       () => this._scheduleCheck(),
       Math.min(this._opts.layout.setting<number>('autorunPace') ?? 350, 350)
     );
   };
+
+  /** At the end of the notebook there is no more to scroll: a finger (or
+   * wheel) still pushing up counts, at half rate. */
+  private _onTouchStart = (e: TouchEvent): void => {
+    this._touchY = e.touches.length === 1 ? e.touches[0].clientY : null;
+  };
+
+  private _onTouchMove = (e: TouchEvent): void => {
+    if (this._touchY === null || e.touches.length !== 1) {
+      return;
+    }
+    const y = e.touches[0].clientY;
+    const push = this._touchY - y;
+    this._touchY = y;
+    if (push > 0 && this._atEnd()) {
+      this._feed(push / 2);
+    }
+  };
+
+  private _onWheel = (e: WheelEvent): void => {
+    if (e.deltaY > 0 && this._atEnd()) {
+      this._feed(e.deltaY / 2);
+    }
+  };
+
+  private _atEnd(): boolean {
+    const o = this._panel?.content.outerNode;
+    return !!o && o.scrollTop + o.clientHeight >= o.scrollHeight - 2;
+  }
+
+  /** Count scrolling towards the next cell; run it once it's enough. */
+  private _feed(delta: number): void {
+    const panel = this._panel;
+    const limit = this._resistance();
+    if (!panel || !this._autorun.has(panel) || !limit || this._opts.layout.isEditing) {
+      return;
+    }
+    const frontier = this._frontier(panel);
+    let next = this._nextIndex(panel);
+    if (next < 0) {
+      return;
+    }
+    if (delta < 0 || next > frontier) {
+      // Scrolling back, or the next cell isn't on screen in full yet.
+      this._charge = delta < 0 ? Math.max(0, this._charge + 2 * delta) : 0;
+    } else {
+      this._charge += delta;
+      while (next >= 0 && next <= frontier && this._charge >= limit) {
+        this._charge -= limit;
+        this._queue(panel, next);
+        next = this._nextIndex(panel);
+      }
+      if (next < 0 || next > frontier) {
+        this._charge = 0;
+      }
+    }
+    this._markNext(panel);
+    // Let go, and the ring empties again.
+    window.clearTimeout(this._decayTimer);
+    if (this._charge > 0) {
+      this._decayTimer = window.setTimeout(() => {
+        this._charge = 0;
+        if (this._panel) {
+          this._markNext(this._panel);
+        }
+      }, 700);
+    }
+  }
 
   private _scrollTimer = 0;
 
@@ -435,19 +550,17 @@ export class NotebookMobile {
     });
   }
 
-  /** Queue every not-yet-run code cell above the reading line, in order. */
-  private _check(): void {
-    const panel = this._panel;
-    if (!panel || !this._autorun.has(panel)) {
-      return;
-    }
-    // Typing: don't run cells while the user is editing.
-    if (this._opts.layout.isEditing) {
-      return;
-    }
+  /**
+   * The last cell that has been on screen in full: its bottom edge is
+   * visible above the bars (a cell taller than the screen counts once its
+   * top reaches the upper quarter). Cells above it count as seen too.
+   */
+  private _frontier(panel: NotebookPanel): number {
     const nb = panel.content;
     const outer = nb.outerNode.getBoundingClientRect();
-    const line = outer.top + nb.outerNode.clientHeight * 0.6;
+    const bars = this._opts.layout.barsTop;
+    const bottom = bars > outer.top ? Math.min(outer.bottom, bars) : outer.bottom;
+    const visible = bottom - outer.top;
     // Cells windowed out of the DOM above the first rendered one have
     // already been scrolled past.
     const first = nb.widgets.findIndex(c => c.node.isConnected);
@@ -455,20 +568,31 @@ export class NotebookMobile {
     nb.widgets.forEach((cell, i) => {
       if (cell.node.isConnected) {
         const r = cell.node.getBoundingClientRect();
-        if (r.height && r.top < line) {
+        const whole = r.bottom <= bottom + 1;
+        const tall = r.height > visible * 0.9 && r.top <= outer.top + visible * 0.25;
+        if (r.height && (whole || tall)) {
           frontier = Math.max(frontier, i);
         }
       }
     });
+    return frontier;
+  }
+
+  /** The first code cell Autorun hasn't run or queued yet (-1: none). */
+  private _nextIndex(panel: NotebookPanel): number {
+    const done = this._executedSet(panel);
+    return panel.content.widgets.findIndex(
+      c => c instanceof CodeCell && !done.has(c.model) && !this._opts.runner.isQueued(c)
+    );
+  }
+
+  /** Run, in order, every code cell up to `upto` not run or queued yet. */
+  private _queue(panel: NotebookPanel, upto: number): void {
     const done = this._executedSet(panel);
     const todo: CodeCell[] = [];
-    for (let i = 0; i <= frontier; i++) {
-      const cell = nb.widgets[i];
-      if (
-        cell instanceof CodeCell &&
-        !done.has(cell.model) &&
-        !this._opts.runner.isQueued(cell)
-      ) {
+    for (let i = 0; i <= upto; i++) {
+      const cell = panel.content.widgets[i];
+      if (cell instanceof CodeCell && !done.has(cell.model) && !this._opts.runner.isQueued(cell)) {
         todo.push(cell);
       }
     }
@@ -485,9 +609,67 @@ export class NotebookMobile {
         if (!ok && this._autorun.has(panel)) {
           this._autorun.delete(panel);
           this._opts.runner.cancel(panel);
+          this._charge = 0;
+          this._markNext(panel);
           this._opts.onAutorunChanged();
+        } else {
+          this._markNext(panel);
         }
       });
+  }
+
+  /**
+   * Run what's due and mark the next cell. Without resistance, every cell
+   * on screen in full is due; with it, only right after Autorun turns on.
+   */
+  private _check(): void {
+    const panel = this._panel;
+    if (!panel || !this._autorun.has(panel)) {
+      return;
+    }
+    // Typing: don't run cells while the user is editing.
+    if (this._opts.layout.isEditing) {
+      return;
+    }
+    if (this._runVisible || !this._resistance()) {
+      this._runVisible = false;
+      this._queue(panel, this._frontier(panel));
+    }
+    this._markNext(panel);
+  }
+
+  /**
+   * Mark the code cell Autorun runs next: a faint ring around its Run
+   * button, which fills as you scroll on (`--jpm-charge`, 0 to 1).
+   */
+  private _markNext(panel: NotebookPanel): void {
+    const on = this._autorun.has(panel);
+    const i = on ? this._nextIndex(panel) : -1;
+    const next = i >= 0 ? panel.content.widgets[i] : null;
+    const limit = this._resistance();
+    for (const c of panel.content.widgets) {
+      const is = c === next;
+      if (c.hasClass('jpm-mod-autorun-next') !== is) {
+        c.toggleClass('jpm-mod-autorun-next', is);
+        const run = this._heads.get(c)?.querySelector<HTMLElement>('.jpm-cellbtn-run');
+        if (run) {
+          run.title = is
+            ? limit
+              ? 'Autorun runs this cell when you scroll on once all of it is on screen'
+              : 'Autorun runs this cell once all of it is on screen'
+            : 'Run this cell';
+        }
+      }
+      if (!is) {
+        c.node.style.removeProperty('--jpm-charge');
+      }
+    }
+    if (next) {
+      next.node.style.setProperty(
+        '--jpm-charge',
+        limit ? String(Math.min(1, this._charge / limit)) : '0'
+      );
+    }
   }
 
   private _executedSet(panel: NotebookPanel): WeakSet<ICellModel> {

@@ -28,7 +28,7 @@ with sync_playwright() as p:
     check("notebook opens with header title", pg.evaluate("document.querySelector('.jpm-title-label')?.textContent") == "demo.ipynb", pg.evaluate("document.querySelector('.jpm-title-label')?.textContent"))
     check("Run button on each code cell", pg.evaluate("[...document.querySelectorAll('.jp-CodeCell')].filter(c=>c.offsetParent).every(c=>c.querySelector('.jpm-cellbtn-run'))"))
     bar = pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent)")
-    check("notebook bar", bar == ["Run all", "Restart & run", "Autorun", "Stop", "Add cell"], bar)
+    check("notebook bar", bar == ["Run all", "Restart & run", "Stop", "Add cell"], bar)
     nav = pg.evaluate("[...document.querySelectorAll('#jpm-nav .jpm-btn-label')].filter(l=>l.offsetParent).map(l=>l.textContent)")
     check("bottom bar", nav[:2] == ["Document", "Files"] and "More" in nav, nav)
     check("menu bar and status bar hidden", not pg.evaluate("!!document.querySelector('#jp-menu-panel .lm-MenuBar')?.offsetParent || !!document.querySelector('#jp-main-statusbar')?.offsetParent"))
