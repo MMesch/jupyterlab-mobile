@@ -45,7 +45,9 @@ with sync_playwright() as p:
     # The notebook actually on screen: whatever is under the middle of it.
     pg.locator('#jpm-cellbar button[data-action="edit"]').click(); pg.wait_for_timeout(400)
     pg.evaluate("window.__nb = document.elementFromPoint(200, 400).closest('.jp-NotebookPanel')")
-    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-CodeCell .cm-content").first.click(); pg.wait_for_timeout(600)
+    # The notebook on screen (another one may be open but hidden).
+    pt = pg.evaluate("(r => [r.x + 30, r.y + r.height / 2])(window.__nb.querySelector('.jp-CodeCell .cm-content').getBoundingClientRect())")
+    pg.mouse.click(pt[0], pt[1]); pg.wait_for_timeout(600)
     check("extra-keys bar while editing", pg.evaluate("document.body.classList.contains('jpm-mod-keyboard')"))
     pg.locator('.jpm-key', has_text="Esc").dispatch_event("pointerdown"); pg.wait_for_timeout(300)
     pg.set_viewport_size({"width": 1280, "height": 800}); pg.wait_for_timeout(1500)
