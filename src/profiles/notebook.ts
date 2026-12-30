@@ -33,11 +33,8 @@ import { CodeCell } from '@jupyterlab/cells';
 import { NotebookMobile, autorunIcon } from './notebook-cells';
 import { TapInspector } from './notebook-inspect';
 import { CellActions, iconFrom, whenFrom } from './notebook-actions';
-import { CellMarks } from './notebook-marks';
 import { CellRunner } from './notebook-runner';
-import { RunPlanClient } from './run-plan';
 
-export const MARK_COMMAND = 'mobile-notebook:mark-cells';
 
 /**
  * Notebooks on a phone: cell actions on the cells, Autorun, a notebook bar
@@ -48,10 +45,8 @@ export class NotebookProfile implements IMobileProfile {
   readonly id = 'notebook';
   readonly rank = 100;
   private _cells: NotebookMobile;
-  readonly marks = new CellMarks();
   readonly cellActions: CellActions;
   readonly runner: CellRunner;
-  readonly planner: RunPlanClient;
   private _inspector: TapInspector;
   private _hiddenToolbars = new Set<NotebookPanel>();
   /** Notebooks whose editor config we changed, with the original config. */
@@ -61,7 +56,7 @@ export class NotebookProfile implements IMobileProfile {
     private _commands: CommandRegistry,
     private _layout: IMobileLayout
   ) {
-    this.runner = new CellRunner(_layout, this.marks);
+    this.runner = new CellRunner(_layout);
     this.cellActions = new CellActions(_commands);
     // JSON version of IMobileCellActions, for code that can't import tokens.
     const actionDisposables = new Map<string, { dispose(): void }>();
@@ -128,7 +123,6 @@ export class NotebookProfile implements IMobileProfile {
         return true;
       }
     });
-    this.planner = new RunPlanClient(() => _layout.setting<boolean>('runPlans') !== false);
     this._inspector = new TapInspector(
       () => _layout.setting<boolean>('tapToInspect') !== false,
       () => _layout.setting<'auto' | 'cell' | 'name'>('inspectCode') ?? 'auto',
@@ -138,42 +132,9 @@ export class NotebookProfile implements IMobileProfile {
       commands: _commands,
       layout: _layout,
       runner: this.runner,
-      marks: this.marks,
-      planner: this.planner,
       actions: this.cellActions,
       openCellSheet: () => this.openCellSheet(),
       onAutorunChanged: () => _layout.refresh()
-    });
-    // For kernels and other extensions: mark cells by id.
-    _commands.addCommand(MARK_COMMAND, {
-      label: 'Mark cells out of date or updated',
-      describedBy: {
-        args: {
-          type: 'object',
-          properties: {
-            path: { type: 'string', description: 'Notebook path (default: current)' },
-            stale: { type: 'array', items: { type: 'string' } },
-            updated: { type: 'array', items: { type: 'string' } },
-            clear: { type: 'array', items: { type: 'string' } }
-          }
-        }
-      },
-      execute: args => {
-        const panel = this._panelFor(args.path as string | undefined);
-        if (!panel) {
-          return false;
-        }
-        if (Array.isArray(args.clear)) {
-          this.marks.clear(panel, args.clear as string[]);
-        }
-        if (Array.isArray(args.stale)) {
-          this.marks.stale(panel, args.stale as string[]);
-        }
-        if (Array.isArray(args.updated)) {
-          this.marks.updated(panel, args.updated as string[]);
-        }
-        return true;
-      }
     });
     // Autorun waits while the user types; look again once they stop.
     _layout.editingChanged.connect((_, editing) => {
@@ -189,8 +150,6 @@ export class NotebookProfile implements IMobileProfile {
 
   setup(w: Widget): void {
     const nb = w as NotebookPanel;
-    this._known.add(nb);
-    nb.disposed.connect(() => this._known.delete(nb));
     // Hide through Lumino (not CSS) so the panel gives the height back.
     this._hideToolbar(nb);
     // Some layouts keep the toolbar's 32px until something re-lays them out
@@ -249,19 +208,6 @@ export class NotebookProfile implements IMobileProfile {
     nb.fit();
   }
 
-  private _panelFor(path?: string): NotebookPanel | null {
-    if (!path) {
-      return this._current;
-    }
-    for (const nb of this._known) {
-      if (!nb.isDisposed && nb.context.path === path) {
-        return nb;
-      }
-    }
-    return null;
-  }
-
-  private _known = new Set<NotebookPanel>();
 
   /** Run every code cell, one at a time (see CellRunner). */
   runAll(nb: NotebookPanel): Promise<boolean> {

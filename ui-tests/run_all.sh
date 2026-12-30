@@ -20,11 +20,9 @@ echo '{"fetchNews": "false", "checkForUpdates": false}' \
 export JUPYTERLAB_SETTINGS_DIR="$WORK/settings"
 export JUPYTERLAB_WORKSPACES_DIR="$WORK/workspaces"
 export JUPYTER_BASE="http://localhost:$PORT"
-# The reference kernel side (jupyterlab_mobile.run_plan) without installing.
 # Test kernels (inlineValues) on JUPYTER_PATH.
 python3 "$HERE/kernels/install.py" "$WORK/jpath" > /dev/null
 export JUPYTER_PATH="$WORK/jpath${JUPYTER_PATH:+:$JUPYTER_PATH}"
-export PYTHONPATH="$(dirname "$HERE")${PYTHONPATH:+:$PYTHONPATH}"
 export SHOTS_DIR="${SHOTS_DIR:-$HERE/screenshots}"
 mkdir -p "$SHOTS_DIR"
 
@@ -44,7 +42,7 @@ if ! curl -s -o /dev/null "$JUPYTER_BASE/lab"; then
   echo "JupyterLab did not start:"; tail -30 "$WORK/server.log"; exit 1
 fi
 
-DEFAULT="t_regress.py t_cells.py t_autorun.py t_editing.py t_plans.py t_touch.py t_multi.py t_inspect.py t_debugger.py"
+DEFAULT="t_regress.py t_cells.py t_autorun.py t_editing.py t_extras.py t_touch.py t_multi.py t_inspect.py t_debugger.py"
 python3 -c "import jupytergis" 2>/dev/null && DEFAULT="$DEFAULT t_gis_mobile.py"
 SUITES=${SUITES:-$DEFAULT}
 

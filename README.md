@@ -74,13 +74,10 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   is not affected. Settings `desktopValues` and `valueLanguages` (limit to
   some languages). Other extensions can follow it with the
   `IMobileDebugger` token.
-* **Run plans** (`RUN_PLAN.md`): a kernel that knows how cells depend on
-  each other can ask for cells above to run first ("Running 2 cells above
-  first…"), re-run or mark *out of date* the cells below that use what
-  changed, and say in advance what a Run will run: the cell's ▶ shows
-  "↑2" (cells above first) or "↓3" (cells below re-run). A reference implementation for IPython ships in the package:
-  `%load_ext jupyterlab_mobile.run_plan`. Other extensions can mark cells
-  out of date or updated with the `mobile-notebook:mark-cells` command.
+* **Reactive notebooks** (running what a cell needs first, marking or
+  re-running what depends on it) are not part of this extension: use
+  [jupyterlab-reactive](https://github.com/mmesch/jupyterlab-reactive),
+  which works in the phone layout too.
 * **Tap a name to see its type:** while editing, tapping a name shows what
   the kernel knows about it (type, signature, value preview) in a small
   bubble until the next tap or scroll. Like Shift+Tab, the kernel gets the
@@ -347,7 +344,6 @@ kernel; see `ui-tests/run_jupyterlite.sh`.
 | `tapToInspect` | `true` | tap a name while editing to see its type |
 | `inspectCode` | `auto` | what a tap on a name sends: `cell` (whole cell and cursor, like Shift+Tab), `name`, or `auto` (name for IPython, cell for other kernels) |
 | `markdownButtons` | `corner` | a selected markdown cell's buttons: over its top-right `corner`, or at the `bottom` of the notebook, never over the text |
-| `runPlans` | `true` | follow run plans from kernels that send them (RUN_PLAN.md) |
 
 Commands in the command palette: *Use Mobile Layout on This Device* (toggle)
 and *Mobile Layout: Follow Screen Size on This Device*.
@@ -355,7 +351,7 @@ and *Mobile Layout: Follow Screen Size on This Device*.
 ## Tests and CI
 
 `ui-tests/run_all.sh` starts a throwaway JupyterLab, copies
-`ui-tests/fixtures/` into it and runs every suite (292 checks, with
+`ui-tests/fixtures/` into it and runs every suite (264 checks, with
 JupyterGIS and both xeus-python versions). It needs
 `pip install playwright ipykernel` and `python -m playwright install
 chromium`. The JupyterGIS suite runs if `jupytergis` is installed, the
@@ -413,9 +409,6 @@ build works without network access to look up `@jupyterlab/core-meta`.
   The chat UI, sending, and how code blocks and tables render were tested.
 * With wrapping switched on, wrapped code lines continue at column 0 rather
   than under their indentation.
-* The reference run-plan kernel side follows names, not objects: a
-  function that changes a global it was given is not seen as changing it.
-  It was tested with ipykernel 7 (IPython 9), not in Pyodide.
 * Autorun runs cells that are new to this kernel session. A cell you edit
   after it ran is not re-run by scrolling; use its ▶ button.
 * Debugger: xeus-python 0.19.0 (the pip version) deadlocks when it gets

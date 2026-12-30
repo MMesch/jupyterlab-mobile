@@ -167,9 +167,10 @@ the debugger is still on.
 
 When execution stops, the kernel's shell is busy with the stopped
 `execute_request`.
-- The run-plan code (`RUN_PLAN.md`) is not changed. Its runner simply waits
-  for the stopped cell to finish.
-- Autorun doesn't queue new cells while stopped.
+- Run all and Autorun wait for the stopped cell to finish; Autorun
+  doesn't queue new cells while stopped.
+- Reactive runs (jupyterlab-reactive) can pause their scheduling between
+  `IMobileDebugger.stopped` and `continued`.
 
 These are the only places where the debugger and the rest of the extension
 meet.
@@ -421,8 +422,8 @@ test/debugger/   Node unit tests (session, hash vs. Python's, values)
   so neither does this debugger; JupyterLab's own is used there. Bringing
   it to Notebook 7 on phones would first need the mobile layout to support
   Notebook 7's shell.
-- **Run plans / jupyterlab-reactive:**
-  - The run-plan code isn't touched.
+- **jupyterlab-reactive** (which took over the run plans this extension
+  used to have):
   - The debugger provides a token, `IMobileDebugger` (state, stopped and
     continued signals, and `inlineValues(cell)`), so jupyterlab-reactive can
     ask for values after its own runs, and pause its scheduling while

@@ -121,12 +121,6 @@
         "bottom"
       ],
       "default": "corner"
-    },
-    "runPlans": {
-      "title": "Run plans from the kernel",
-      "description": "Follow run plans published by kernels that support them: run the cells a cell needs first, re-run or mark the cells that depend on it. See RUN_PLAN.md.",
-      "type": "boolean",
-      "default": true
     }
   },
   "additionalProperties": false

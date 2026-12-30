@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased (debugger branch)
+## Unreleased
+
+* **Removed: run plans.** Planning runs from cell dependencies, and showing
+  it (the ↑/↓/+N counts on Run buttons, "out of date" marks, the flash on
+  updated cells), now belongs to
+  [jupyterlab-reactive](https://github.com/mmesch/jupyterlab-reactive),
+  which draws its own marks and works in the phone layout. Gone from
+  here: the `jupyter.run_plan` comm and MIME types (also the R4TIO ones),
+  `RUN_PLAN.md`, `jupyterlab_mobile.run_plan`, the `mobile-notebook:mark-cells`
+  command and the `runPlans` setting. Run all, Restart & run and Autorun
+  keep their pacing, follow-along and `raises-exception` handling.
 * A debugger on the phone (plugin `jupyterlab-mobile:debugger`, spec in
   `DEBUGGER.md`): Debug in the notebook bar, breakpoints by tapping line
   numbers, the current line highlighted, a step bar (Continue / Over /

@@ -87,8 +87,6 @@ export interface ISettings {
   /** Where a selected markdown cell's buttons go: over its top-right
    * corner, or floating at the bottom of the notebook. */
   markdownButtons: 'corner' | 'bottom';
-  /** Use run plans from kernels that publish them (see RUN_PLAN.md). */
-  runPlans: boolean;
 }
 
 export const DEFAULTS: ISettings = {
@@ -106,8 +104,7 @@ export const DEFAULTS: ISettings = {
   autorunPace: 350,
   tapToInspect: true,
   inspectCode: 'auto',
-  markdownButtons: 'corner',
-  runPlans: true
+  markdownButtons: 'corner'
 };
 
 const isIOS =

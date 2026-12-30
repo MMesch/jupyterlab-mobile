@@ -44,7 +44,6 @@
     "@jupyterlab/cells": "^4.0.0",
     "@jupyterlab/codemirror": "^4.0.0",
     "@jupyterlab/notebook": "^4.0.0",
-    "@jupyterlab/rendermime": "^4.0.0",
     "@jupyterlab/services": "^7.0.0",
     "@jupyterlab/settingregistry": "^4.0.0",
     "@jupyterlab/statedb": "^4.0.0",
@@ -136,11 +135,6 @@
         "bundled": false,
         "singleton": true,
         "requiredVersion": "^7.0.0"
-      },
-      "@jupyterlab/rendermime": {
-        "bundled": false,
-        "singleton": true,
-        "requiredVersion": "^4.0.0"
       },
       "@codemirror/state": {
         "bundled": false,
