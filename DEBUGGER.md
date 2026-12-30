@@ -462,9 +462,19 @@ So today, debugging in the browser needs:
 - jupyterlite-xeus 8;
 - xeus-python 1.0 from emscripten-forge.
 
-I couldn't build such a site here: emscripten-forge (prefix.dev) isn't
-reachable from this session's network. To test it, allow prefix.dev, or
-build the site elsewhere and attach it.
+**Checked in issue #5** (headless Chrome, 2026-12-30): xeus-python 1.0.0
+from the `emscripten-forge/6x` channel (the `4x` and `dev` channels stop at
+0.19), jupyterlite-xeus 8.0.0 and JupyterLite 0.10.0a1, served with
+cross-origin isolation (`Cross-Origin-Opener-Policy: same-origin`,
+`Cross-Origin-Embedder-Policy: require-corp`). `debugInfo` matches the
+server kernels (Murmur2, seed 3339675911, `/tmp/xpython_42/…py`);
+breakpoints, `stopped`, `stackTrace`, `scopes`, `variables`, `next`,
+`continue` and `disconnect` all work. With JupyterLite 0.9.0 the same site
+stops at the breakpoint, but nothing is answered while stopped: 0.9 queues
+control messages behind the running cell, and 0.10 gives the control
+channel its own lock. The recipe is in the issue. This session can't reach
+prefix.dev, so the mobile debugger's own end-to-end test hasn't run against
+that site yet.
 
 **Other xeus kernels:**
 - xeus-r: a design for debugger support is open (xeus-r #250), not
@@ -472,8 +482,13 @@ build the site elsewhere and attach it.
 - xeus-cpp: work on an LLDB-based debugger for its native kernel, not the
   Wasm one.
 
-**qurio's JupyterLite kernel:** will announce the debugger and
-`inlineValues` once its side is done. The client needs nothing
+**qurio:** its kernels speak the protocol (mmesch/qurio 8bbf622), in
+JupyterLite (0.8, without 0.10: its stops are replays, the cell runs to the
+end and the debugger then stops in it) and on the server: breakpoints,
+`stackTrace`, `scopes`, `variables`, `next`, `continue`, `inspectVariables`
+and `inlineValues` with `endLine`, also without a session (`inline_values:
+true` in `kernel_info`). Cell paths follow ipykernel's scheme
+(`/qurio/cells/<murmur2>.qr`, same seed). The client needs nothing
 JupyterLite-specific beyond what the kernel announces.
 
 ## 9. Testing plan
