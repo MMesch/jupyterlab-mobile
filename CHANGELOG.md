@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+* **One place per action.** The Autorun pill in the header is gone (the
+  notebook bar's button shows it's on). More no longer repeats the notebook
+  bar (Run all, Restart & run, Interrupt, Autorun), the kernel chip (Change
+  kernel), the header's Save, or Tabs (New notebook, New terminal), and no
+  longer lists JupyterLab's debugger panel next to Debug. The title now
+  opens a sheet for the document itself (rename, save as, download, show in
+  the file browser, close) instead of a second copy of Tabs. The kernel
+  chip leaves out Interrupt and Restart & run where the notebook bar has
+  them. The cell's ⋯ sheet drops "Run and go to next cell" (▶ is on the
+  cell). A document whose own toolbar is on screen no longer has its tools
+  repeated in More. `t_screens.py` checks that More repeats nothing.
 * **Autorun is off by default** and offered only with the new `autorun`
   setting. When on, a cell runs once all of it is on screen and you keep
   scrolling a little further (`autorunResistance`, 96px; 0 for right

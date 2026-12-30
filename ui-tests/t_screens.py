@@ -78,7 +78,7 @@ with phone() as pg:
     check("bars: nothing moves while the cell runs", not bm, bm[:2])
     print("   statuses seen:", statuses)
 
-    # ---- Autorun on: its badge appears in the header
+    # ---- Autorun on: nothing in the header moves (the bar shows it's on)
     before = pg.evaluate(HEADER)
     pg.locator('#jpm-cellbar button[data-action="autorun"]').tap()
     pg.wait_for_timeout(800)
@@ -87,7 +87,8 @@ with phone() as pg:
     # The title's button may narrow (a long name then shortens); its text and
     # the kernel pill stay where they are.
     m = {k: v for k, v in moved(before, on).items() if k not in ('.jpm-badge-pill', '.jpm-title')}
-    check("header: the Autorun badge doesn't push the title or the kernel", not m, m)
+    check("header: nothing moves when Autorun turns on", not m, m)
+    check("header: no second Autorun control there", pg.locator(".jpm-badge-pill:visible").count() == 0)
     pg.locator('#jpm-cellbar button[data-action="autorun"]').tap()
     pg.wait_for_timeout(600)
 
@@ -111,6 +112,21 @@ with phone() as pg:
     pg.locator('#jpm-nav [data-target="more"]').tap()
     pg.wait_for_timeout(600)
     shot(pg, "screens_more_sheet")
+    # Nothing in More that is already one tap away: the notebook bar, the
+    # header (title, kernel pill, save) or Tabs.
+    more = pg.evaluate("[...document.querySelectorAll('.jpm-sheet-item')].map(e => (e.querySelector('.jpm-sheet-label')?.textContent || e.textContent).trim())")
+    SAME = {"Run all": ["Run all cells"], "Restart & run": ["Restart kernel and run all", "Restart and run all"],
+            "Stop": ["Interrupt kernel", "Interrupt"], "Autorun": ["Turn Autorun on", "Turn Autorun off"],
+            "Save": ["Save"], "Kernel": ["Change kernel"], "Tabs": ["New notebook", "New terminal"],
+            "Title": ["Rename", "Download"], "Debug": ["Debugger"]}
+    dupes = [m for m in more for names in SAME.values() for n in names if m == n or m.startswith(n + "\n")]
+    check("More repeats nothing that is one tap away elsewhere", not dupes, [dupes, more])
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+    pg.locator('#jpm-header .jpm-title').tap()
+    pg.wait_for_timeout(600)
+    shot(pg, "screens_title_sheet")
+    titles = pg.evaluate("[...document.querySelectorAll('.jpm-sheet-item')].map(e => e.textContent.trim())")
+    check("title: a sheet for this document (switching is Tabs)", "Rename" in titles and not any("chain.ipynb" == t for t in titles), titles)
     pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
     pg.locator('#jpm-nav [data-target="tabs"]').tap()
     pg.wait_for_timeout(600)

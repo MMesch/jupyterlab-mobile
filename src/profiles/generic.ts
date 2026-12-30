@@ -134,7 +134,9 @@ export class GenericProfile implements IMobileProfile {
       return [];
     }
     const hidden = this._hidden.has(w);
-    const items: IMobileMenuItem[] = hidden ? [] : actions.map(a => this._asItem(a));
+    // The tools are either in the action bar or in the document's own
+    // toolbar on screen; More only switches between the two.
+    const items: IMobileMenuItem[] = [];
     items.push({
       label: hidden ? 'Show document toolbar' : 'Hide document toolbar',
       icon: buildIcon,

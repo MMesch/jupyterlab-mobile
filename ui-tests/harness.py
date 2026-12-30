@@ -91,7 +91,8 @@ KNOWN_UPSTREAM = ["Cannot read properties of null (reading 'observe')",
                   # (404); it then falls back to another way of loading it.
                   "sql-wasm-browser.wasm",
                   "wasm streaming compile failed",
-                  "falling back to ArrayBuffer instantiation"]
+                  "falling back to ArrayBuffer instantiation",
+                  "both async and sync fetching of the wasm failed"]
 
 
 def errors(pg):

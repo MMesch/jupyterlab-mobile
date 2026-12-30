@@ -2,7 +2,6 @@ import { JupyterFrontEnd } from '@jupyterlab/application';
 import { ISessionContext } from '@jupyterlab/apputils';
 import {
   LabIcon,
-  bugIcon,
   closeIcon,
   downloadIcon,
   editIcon,
@@ -736,7 +735,7 @@ export class MobileLayout implements IMobileLayout {
   // ------------------------------------------------------------ header
 
   private _buildHeader(): void {
-    this.header.titleButton.addEventListener('click', () => this.openTabs());
+    this.header.titleButton.addEventListener('click', () => this.openDocumentSheet());
     this.header.badgeButton.addEventListener('click', () => {
       const w = this._bound;
       const badge = w && this._boundProfile?.badge?.(w);
@@ -1220,7 +1219,28 @@ export class MobileLayout implements IMobileLayout {
         items: [
           { label: 'New notebook', icon: notebookIcon, command: 'notebook:create-new' },
           { label: 'New terminal', icon: terminalIcon, command: 'terminal:create-new' },
-          { label: 'Launcher', icon: launcherIcon, command: 'launcher:create' }
+          // An open Launcher is listed above already.
+          ...(this._shell.mainWidgets().some(w => !!w.node.querySelector('.jp-Launcher'))
+            ? []
+            : [{ label: 'Launcher', icon: launcherIcon, command: 'launcher:create' }])
+        ]
+      }
+    ]);
+  }
+
+  /** The title's sheet: this document (switching documents is Tabs). */
+  openDocumentSheet(): void {
+    const w = this._shell.currentWidget;
+    this.openSheet(w?.title.label || 'Document', [
+      {
+        items: [
+          { label: 'Rename', icon: editIcon, command: 'docmanager:rename' },
+          { label: 'Save as…', icon: saveIcon, command: 'docmanager:save-as' },
+          { label: 'Download', icon: downloadIcon, command: 'docmanager:download' },
+          { label: 'Show in file browser', icon: folderIcon, command: 'docmanager:show-in-file-browser' },
+          ...(w?.title.closable
+            ? [{ label: 'Close', icon: closeIcon, action: () => w.close() }]
+            : [])
         ]
       }
     ]);
@@ -1229,12 +1249,17 @@ export class MobileLayout implements IMobileLayout {
   /** Kernel actions through the Kernel menu's commands: any kernel document. */
   openKernelSheet(): void {
     const sc = sessionOf(this._shell.currentWidget);
+    // Interrupt and Restart & run are left out where the action bar has
+    // them (Stop, Restart & run in a notebook).
+    const bar = new Set(this._actions().map(a => a.id));
     this.openSheet(sc?.kernelDisplayName ?? 'Kernel', [
       {
         items: [
-          { label: 'Interrupt', icon: stopIcon, command: 'kernelmenu:interrupt' },
+          ...(bar.has('stop') ? [] : [{ label: 'Interrupt', icon: stopIcon, command: 'kernelmenu:interrupt' }]),
           { label: 'Restart', icon: refreshIcon, command: 'kernelmenu:restart' },
-          { label: 'Restart and run all', icon: fastForwardIcon, command: 'runmenu:restart-and-run-all' },
+          ...(bar.has('restart-run-all')
+            ? []
+            : [{ label: 'Restart and run all', icon: fastForwardIcon, command: 'runmenu:restart-and-run-all' }]),
           { label: 'Change kernel', icon: kernelIcon, command: 'kernelmenu:change' },
           { label: 'Shut down kernel', icon: closeIcon, command: 'kernelmenu:shutdown', danger: true }
         ]
@@ -1267,8 +1292,7 @@ export class MobileLayout implements IMobileLayout {
       ...this._globalDestinations(),
       { id: 'table-of-contents', label: 'Outline', icon: tocIcon },
       { id: 'jp-running-sessions', label: 'Running sessions', icon: runningIcon },
-      { id: 'jp-property-inspector', label: 'Property inspector', icon: inspectorIcon },
-      { id: 'jp-debugger-sidebar', label: 'Debugger', icon: bugIcon }
+      { id: 'jp-property-inspector', label: 'Property inspector', icon: inspectorIcon }
     ].filter(
       (d, i, all) =>
         side.has(d.id) &&
@@ -1276,16 +1300,6 @@ export class MobileLayout implements IMobileLayout {
         all.findIndex(x => x.id === d.id) === i
     );
     sections.push(
-      {
-        title: 'File',
-        items: [
-          { label: 'Save', icon: saveIcon, command: 'docmanager:save' },
-          { label: 'Rename', icon: editIcon, command: 'docmanager:rename' },
-          { label: 'Download', icon: downloadIcon, command: 'docmanager:download' },
-          { label: 'New notebook', icon: notebookIcon, command: 'notebook:create-new' },
-          { label: 'New terminal', icon: terminalIcon, command: 'terminal:create-new' }
-        ]
-      },
       {
         title: 'Tools',
         items: [

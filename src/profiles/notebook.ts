@@ -7,14 +7,12 @@ import {
   deleteIcon,
   duplicateIcon,
   fastForwardIcon,
-  kernelIcon,
   markdownIcon,
   moveDownIcon,
   moveUpIcon,
   pasteIcon,
   redoIcon,
   refreshIcon,
-  runIcon,
   stopIcon,
   tocIcon,
   undoIcon
@@ -24,7 +22,6 @@ import { CommandRegistry } from '@lumino/commands';
 import { Widget } from '@lumino/widgets';
 import {
   IMobileAction,
-  IMobileBadge,
   IMobileDestination,
   IMobileLayout,
   IMobileMenuSection,
@@ -216,27 +213,13 @@ export class NotebookProfile implements IMobileProfile {
 
   menu(w: Widget): IMobileMenuSection[] {
     const nb = w as NotebookPanel;
-    const on = this._cells.isAutorun(nb);
     return [
+      // Only what the notebook bar, the header's kernel pill and the cells
+      // don't already offer (Run all, Restart & run, Stop, Autorun and
+      // Change kernel are there).
       {
         title: 'Notebook',
-        items: [
-          { label: 'Run all cells', icon: fastForwardIcon, action: () => void this.runAll(nb) },
-          ...(this._autorunOffered(nb)
-            ? [
-                {
-                  label: on ? 'Turn Autorun off' : 'Turn Autorun on',
-                  detail: 'Run cells in order as you scroll past them',
-                  icon: autorunIcon,
-                  action: () => this._cells.setAutorun(!on, nb)
-                }
-              ]
-            : []),
-          { label: 'Restart kernel and run all', icon: refreshIcon, command: 'notebook:restart-run-all' },
-          { label: 'Interrupt kernel', icon: stopIcon, command: 'notebook:interrupt-kernel' },
-          { label: 'Clear all outputs', command: 'notebook:clear-all-cell-outputs' },
-          { label: 'Change kernel', icon: kernelIcon, command: 'notebook:change-kernel' }
-        ]
+        items: [{ label: 'Clear all outputs', command: 'notebook:clear-all-cell-outputs' }]
       },
       // Buttons other extensions put in the notebook's own toolbar.
       ...[notebookToolbarSection(nb)].filter((x): x is IMobileMenuSection => !!x)
@@ -249,18 +232,6 @@ export class NotebookProfile implements IMobileProfile {
 
   keyboardRun(): () => void {
     return () => void this._commands.execute('notebook:run-cell-and-select-next');
-  }
-
-  badge(w: Widget): IMobileBadge | null {
-    const nb = w as NotebookPanel;
-    if (!this._cells.isAutorun(nb)) {
-      return null;
-    }
-    return {
-      label: 'Autorun',
-      caption: 'Autorun is on. Tap to turn it off.',
-      onClick: () => this._cells.setAutorun(false, nb)
-    };
   }
 
   /** Autorun is offered when the setting is on (or it's on already, so it
@@ -285,7 +256,6 @@ export class NotebookProfile implements IMobileProfile {
       {
         title: 'Run',
         items: [
-          { label: 'Run and go to next cell', icon: runIcon, command: 'notebook:run-cell-and-select-next' },
           { label: 'Run all above', command: 'notebook:run-all-above' },
           { label: 'Run this and below', command: 'notebook:run-all-below' }
         ]

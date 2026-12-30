@@ -4,7 +4,7 @@ with phone() as pg:
     open_doc(pg, "plots.ipynb")
     pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent==='plots.ipynb'", timeout=30000); pg.wait_for_timeout(1500)
     pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(400)
-    pg.locator('.jpm-sheet-item', has_text="Run all cells").click()
+    pg.keyboard.press("Escape"); pg.locator('#jpm-cellbar button[data-action="run-all"]').click()
     try:
         pg.wait_for_function("() => [...document.querySelectorAll('.jp-InputPrompt')].filter(p=>/\\[\\d+\\]/.test(p.textContent)).length >= 8", timeout=120000)
     except Exception as e:

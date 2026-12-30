@@ -30,9 +30,11 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   live. You can also switch layouts per device: *More → Switch to desktop
   layout*, and a "Mobile layout" button takes you back.
 * **Single-document layout** with a compact header. The header shows the
-  document name (tap to switch documents), an unsaved-changes dot, a kernel
-  status chip (tap to interrupt, restart or change the kernel) and a Save
-  button.
+  document name (tap for this document: rename, save as, download, show in
+  the file browser, close), an unsaved-changes dot, a kernel status chip
+  (tap to restart, change or shut down the kernel) and a Save button. Each
+  action has one place: switching and new documents are in Tabs, and More
+  holds only what isn't one tap away elsewhere.
 * **Bottom navigation:** Document · Files · Outline · Tabs · More. Files,
   Outline and the other side panels open full screen instead of as 250px
   columns, and they close when you open a document.
@@ -56,8 +58,8 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   still in order. Scrolling back up re-runs nothing, and cells already run
   in this kernel session (by any means) aren't repeated. It pauses while
   you type and switches itself off at the first error, with a notice.
-  After a kernel restart it starts again from the top. A header pill shows
-  it's on; tap the pill to turn it off. Cells run at a readable pace
+  After a kernel restart it starts again from the top. The Autorun button
+  in the notebook bar shows when it's on. Cells run at a readable pace
   (setting `autorunPace`, 350 ms), and the selection follows the running
   cell, scrolling only when it would leave the screen and never while
   you're scrolling yourself.

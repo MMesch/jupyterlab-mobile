@@ -3,7 +3,7 @@ with phone() as pg:
     open_doc(pg, "plots.ipynb")
     pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent==='plots.ipynb'", timeout=30000); pg.wait_for_timeout(1500)
     pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(400)
-    pg.locator('.jpm-sheet-item', has_text="Run all cells").click(); pg.wait_for_timeout(15000)
+    pg.keyboard.press("Escape"); pg.locator('#jpm-cellbar button[data-action="run-all"]').click(); pg.wait_for_timeout(15000)
     print(pg.evaluate("""() => [...document.querySelectorAll('.jp-RenderedSVG img, .jp-RenderedImage img')].filter(i=>i.offsetParent).map(i => { const o=i.closest('.jp-OutputArea-output'); return [Math.round(i.getBoundingClientRect().width), o.clientWidth, o.scrollWidth]})"""))
     img = pg.locator('.jp-RenderedSVG img, .jp-RenderedImage img').first
     pg.evaluate("[...document.querySelectorAll('.jp-RenderedSVG img, .jp-RenderedImage img')].find(i=>i.offsetParent).closest('.jp-Cell').scrollIntoView({block:'start'})"); pg.wait_for_timeout(800)

@@ -29,7 +29,7 @@ with phone() as pg:
     pg.locator('.jpm-sheet-item', has_text="Delete cell").click(); pg.wait_for_timeout(500)
     check("cell menu (⋯ on the cell) delete works", True)
     # dialogs
-    pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(300)
+    pg.locator('#jpm-header .jpm-title').click(); pg.wait_for_timeout(300)
     pg.locator('.jpm-sheet-item', has_text="Rename").click(); pg.wait_for_timeout(800)
     d = pg.locator('.jp-Dialog-content')
     if d.count():
