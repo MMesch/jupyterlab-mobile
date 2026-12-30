@@ -68,8 +68,12 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
     answer the optional `inlineValues` request.
 
   It is shown only while the mobile layout is active; on desktop,
-  JupyterLab's own debugger is used. Other extensions can follow it with
-  the `IMobileDebugger` token.
+  JupyterLab's own debugger is used. **On desktop, values beside lines**
+  still show for kernels that provide them without a debug session (e.g.
+  qurio): the kernel's debugger is never started, so JupyterLab's debugger
+  is not affected. Settings `desktopValues` and `valueLanguages` (limit to
+  some languages). Other extensions can follow it with the
+  `IMobileDebugger` token.
 * **Run plans** (`RUN_PLAN.md`): a kernel that knows how cells depend on
   each other can ask for cells above to run first ("Running 2 cells above
   first…"), re-run or mark *out of date* the cells below that use what
@@ -351,7 +355,7 @@ and *Mobile Layout: Follow Screen Size on This Device*.
 ## Tests and CI
 
 `ui-tests/run_all.sh` starts a throwaway JupyterLab, copies
-`ui-tests/fixtures/` into it and runs every suite (282 checks, with
+`ui-tests/fixtures/` into it and runs every suite (292 checks, with
 JupyterGIS and both xeus-python versions). It needs
 `pip install playwright ipykernel` and `python -m playwright install
 chromium`. The JupyterGIS suite runs if `jupytergis` is installed, the

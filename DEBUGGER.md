@@ -12,7 +12,12 @@ default, and can be disabled on its own
 (`jupyter labextension disable jupyterlab-mobile:debugger`).
 
 **It appears only on mobile**, that is, only while the mobile layout is
-active. It uses that layout's bottom bars and sheets. On a desktop-sized
+active. The one exception is values beside lines for kernels that offer
+them without a debug session (section 4.1): those show on desktop too
+(issue #3), because they never start the kernel's debugger and so never
+touch JupyterLab's. Settings: `desktopValues` (default on) and
+`valueLanguages` (only these languages; empty means every kernel that
+offers values). It uses that layout's bottom bars and sheets. On a desktop-sized
 screen, JupyterLab's own debugger, which JupyterLab 4 and Notebook 7 always
 include, stays in charge, and this plugin shows nothing. That way there is
 never a second Debug button, and the two never drive the kernel's debugger
@@ -489,7 +494,9 @@ JupyterLite-specific beyond what the kernel announces.
   - in a phone viewport (390×844, touch events, mobile layout on), with
     screenshots of the phone layout;
   - at desktop size (1280×800): no Debug button of ours, JupyterLab's own
-    debugger untouched; widening the window during a session stops ours
+    debugger untouched; values beside lines for a kernel that offers them
+    without a session, and none for one that needs a session or whose
+    language isn't in `valueLanguages`; widening the window during a session stops ours
     and keeps its breakpoints.
 - **JupyterLite:**
   - with JupyterLite 0.9 and the Pyodide kernel: Debug stays hidden;

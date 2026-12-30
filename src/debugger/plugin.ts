@@ -25,6 +25,8 @@ import { IDebuggerSettings, NotebookDebugger } from './controller';
 const DEFAULTS: IDebuggerSettings & { enabled: boolean } = {
   enabled: true,
   inlineValues: true,
+  desktopValues: true,
+  valueLanguages: [],
   stopOnErrors: false,
   maxTextLength: 40,
   requestTimeout: 10000
@@ -53,7 +55,8 @@ class MobileDebugger implements IMobileDebugger {
 
   get(panel: NotebookPanel, create = true): NotebookDebugger | null {
     let c = this.controllers.get(panel) ?? null;
-    if (!c && create && this._layout.isActive && !panel.isDisposed) {
+    // Created on desktop too: values beside lines without a debug session.
+    if (!c && create && !panel.isDisposed) {
       c = new NotebookDebugger(panel, {
         layout: this._layout,
         settings: () => this.settings,
@@ -117,15 +120,15 @@ class MobileDebugger implements IMobileDebugger {
     });
   }
 
-  /** The mobile layout ended: debugging moves back to JupyterLab's own. */
+  /** The mobile layout ended: debugging moves back to JupyterLab's own.
+   * Values without a session carry on (desktopValues). */
   async layoutEnded(): Promise<void> {
     for (const c of this.controllers.values()) {
       if (c.enabled) {
         await c.disable();
       }
-      c.dispose();
+      c.drawer?.close();
     }
-    this.controllers.clear();
   }
 }
 
@@ -147,6 +150,7 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
       const w = tracker.currentWidget;
       return w && layout.isActive ? dbg.get(w) : null;
     };
+    tracker.forEach(panel => dbg.get(panel));
 
     if (registry) {
       void registry
@@ -260,15 +264,13 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
       }
     });
     tracker.currentChanged.connect(() => {
-      if (layout.isActive && tracker.currentWidget) {
+      if (tracker.currentWidget) {
         dbg.get(tracker.currentWidget);
       }
     });
+    tracker.widgetAdded.connect((_, panel) => dbg.get(panel));
 
     NotebookActions.executed.connect((_, { notebook, cell }) => {
-      if (!layout.isActive) {
-        return;
-      }
       for (const c of dbg.controllers.values()) {
         if (c.panel.content === notebook) {
           void c.afterRun(cell);

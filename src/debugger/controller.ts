@@ -51,6 +51,8 @@ function saveStored(path: string, bps: Map<string, number[]>): void {
 
 export interface IDebuggerSettings {
   inlineValues: boolean;
+  desktopValues: boolean;
+  valueLanguages: string[];
   stopOnErrors: boolean;
   maxTextLength: number;
   requestTimeout: number;
@@ -70,6 +72,8 @@ export interface IControllerHooks {
 export class NotebookDebugger {
   /** What the kernel said in kernel_info (null until known). */
   support: { debugger: boolean; inlineValues: boolean } | null = null;
+  /** The kernel's language (kernel_info language_info.name), lower case. */
+  language = '';
   enabled = false;
   private _transport: KernelTransport | null = null;
   private _session: DebugSession | null = null;
@@ -131,7 +135,9 @@ export class NotebookDebugger {
       this.support = null;
     } else {
       try {
-        this.support = kernelSupport(await kernel.info);
+        const info = await kernel.info;
+        this.support = kernelSupport(info);
+        this.language = String((info as any)?.language_info?.name ?? '').toLowerCase();
       } catch {
         this.support = { debugger: false, inlineValues: false };
       }
@@ -617,7 +623,7 @@ export class NotebookDebugger {
     const session = this._session;
     const withSession =
       !!session && session.state !== 'off' && session.supportsInlineValues && session.inlineValuesOptions.afterRun;
-    const withoutSession = !!this.support?.inlineValues;
+    const withoutSession = !!this.support?.inlineValues && this._valuesAllowed();
     if (!withSession && !withoutSession) {
       return;
     }
@@ -646,11 +652,25 @@ export class NotebookDebugger {
     this._setValues(id, body.values);
   }
 
+  /**
+   * Values without a debug session: on mobile always (for kernels that
+   * offer them), on desktop if desktopValues is on; both limited to
+   * valueLanguages when that lists any.
+   */
+  private _valuesAllowed(): boolean {
+    const s = this._hooks.settings();
+    if (!this._hooks.layout.isActive && !s.desktopValues) {
+      return false;
+    }
+    const langs = (s.valueLanguages ?? []).map(l => l.toLowerCase());
+    return !langs.length || langs.includes(this.language);
+  }
+
   /** For IMobileDebugger.inlineValues: ask now, whatever is on screen. */
   async valuesFor(cell: Cell): Promise<IInlineValue[] | null> {
     const id = cell.model.sharedModel.getId();
     const session = this._session?.state !== 'off' ? this._session : null;
-    const s = session ?? (this.support?.inlineValues ? this._ensureSession() : null);
+    const s = session ?? (this.support?.inlineValues && this._valuesAllowed() ? this._ensureSession() : null);
     if (!s) {
       return null;
     }

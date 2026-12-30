@@ -323,5 +323,48 @@ with phone() as pg:
     pg.wait_for_timeout(500)
     check("no page errors (resize)", not errors(pg), errors(pg)[:3])
 
+# ---- desktop: values beside lines without a debug session (issue #3)
+def desktop_values(pg, path, ws):
+    open_nb(pg, path, ws)
+    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-CodeCell").first.click()
+    pg.keyboard.press("Shift+Enter")
+    pg.wait_for_function("window.jupyterapp.shell.currentWidget.content.widgets[0].model.executionCount", timeout=20000)
+    pg.wait_for_timeout(2500)
+    return values(pg, 0)
+
+
+with phone(width=1280, height=800) as pg:
+    v = desktop_values(pg, "debug_inline_always.ipynb", "dbg-desktop-values")
+    check("desktop: no mobile layout here", not pg.evaluate("document.body.classList.contains('jp-mod-mobile')"))
+    check("desktop: values beside lines for a kernel that offers them without a session", len(v) == 3, v)
+    check("desktop: no gutter, no Debug button of ours",
+          pg.locator(".jpm-dbg-gutter").count() == 0
+          and pg.evaluate("[...document.querySelectorAll('[data-action=\"debug\"]')].filter(e => e.offsetParent).length") == 0)
+    info = pg.evaluate("""window.jupyterapp.shell.currentWidget.sessionContext.session.kernel
+        .requestDebug({type: 'request', seq: 1, command: 'debugInfo', arguments: {}}).done.then(r => r.content.body.isStarted)""")
+    check("desktop: the kernel's debugger was never started (JupyterLab's own is untouched)", info is False, info)
+    check("desktop: JupyterLab's debugger sidebar stays closed",
+          pg.evaluate("![...window.jupyterapp.shell.widgets('right')].some(w => w.id === 'jp-debugger-sidebar' && w.isVisible)"))
+    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-value").last.click()
+    pg.wait_for_timeout(500)
+    full = pg.evaluate("document.querySelector('.jpm-dbg-drawer:not([hidden]) .jpm-dbg-full')?.textContent")
+    check("desktop: clicking a value shows it in full", full and "shortened" in full, full)
+    shot(pg, "debugger_desktop_values")
+    check("no page errors (desktop values)", not errors(pg), errors(pg)[:3])
+
+with phone(width=1280, height=800) as pg:
+    v = desktop_values(pg, "debug_inline.ipynb", "dbg-desktop-session-only")
+    check("desktop: a kernel with values only during a session shows none", v == [], v)
+
+write_setting("jupyterlab-mobile:debugger", {"valueLanguages": ["purescript"]})
+with phone(width=1280, height=800) as pg:
+    v = desktop_values(pg, "debug_inline_always.ipynb", "dbg-desktop-languages")
+    check("valueLanguages: a Python kernel shows none when only purescript is listed", v == [], v)
+write_setting("jupyterlab-mobile:debugger", {"desktopValues": False})
+with phone(width=1280, height=800) as pg:
+    v = desktop_values(pg, "debug_inline_always.ipynb", "dbg-desktop-off")
+    check("desktopValues off: none on desktop", v == [], v)
+write_setting("jupyterlab-mobile:debugger", {})
+
 print(f"{sum(res)}/{len(res)} passed")
 sys.exit(0 if all(res) else 1)
