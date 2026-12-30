@@ -1221,15 +1221,45 @@ body.jp-mod-mobile:not(.jpm-mod-compact-prompts) .jp-Notebook .jp-CodeCell.jpm-h
   padding-top: 46px;
 }
 
+/* Run stays at the right edge; Edit, ⋯ and extra buttons appear to its
+   left on the active cell, so selecting a cell never moves Run. */
+body.jp-mod-mobile .jp-Notebook .jpm-cellhead .jpm-cellbtn-run {
+  order: 99;
+}
+
+/* Every rendered markdown cell keeps its top-right corner free (text flows
+   around it), so the buttons that appear there on selection never cover
+   text and nothing reflows when they do. */
+body.jp-mod-mobile:not(.jpm-mod-md-buttons-bottom) .jp-Notebook .jp-MarkdownCell .jp-MarkdownOutput::before {
+  content: '';
+  float: right;
+  width: 98px;
+  height: 46px;
+  margin: -8px -4px 0 6px;
+}
+
 /* Markdown and raw cells: the row floats over the cell's top-right corner
    instead of taking space, so selecting one doesn't shift the page. */
 body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-CodeCell) .jpm-cellhead {
-  top: 2px;
-  right: 4px;
-  padding: 0 2px;
-  border-radius: 22px;
-  background: var(--jp-layout-color1);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+  top: 4px;
+  right: 6px;
+}
+
+/* Selection is shown once, by the cell's outline and bar: no second frame
+   around the rendered markdown, no heading anchors (¶) popping up. */
+body.jp-mod-mobile .jp-Notebook .jp-mod-active .jp-MarkdownOutput {
+  border-color: transparent;
+}
+
+body.jp-mod-mobile .jp-Notebook .jp-InternalAnchorLink {
+  display: none;
+}
+
+/* Text output wraps at spaces where it can, not in the middle of a number
+   (JupyterLab breaks anywhere). */
+body.jp-mod-mobile .jp-Notebook .jp-OutputArea-output pre {
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Markdown and raw cells show their row only while active. */

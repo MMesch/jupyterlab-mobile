@@ -32,7 +32,7 @@ jupyter lab --no-browser --port "$PORT" --IdentityProvider.token='' \
   --ServerApp.password='' --LabApp.expose_app_in_browser=True --ServerApp.root_dir="$WORK/root" $ROOT_FLAG \
   > "$WORK/server.log" 2>&1 &
 SERVER=$!
-trap 'kill $SERVER 2>/dev/null; wait $SERVER 2>/dev/null' EXIT
+trap 'kill $SERVER 2>/dev/null; wait $SERVER 2>/dev/null; [ -n "${KEEP_LOG:-}" ] && cp "$WORK/server.log" "$KEEP_LOG"' EXIT
 
 for _ in $(seq 1 60); do
   curl -s -o /dev/null "$JUPYTER_BASE/lab" && break
@@ -42,7 +42,7 @@ if ! curl -s -o /dev/null "$JUPYTER_BASE/lab"; then
   echo "JupyterLab did not start:"; tail -30 "$WORK/server.log"; exit 1
 fi
 
-DEFAULT="t_regress.py t_cells.py t_autorun.py t_editing.py t_extras.py t_touch.py t_multi.py t_inspect.py t_debugger.py"
+DEFAULT="t_regress.py t_cells.py t_autorun.py t_editing.py t_extras.py t_touch.py t_multi.py t_inspect.py t_debugger.py t_stability.py"
 python3 -c "import jupytergis" 2>/dev/null && DEFAULT="$DEFAULT t_gis_mobile.py"
 SUITES=${SUITES:-$DEFAULT}
 
