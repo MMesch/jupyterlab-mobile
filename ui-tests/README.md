@@ -23,7 +23,7 @@ Suites (each prints PASS/FAIL lines and exits non-zero on failure):
 | `t_multi.py` | 52 | several notebooks (page and iframe): cell row, title and JupyterLab's current widget follow; cell actions API at 390 and 320px |
 | `t_inspect.py` | 16 | what tap-to-inspect sends (name / whole cell), definition links to a cell and a file, hide on scroll, markdown buttons at the bottom |
 | `t_touch.py` | 10 | long press selects text, no jump on first tap, Vega container width |
-| `t_plans.py` | 52 | run plans with the reference kernel side, cell marks, Run all past `raises-exception`, follow-along, sideways code and fades, tap to inspect, startup document (also in an iframe) |
+| `t_extras.py` | 24 | Run all past `raises-exception`, follow-along, sideways code and fades, tap to inspect, startup document (also in an iframe) |
 | `t_jupyterlite.py` | 14 | inside a JupyterLite site; run with `run_jupyterlite.sh` (needs `jupyterlite-core jupyterlite-pyodide-kernel jupyter_server`) |
 
 Exploratory scripts that print measurements and take screenshots, rather

@@ -2,7 +2,6 @@ import { Cell, CodeCell } from '@jupyterlab/cells';
 import { NotebookPanel } from '@jupyterlab/notebook';
 import { ISignal, Signal } from '@lumino/signaling';
 import { IMobileLayout } from '../tokens';
-import { CellMarks } from './notebook-marks';
 
 export interface IRunOptions {
   /**
@@ -13,8 +12,6 @@ export interface IRunOptions {
   follow?: 'always' | 'gentle' | false;
   /** Pause before each cell (ms), so a run can be followed. */
   pace?: number;
-  /** Flash each cell's output when it finishes (re-runs for the user). */
-  flash?: boolean;
   /** Toast shown when the run starts. */
   startToast?: string;
   /** Toast shown when it ends without error. */
@@ -46,10 +43,7 @@ export class CellRunner {
   private _userScrollAt = 0;
   private _ran = new Signal<CellRunner, IRanArgs>(this);
 
-  constructor(
-    private _layout: IMobileLayout,
-    private _marks: CellMarks
-  ) {}
+  constructor(private _layout: IMobileLayout) {}
 
   /** A cell finished (ok: no error, or an expected one). */
   get ran(): ISignal<CellRunner, IRanArgs> {
@@ -113,9 +107,6 @@ export class CellRunner {
         this._queued.delete(cell);
         const expected = tags(cell).includes('raises-exception');
         this._ran.emit({ panel, cell, ok: ok || expected });
-        if (ok && opts.flash) {
-          this._marks.flash(cell);
-        }
         if (!ok && !expected) {
           this._drop(todo.slice(i + 1));
           this._layout.toast(

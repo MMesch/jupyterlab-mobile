@@ -23,7 +23,7 @@ STATE = """(() => {
 
 
 def scenario(target, label, opener):
-    for path in ["demo.ipynb", "plans.ipynb", "autorun.ipynb"]:
+    for path in ["demo.ipynb", "chain.ipynb", "autorun.ipynb"]:
         opener(path)
         try:
             target.wait_for_function(f"document.querySelector('.jpm-title-label')?.textContent === {path!r}", timeout=15000)

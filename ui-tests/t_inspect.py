@@ -56,8 +56,8 @@ def open_plans(pg, ws):
     pg.goto(f"{BASE}/lab/workspaces/{ws}")
     pg.wait_for_selector("body.jp-mod-mobile", state="attached", timeout=40000)
     pg.wait_for_timeout(1500)
-    pg.evaluate("void window.jupyterapp.commands.execute('filebrowser:open-path', {path: 'plans.ipynb'})")
-    pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent === 'plans.ipynb'", timeout=20000)
+    pg.evaluate("void window.jupyterapp.commands.execute('filebrowser:open-path', {path: 'chain.ipynb'})")
+    pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent === 'chain.ipynb'", timeout=20000)
     pg.wait_for_function("document.querySelector('.jpm-kernel')?.dataset.status === 'idle'", timeout=60000)
     pg.wait_for_timeout(800)
 
@@ -123,8 +123,8 @@ with phone() as pg:
     check("Go to definition in a file: opens it at line 2", ok and cur == {"line": 1, "column": 0}, [ok, cur])
 
     # ---- markdownButtons: bottom
-    pg.evaluate("void window.jupyterapp.commands.execute('filebrowser:open-path', {path: 'plans.ipynb'})")
-    pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent === 'plans.ipynb'", timeout=20000)
+    pg.evaluate("void window.jupyterapp.commands.execute('filebrowser:open-path', {path: 'chain.ipynb'})")
+    pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent === 'chain.ipynb'", timeout=20000)
     pg.wait_for_timeout(600)
     pg.evaluate("(() => { const nb = window.jupyterapp.shell.currentWidget.content; nb.mode = 'command'; nb.activeCellIndex = 1; })()")
     pg.wait_for_timeout(200)

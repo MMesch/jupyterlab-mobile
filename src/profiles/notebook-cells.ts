@@ -11,9 +11,7 @@ import {
 import { CommandRegistry } from '@lumino/commands';
 import { IMobileLayout } from '../tokens';
 import { CellActions } from './notebook-actions';
-import { CellMarks } from './notebook-marks';
 import { CellRunner } from './notebook-runner';
-import { IRunPlan, RunPlanClient } from './run-plan';
 
 /** Play-and-scroll icon for Autorun. */
 export const autorunIcon = new LabIcon({
@@ -26,8 +24,6 @@ export interface INotebookMobileOptions {
   commands: CommandRegistry;
   layout: IMobileLayout;
   runner: CellRunner;
-  marks: CellMarks;
-  planner: RunPlanClient;
   actions: CellActions;
   /** Open the cell menu (⋯) for the active cell. */
   openCellSheet: () => void;
@@ -35,17 +31,12 @@ export interface INotebookMobileOptions {
   onAutorunChanged: () => void;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /**
  * Notebook-specific mobile behaviour:
- * - a row of actions on each cell (Run on every code cell, with a "+N"
- *   badge when the kernel says running it also runs other cells; Edit/Done
- *   and ⋯ on the active cell);
+ * - a row of actions on each cell (Run on every code cell; Edit/Done and ⋯
+ *   on the active cell; buttons other extensions add);
  * - Autorun: code cells run in notebook order as they scroll into the
- *   upper part of the screen, paced so they can be followed;
- * - run plans from the kernel: cells a cell needs run first, dependents
- *   re-run (with a flash) or marked out of date.
+ *   upper part of the screen, paced so they can be followed.
  */
 export class NotebookMobile {
   private _panel: NotebookPanel | null = null;
@@ -66,14 +57,8 @@ export class NotebookMobile {
       }
     });
     _opts.runner.ran.connect((_, { panel, cell }) => this._markExecuted(panel, cell));
-    _opts.planner.plan.connect((_, { panel, plan }) => void this._onPlan(panel, plan));
     _opts.actions.changed.connect(() => this._refreshExtras());
     window.addEventListener('resize', () => this._refreshExtras());
-    _opts.planner.previewChanged.connect((_, panel) => {
-      if (panel === this._panel) {
-        this._refreshBadges();
-      }
-    });
   }
 
   get panel(): NotebookPanel | null {
@@ -114,7 +99,6 @@ export class NotebookMobile {
       });
       panel.sessionContext.kernelChanged.connect(reset);
     }
-    this._opts.planner.watch(panel);
     this._ensureHeads();
     this._scheduleCheck();
   }
@@ -151,7 +135,6 @@ export class NotebookMobile {
       cell.node.classList.remove('jpm-has-head');
     }
     panel.node.querySelectorAll('.jpm-cellhead').forEach(h => h.remove());
-    this._opts.marks.clear(panel);
   }
 
   // ------------------------------------------------------------ cell rows
@@ -178,7 +161,6 @@ export class NotebookMobile {
         this._heads.set(cell, this._createHead(cell));
       }
     }
-    this._refreshBadges();
     this._refreshExtras();
   }
 
@@ -334,31 +316,6 @@ export class NotebookMobile {
     return head;
   }
 
-  /** "+N" on a Run button when running it also runs N other cells. */
-  private _refreshBadges(): void {
-    const panel = this._panel;
-    if (!panel) {
-      return;
-    }
-    for (const cell of panel.content.widgets) {
-      const run = this._heads.get(cell)?.querySelector<HTMLElement>('.jpm-cellbtn-run');
-      if (!run) {
-        continue;
-      }
-      const p = this._opts.planner.preview(panel, cell.model.sharedModel.getId());
-      const up = p?.before.length ?? 0;
-      const down = p?.after.length ?? 0;
-      run.dataset.extra = [up ? `↑${up}` : '', down ? `↓${down}` : ''].join('');
-      const parts = [
-        up ? `${plural(up, 'cell', 'cells')} above first` : '',
-        down ? `${plural(down, 'cell', 'cells')} below after` : ''
-      ].filter(Boolean);
-      const label = parts.length ? `Run this cell, with ${parts.join(' and ')}` : 'Run this cell';
-      run.setAttribute('aria-label', label);
-      run.title = label;
-    }
-  }
-
   /** Make a cell the active one without scrolling the notebook. */
   private _activate(cell: Cell): boolean {
     const nb = this._panel?.content;
@@ -376,17 +333,6 @@ export class NotebookMobile {
     return true;
   }
 
-  private _cells(panel: NotebookPanel, ids: string[]): CodeCell[] {
-    const out: CodeCell[] = [];
-    for (const id of ids) {
-      const cell = this._opts.marks.cellById(panel, id);
-      if (cell instanceof CodeCell) {
-        out.push(cell);
-      }
-    }
-    return out;
-  }
-
   private _runCell(cell: CodeCell): void {
     const panel = this._panel;
     if (!panel) {
@@ -395,17 +341,6 @@ export class NotebookMobile {
     if (cell.model.executionState === 'running' || this._opts.runner.isQueued(cell)) {
       this.cancel(panel);
       void this._opts.commands.execute('notebook:interrupt-kernel');
-      return;
-    }
-    // The kernel told us what this cell needs: run that first.
-    const preview = this._opts.planner.preview(panel, cell.model.sharedModel.getId());
-    const before = preview ? this._cells(panel, preview.before) : [];
-    if (before.length) {
-      void this._opts.runner.run(panel, [...before, cell], {
-        follow: 'always',
-        startToast: `Running ${plural(before.length, 'cell', 'cells')} above first…`,
-        failToast: () => 'A cell above failed.'
-      });
       return;
     }
     if (this._activate(cell)) {
@@ -431,41 +366,6 @@ export class NotebookMobile {
     void this._opts.commands.execute('notebook:enter-edit-mode');
     // Synchronous focus: iOS opens the keyboard only inside the tap handler.
     cell.editor?.focus();
-  }
-
-  // ------------------------------------------------------------ run plans
-
-  private async _onPlan(panel: NotebookPanel, plan: IRunPlan): Promise<void> {
-    const runner = this._opts.runner;
-    const from = this._opts.marks.cellById(panel, plan.from);
-    if (plan.stale.length) {
-      this._opts.marks.stale(panel, plan.stale);
-    }
-    // Cells already waiting to run (e.g. the user's own Run) aren't queued twice.
-    const cells = this._cells(panel, plan.run).filter(
-      c => c === from || !runner.isQueued(c)
-    );
-    if (!cells.length) {
-      return;
-    }
-    // Act once the cell that produced the plan has finished.
-    if (from instanceof CodeCell) {
-      await finished(from);
-    }
-    if (plan.kind === 'prerequisites') {
-      const above = cells.filter(c => c !== from).length;
-      await runner.run(panel, cells, {
-        follow: 'always',
-        startToast: above ? `Running ${plural(above, 'cell', 'cells')} above first…` : undefined,
-        failToast: () => 'A cell above failed.'
-      });
-    } else {
-      await runner.run(panel, cells, {
-        follow: 'gentle',
-        flash: true,
-        doneToast: `Updated ${plural(cells.length, 'cell', 'cells')}`
-      });
-    }
   }
 
   // ------------------------------------------------------------ autorun
@@ -606,29 +506,4 @@ export class NotebookMobile {
     }
     return p as NotebookPanel | null;
   }
-}
-
-/** Resolves when the cell is not running (now or once it finishes). */
-function finished(cell: CodeCell): Promise<void> {
-  if (cell.model.executionState !== 'running') {
-    // It may not have started yet: give the kernel a moment.
-    return new Promise(resolve =>
-      window.setTimeout(() => {
-        if (cell.model.executionState !== 'running') {
-          resolve();
-        } else {
-          void finished(cell).then(resolve);
-        }
-      }, 50)
-    );
-  }
-  return new Promise(resolve => {
-    const on = (_: unknown, args: { name: string; newValue: unknown }) => {
-      if (args.name === 'executionState' && args.newValue !== 'running') {
-        cell.model.stateChanged.disconnect(on);
-        resolve();
-      }
-    };
-    cell.model.stateChanged.connect(on);
-  });
 }

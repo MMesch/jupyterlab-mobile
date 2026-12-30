@@ -5,15 +5,12 @@ import {
 } from '@jupyterlab/application';
 import { ICommandPalette } from '@jupyterlab/apputils';
 import { INotebookTracker } from '@jupyterlab/notebook';
-import { IRenderMimeRegistry } from '@jupyterlab/rendermime';
 import { ISettingRegistry } from '@jupyterlab/settingregistry';
-import { Widget } from '@lumino/widgets';
 import { IStateDB } from '@jupyterlab/statedb';
 import { LabShellAdapter } from './core/adapter';
 import { MobileLayout } from './core/layout';
 import { GenericProfile } from './profiles/generic';
 import { NotebookProfile } from './profiles/notebook';
-import { ALL_MIMES } from './profiles/run-plan';
 import { IMobileCellActions, IMobileLayout } from './tokens';
 
 export * from './tokens';
@@ -86,12 +83,11 @@ const notebookPlugin: JupyterFrontEndPlugin<IMobileCellActions> = {
   description: 'Mobile layout for notebooks.',
   autoStart: true,
   requires: [IMobileLayout],
-  optional: [IRenderMimeRegistry, INotebookTracker],
+  optional: [INotebookTracker],
   provides: IMobileCellActions,
   activate: (
     app: JupyterFrontEnd,
     layout: IMobileLayout,
-    rendermime: IRenderMimeRegistry | null,
     notebooks: INotebookTracker | null
   ) => {
     // Notebook commands act on the notebook tracker's current widget: keep
@@ -99,20 +95,6 @@ const notebookPlugin: JupyterFrontEndPlugin<IMobileCellActions> = {
     (layout as any).addFocusTracker?.((notebooks as any)?._focusTracker);
     const profile = new NotebookProfile(app.commands, layout);
     layout.registerProfile(profile);
-    // Run plans are instructions for the frontend, not something to show.
-    rendermime?.addFactory(
-      {
-        safe: true,
-        mimeTypes: ALL_MIMES,
-        createRenderer: () => {
-          const w = new Widget() as any;
-          w.addClass('jpm-plan-output');
-          w.renderModel = () => Promise.resolve();
-          return w;
-        }
-      },
-      0
-    );
     return profile.cellActions;
   }
 };
