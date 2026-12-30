@@ -94,4 +94,4 @@ jobs:
           python -m pip install "jupyterlite-core==${{ matrix.lite }}" "jupyterlite-pyodide-kernel==${{ matrix.lite }}" jupyter_server playwright
           python -m playwright install --with-deps chromium
       - name: Build a JupyterLite site with the wheel and test it
-        run: WHEEL="$(ls dist/*.whl)" ui-tests/run_jupyterlite.sh
+        run: WHEEL="$(ls "$PWD"/dist/*.whl)" ui-tests/run_jupyterlite.sh

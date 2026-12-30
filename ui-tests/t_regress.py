@@ -64,9 +64,11 @@ with phone() as pg:
     check("terminal opens full width", pg.evaluate("(r=>r.width>=380)(document.querySelector('.jp-Terminal').getBoundingClientRect())"))
     shot(pg, "reg_terminal")
     # tabs sheet closes a tab
+    # The terminal's tab is titled user@host (root@… here, runner@… on CI).
+    term_title = pg.evaluate("document.querySelector('.jpm-title-label').textContent")
     pg.locator('#jpm-nav [data-target="tabs"]').click(); pg.wait_for_timeout(300)
     before = pg.locator('.jpm-sheet-trailing').count()
-    pg.locator('.jpm-sheet-row', has_text="root@").locator('.jpm-sheet-trailing').click(); pg.wait_for_timeout(800)
+    pg.locator('.jpm-sheet-row', has_text=term_title).locator('.jpm-sheet-trailing').click(); pg.wait_for_timeout(800)
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     pg.locator('#jpm-nav [data-target="tabs"]').click(); pg.wait_for_timeout(300)
     check("closing a tab from Tabs sheet", pg.locator('.jpm-sheet-trailing').count() == before - 1, (before, pg.locator('.jpm-sheet-trailing').count()))
