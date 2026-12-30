@@ -30,6 +30,12 @@
       },
       "default": []
     },
+    "stepOutOfLibraries": {
+      "title": "Step back out of code outside the notebook",
+      "description": "When a step stops in library or kernel code (no frame in a cell), step out again, up to 10 times, until the debugger is back in a cell.",
+      "type": "boolean",
+      "default": true
+    },
     "stopOnErrors": {
       "title": "Stop on uncaught errors",
       "type": "boolean",

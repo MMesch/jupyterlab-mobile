@@ -22,6 +22,7 @@ import { KernelTransport } from './kernel';
 import { IInlineValue, IStackFrame, kernelSupport } from './protocol';
 import { DebugSession, IStop, SessionState } from './session';
 import { IVariableValue, displayLines, stillValid, stopValues } from './values';
+import { cellFrameIndex, placeOf, shouldStepOut } from './stops';
 
 const STORE_KEY = 'jupyterlab-mobile:breakpoints';
 
@@ -53,6 +54,7 @@ export interface IDebuggerSettings {
   inlineValues: boolean;
   desktopValues: boolean;
   valueLanguages: string[];
+  stepOutOfLibraries: boolean;
   stopOnErrors: boolean;
   maxTextLength: number;
   requestTimeout: number;
@@ -79,6 +81,10 @@ export class NotebookDebugger {
   private _session: DebugSession | null = null;
   private _drawer: DebugDrawer | null = null;
   private _frameIndex = 0;
+  /** Automatic step-outs in a row (stops outside the notebook). */
+  private _autoOut = 0;
+  /** Where the debugger stopped when the top frame is not in a cell ("helper.py:5"). */
+  outside: string | null = null;
   private _attached = new Map<string, { view: EditorView; lineNumbers: boolean }>();
   private _editTimers = new Map<string, number>();
   private _pendingValues = new Set<string>();
@@ -428,12 +434,30 @@ export class NotebookDebugger {
   // ------------------------------------------------------------ stops
 
   private async _onStopped(stop: IStop): Promise<void> {
-    this._frameIndex = Math.max(
-      0,
-      stop.frames.findIndex(f => this._session?.cellForPath(f.source?.path))
-    );
+    const index = cellFrameIndex(stop.frames, p => !!this._session?.cellForPath(p));
+    const session = this._session;
+    if (
+      session &&
+      shouldStepOut(stop.reason, index >= 0, this._hooks.settings().stepOutOfLibraries, this._autoOut)
+    ) {
+      // A step landed in library or kernel code: go back towards the cell.
+      this._autoOut++;
+      if (await session.step('stepOut')) {
+        return;
+      }
+    }
+    this._autoOut = 0;
+    this._frameIndex = Math.max(0, index);
+    // The top frame is not in a cell: say where it is; Out goes back.
+    this.outside = index !== 0 ? placeOf(stop.frames[0]) : null;
     if (stop.description) {
       this._hooks.layout.toast(stop.description, { duration: 4000 });
+    } else if (this.outside) {
+      const where =
+        index < 0
+          ? `Stopped outside the notebook, in ${this.outside}.`
+          : `Stopped in ${this.outside}, called from the marked line.`;
+      this._hooks.layout.toast(`${where} Out goes back.`, { duration: 5000 });
     }
     this._showFrame();
     this._hooks.stopped(this, stop);
@@ -442,6 +466,7 @@ export class NotebookDebugger {
   }
 
   private _onContinued(): void {
+    this.outside = null;
     this._setCurrent(null, 0);
     if (this._stopValueCell) {
       this._setValues(this._stopValueCell, []);
@@ -664,6 +689,26 @@ export class NotebookDebugger {
     }
     const langs = (s.valueLanguages ?? []).map(l => l.toLowerCase());
     return !langs.length || langs.includes(this.language);
+  }
+
+  /**
+   * Whether values beside lines are shown in this notebook now: during a
+   * debug session (any kernel), or without one where the kernel offers
+   * them and the layout and settings allow it (IMobileDebugger.showsValues).
+   */
+  showsValues(): boolean {
+    if (!this._hooks.settings().inlineValues) {
+      return false;
+    }
+    if (this.state !== 'off') {
+      return true;
+    }
+    return !!this.support?.inlineValues && this._valuesAllowed();
+  }
+
+  /** Values are no longer shown (settings or layout changed): take them away. */
+  hideValues(): void {
+    this._clearAllValues();
   }
 
   /** For IMobileDebugger.inlineValues: ask now, whatever is on screen. */

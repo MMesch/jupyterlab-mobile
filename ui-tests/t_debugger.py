@@ -278,6 +278,48 @@ with phone() as pg:
     pg.wait_for_timeout(500)
     check("no page errors (inline)", not errors(pg), errors(pg)[:3])
 
+# ---- a step into code outside the notebook (issue #7): helper.py next to it.
+# (A stop with no frame in any cell, as with xeus-python in JupyterLite, is
+# stepped out of automatically: test/debugger/stops.test.ts.)
+with phone() as pg:
+    open_nb(pg, "debug_outside.ipynb", "dbg-outside")
+    tap_action(pg, "debug")
+    pg.wait_for_selector(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-gutter", timeout=20000)
+    settle(pg)
+    tap_line_number(pg, 0, 2)
+    pg.wait_for_timeout(500)
+    run_cell(pg, 0)
+    stopped = wait_current(pg, "x = helper")
+    check("outside: stops at the breakpoint", stopped, current(pg))
+    pg.evaluate("document.querySelectorAll('.jpm-toast').forEach(t => t.remove())")
+    tap_action(pg, "dbg-in")
+    try:
+        pg.wait_for_function("[...document.querySelectorAll('.jpm-toast')].some(t => t.textContent.includes('helper.py'))", timeout=30000)
+    except Exception:
+        pass
+    toast = pg.evaluate("[...document.querySelectorAll('.jpm-toast')].map(t => t.textContent).join(' | ')")
+    check("outside: Step into helper.double says where it stopped", "helper.py:5" in toast and "Out goes back" in toast, toast)
+    check("outside: the calling line stays marked in the cell", current(pg) == [0, "x = helper.double(21)"], current(pg))
+    btn = lambda a: pg.evaluate(f"document.querySelector('#jpm-cellbar button[data-action={a}]')?.className || ''")
+    check("outside: Out becomes the main action", "jpm-primary" in btn("dbg-out") and "jpm-primary" not in btn("dbg-continue"),
+          [btn("dbg-out"), btn("dbg-continue")])
+    shot(pg, "debugger_outside")
+    tap_action(pg, "dbg-out")
+    try:
+        pg.wait_for_function("document.querySelector('#jpm-cellbar button[data-action=dbg-continue]')?.classList.contains('jpm-primary')", timeout=20000)
+        back = True
+    except Exception:
+        back = False
+    check("outside: Out comes back to the cell, Continue is the main action again", back and current(pg) and current(pg)[0] == 0, current(pg))
+    tap_action(pg, "dbg-continue")
+    try:
+        pg.wait_for_function(f"{cell_node(0)}.querySelector('.jp-OutputArea-output')?.textContent.includes('43')", timeout=20000)
+        done = True
+    except Exception:
+        done = False
+    check("outside: Continue finishes the cell", done)
+    check("no page errors (outside)", not errors(pg), errors(pg)[:3])
+
 # ---- inlineValues without a session (issue #2)
 with phone() as pg:
     open_nb(pg, "debug_inline_always.ipynb", "dbg-inline-always")
@@ -337,6 +379,8 @@ with phone(width=1280, height=800) as pg:
     v = desktop_values(pg, "debug_inline_always.ipynb", "dbg-desktop-values")
     check("desktop: no mobile layout here", not pg.evaluate("document.body.classList.contains('jp-mod-mobile')"))
     check("desktop: values beside lines for a kernel that offers them without a session", len(v) == 3, v)
+    check("desktop: the notebook says values are shown (jpm-mod-values, issue #6)",
+          pg.evaluate("window.jupyterapp.shell.currentWidget.hasClass('jpm-mod-values')"))
     check("desktop: no gutter, no Debug button of ours",
           pg.locator(".jpm-dbg-gutter").count() == 0
           and pg.evaluate("[...document.querySelectorAll('[data-action=\"debug\"]')].filter(e => e.offsetParent).length") == 0)
@@ -355,6 +399,8 @@ with phone(width=1280, height=800) as pg:
 with phone(width=1280, height=800) as pg:
     v = desktop_values(pg, "debug_inline.ipynb", "dbg-desktop-session-only")
     check("desktop: a kernel with values only during a session shows none", v == [], v)
+    check("…and the notebook says so (no jpm-mod-values)",
+          not pg.evaluate("window.jupyterapp.shell.currentWidget.hasClass('jpm-mod-values')"))
 
 write_setting("jupyterlab-mobile:debugger", {"valueLanguages": ["purescript"]})
 with phone(width=1280, height=800) as pg:
@@ -364,6 +410,8 @@ write_setting("jupyterlab-mobile:debugger", {"desktopValues": False})
 with phone(width=1280, height=800) as pg:
     v = desktop_values(pg, "debug_inline_always.ipynb", "dbg-desktop-off")
     check("desktopValues off: none on desktop", v == [], v)
+    check("desktopValues off: no jpm-mod-values",
+          not pg.evaluate("window.jupyterapp.shell.currentWidget.hasClass('jpm-mod-values')"))
 write_setting("jupyterlab-mobile:debugger", {})
 
 print(f"{sum(res)}/{len(res)} passed")

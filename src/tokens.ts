@@ -260,6 +260,11 @@ export interface IMobileDebugger {
    * with the debugger off for kernels that announce values without a
    * session. Null when the kernel has none. */
   inlineValues(panel: any, cell: any): Promise<IMobileInlineValue[] | null>;
+  /** Whether this plugin shows values beside lines in this notebook now
+   * (layout, settings, kernel, debugger state). A kernel's own extension
+   * that draws values can step aside while this is true. */
+  showsValues(panel: any): boolean;
+  readonly showsValuesChanged: ISignal<IMobileDebugger, { panel: any; shows: boolean }>;
 }
 
 export const IMobileDebugger = new Token<IMobileDebugger>(

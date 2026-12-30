@@ -2,11 +2,19 @@
 
 ## Unreleased
 
-- Nothing moves when a cell is selected: Run stays at the right edge of the cell row, with Edit and ⋯
-  appearing to its left; markdown cells keep their top-right corner free, so their buttons never cover
-  text, and look like a code cell's. Selection no longer adds a second frame around rendered markdown
-  or heading anchors (¶). Text output wraps at spaces instead of inside numbers. New suite
-  `t_stability.py` measures every cell, button and bar before and after each step.
+* **Nothing moves when a cell is selected.** Run stays at the right edge of
+  the cell row, with Edit and ⋯ appearing to its left; markdown cells keep
+  their top-right corner free, so their buttons never cover text, and look
+  like a code cell's. Selection no longer adds a second frame around
+  rendered markdown or heading anchors (¶). Text output wraps at spaces
+  instead of inside numbers. New suite `t_stability.py` measures every
+  cell, button and bar before and after each step.
+* **Debugger: stops outside the notebook** (#7). A note says where the
+  debugger stopped and Out becomes the main action; a step that leaves
+  every cell is stepped out of automatically (`stepOutOfLibraries`).
+* **Debugger: `showsValues(panel)`, `showsValuesChanged` and the
+  `jpm-mod-values` class** (#6), so a kernel's own extension can hide its
+  value hints while this plugin shows values.
 
 * **Removed: run plans.** Planning runs from cell dependencies, and showing
   it (the ↑/↓/+N counts on Run buttons, "out of date" marks, the flash on

@@ -27,6 +27,7 @@ const DEFAULTS: IDebuggerSettings & { enabled: boolean } = {
   inlineValues: true,
   desktopValues: true,
   valueLanguages: [],
+  stepOutOfLibraries: true,
   stopOnErrors: false,
   maxTextLength: 40,
   requestTimeout: 10000
@@ -47,6 +48,9 @@ class MobileDebugger implements IMobileDebugger {
   readonly stopped: Signal<IMobileDebugger, { panel: any; stop: IMobileDebuggerStop }> =
     new Signal(this);
   readonly continued: Signal<IMobileDebugger, { panel: any }> = new Signal(this);
+  readonly showsValuesChanged: Signal<IMobileDebugger, { panel: any; shows: boolean }> =
+    new Signal(this);
+  private _shows = new WeakMap<NotebookPanel, boolean>();
   readonly controllers = new Map<NotebookPanel, NotebookDebugger>();
   private _lastState = new WeakMap<NotebookPanel, MobileDebuggerState>();
   settings = { ...DEFAULTS };
@@ -79,6 +83,28 @@ class MobileDebugger implements IMobileDebugger {
     return this.controllers.get(panel)?.state ?? 'off';
   }
 
+  showsValues(panel: any): boolean {
+    const c = panel instanceof NotebookPanel ? this.get(panel) : null;
+    return !!c?.showsValues();
+  }
+
+  /** Emit showsValuesChanged where the answer changed (and take values away
+   * where they are no longer shown). */
+  checkShows(): void {
+    for (const c of this.controllers.values()) {
+      const shows = c.showsValues();
+      // For CSS: a kernel's own extension can hide its hints under this.
+      c.panel.toggleClass('jpm-mod-values', shows);
+      if ((this._shows.get(c.panel) ?? false) !== shows) {
+        this._shows.set(c.panel, shows);
+        if (!shows) {
+          c.hideValues();
+        }
+        this.showsValuesChanged.emit({ panel: c.panel, shows });
+      }
+    }
+  }
+
   async inlineValues(panel: any, cell: any): Promise<IMobileInlineValue[] | null> {
     const c = panel instanceof NotebookPanel ? this.get(panel) : null;
     return c ? c.valuesFor(cell) : null;
@@ -90,6 +116,7 @@ class MobileDebugger implements IMobileDebugger {
       this._lastState.set(ctl.panel, state);
       this.stateChanged.emit({ panel: ctl.panel, state });
     }
+    this.checkShows();
     this._layout.refresh();
   }
 
@@ -158,6 +185,7 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         .then(s => {
           const apply = () => {
             dbg.settings = { ...DEFAULTS, ...(s.composite as any) };
+            dbg.checkShows();
             layout.refresh();
           };
           apply();
@@ -223,11 +251,13 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         if (!c || c.state !== 'stopped') {
           return null;
         }
+        // Stopped outside the notebook: Out is the way back.
+        const outside = !!c.outside;
         return [
-          { id: 'dbg-continue', label: 'Continue', icon: runIcon, primary: true, execute: () => void c.step('continue') },
+          { id: 'dbg-continue', label: 'Continue', icon: runIcon, primary: !outside, execute: () => void c.step('continue') },
           { id: 'dbg-over', label: 'Over', icon: stepOverIcon, caption: 'Step over', execute: () => void c.step('next') },
           { id: 'dbg-in', label: 'Into', icon: stepIntoIcon, caption: 'Step in', execute: () => void c.step('stepIn') },
-          { id: 'dbg-out', label: 'Out', icon: stepOutIcon, caption: 'Step out', execute: () => void c.step('stepOut') },
+          { id: 'dbg-out', label: 'Out', icon: stepOutIcon, caption: 'Step out', primary: outside, execute: () => void c.step('stepOut') },
           {
             id: 'dbg-vars',
             label: 'Variables',
@@ -258,8 +288,9 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
 
     layout.activeChanged.connect((_, active) => {
       if (!active) {
-        void dbg.layoutEnded();
+        void dbg.layoutEnded().then(() => dbg.checkShows());
       } else {
+        dbg.checkShows();
         layout.refresh();
       }
     });

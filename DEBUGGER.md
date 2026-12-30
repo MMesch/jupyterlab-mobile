@@ -151,8 +151,19 @@ truth.
   source with `hashMethod` and `hashSeed` (Murmur2, 32-bit, as in
   `debugInfo`), and compares `tmpFilePrefix + hash + tmpFileSuffix`. This
   is done only on that miss, and the result is cached by source.
-- A frame outside the notebook (a library) is shown in the call stack
-  without a highlight.
+- A frame outside the notebook (a library, another module) is shown in the
+  call stack without a highlight. The current line is the topmost frame
+  that is in a cell; when that isn't the top frame, a short note says where
+  the debugger is ("Stopped in helper.py:5, called from the marked line")
+  and Out becomes the main action of the step bar.
+- **A step that stops with no frame in any cell** (xeus-python 1.0 in
+  JupyterLite steps from top-level code into traitlets, issue #7): the
+  client sends `stepOut` again, up to 10 times in a row, until a cell frame
+  is back (setting `stepOutOfLibraries`, default on). Only after a step,
+  never at a breakpoint or an exception. If it is still outside, or the
+  setting is off, the note says "Stopped outside the notebook, in
+  traitlets.py:702", Out is the main action, and the Variables sheet shows
+  that frame.
 
 ### Stopping
 
@@ -407,8 +418,10 @@ src/debugger/
   ui/            step bar, gutter (line numbers, breakpoints, current line,
                  inline values as CodeMirror decorations), variables sheet
   plugin.ts      jupyterlab-mobile:debugger (IMobileLayout, INotebookTracker)
-schema/debugger.json   settings: enabled, stopOnErrors, inlineValues, maxTextLength
-test/debugger/   Node unit tests (session, hash vs. Python's, values)
+  stops.ts       stops outside the notebook: which frame, where, when to step out
+schema/debugger.json   settings: enabled, inlineValues, desktopValues, valueLanguages,
+                       stepOutOfLibraries, stopOnErrors, maxTextLength, requestTimeout
+test/debugger/   Node unit tests (session, hash vs. Python's, values, stops)
 ```
 
 ## 7. Works with the rest
@@ -429,6 +442,17 @@ test/debugger/   Node unit tests (session, hash vs. Python's, values)
     ask for values after its own runs, and pause its scheduling while
     stopped (issue #4). `inlineValues(cell)` also works with the debugger
     off, for kernels that announce values without a session.
+- **A kernel's own extension that draws values beside lines** (qurio, issue
+  #6) can step aside while this plugin shows them:
+  - `IMobileDebugger.showsValues(panel)` and the signal `showsValuesChanged`
+    `{panel, shows}` say whether values are shown in that notebook now
+    (layout, `inlineValues`, `desktopValues`, `valueLanguages`, the kernel's
+    support and the debugger's state).
+  - For CSS, the notebook panel has the class `jpm-mod-values` at the same
+    times, before any value has arrived, so nothing shows twice or
+    flickers: `.jp-NotebookPanel.jpm-mod-values .my-hint { display: none }`.
+  - The values themselves are `.jpm-dbg-value` elements; that class name is
+    stable too.
 - **JupyterLab's own debugger:** both talk to the same kernel-side
   debugger, which has one set of breakpoints, so they shouldn't both be on
   for one notebook. If JupyterLab's debugger is already started for the
