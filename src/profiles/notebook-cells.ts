@@ -1,13 +1,9 @@
 import { Cell, CodeCell, ICellModel } from '@jupyterlab/cells';
 import { Notebook, NotebookActions, NotebookPanel } from '@jupyterlab/notebook';
-import {
-  LabIcon,
-  checkIcon,
-  editIcon,
-  ellipsesIcon,
-  runIcon,
-  stopIcon
-} from '@jupyterlab/ui-components';
+import { LabIcon, ellipsesIcon, runIcon, stopIcon } from '@jupyterlab/ui-components';
+import { CodeMirrorEditor } from '@jupyterlab/codemirror';
+import { Compartment } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { CommandRegistry } from '@lumino/commands';
 import { IMobileLayout } from '../tokens';
 import { CellToolbarItems } from './notebook-toolbars';
@@ -21,6 +17,14 @@ export const autorunIcon = new LabIcon({
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g class="jp-icon3" fill="#616161"><path d="M8.5 3v9.5l7.5-4.75z"/><path d="M4.6 14.2 12 19.4l7.4-5.2-1.2-1.6L12 17l-6.2-4.4z"/></g></svg>'
 });
 
+/** Step through a cell: a bar, then a play triangle (shown on Run while the
+ * debugger is on). */
+export const stepCellIcon = new LabIcon({
+  name: 'jupyterlab-mobile:step-cell',
+  svgstr:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g class="jp-icon3" fill="#616161"><path d="M5 5h2.6v14H5z"/><path d="M10 5v14l9-7z"/></g></svg>'
+});
+
 export interface INotebookMobileOptions {
   commands: CommandRegistry;
   layout: IMobileLayout;
@@ -30,12 +34,18 @@ export interface INotebookMobileOptions {
   openCellSheet: () => void;
   /** Called when Autorun is switched on or off for a notebook. */
   onAutorunChanged: () => void;
+  /** Called when a notebook switches between reading and editing. */
+  onEditingChanged: (panel: NotebookPanel, on: boolean) => void;
 }
 
 /**
  * Notebook-specific mobile behaviour:
- * - a row of actions on each cell (Run on every code cell; Edit/Done and ⋯
- *   on the active cell; buttons other extensions add);
+ * - reading and editing: a notebook is read until Edit is turned on.
+ *   While reading, a tap selects nothing and opens nothing (a name still
+ *   shows its type); while editing, a tap opens the cell for typing and the
+ *   cell being edited shows ⋯ for its actions;
+ * - a row on each cell: Run on every code cell (|▶ "step through" while
+ *   the debugger is on), buttons other extensions add, and ⋯ while editing;
  * - Autorun: code cells run in notebook order as they scroll into the
  *   upper part of the screen, paced so they can be followed.
  */
@@ -43,6 +53,9 @@ export class NotebookMobile {
   private _panel: NotebookPanel | null = null;
   private _heads = new WeakMap<Cell, HTMLElement>();
   private _autorun = new WeakSet<NotebookPanel>();
+  /** Notebooks in editing (the Edit toggle); the others are being read. */
+  private _editing = new WeakSet<NotebookPanel>();
+  private _decided = new WeakSet<NotebookPanel>();
   /** Cell models executed since the kernel (re)started, per notebook. */
   private _executed = new WeakMap<NotebookPanel, WeakSet<ICellModel>>();
   private _watched = new WeakSet<NotebookPanel>();
@@ -64,6 +77,40 @@ export class NotebookMobile {
 
   get panel(): NotebookPanel | null {
     return this._panel;
+  }
+
+  isEditing(panel: NotebookPanel | null = this._panel): boolean {
+    return !!panel && this._editing.has(panel);
+  }
+
+  /**
+   * Edit on: a tap opens a cell for typing, and the cell being edited shows
+   * ⋯. Edit off: back to reading; the keyboard closes and nothing is
+   * selected.
+   */
+  setEditing(on: boolean, panel: NotebookPanel | null = this._panel): void {
+    if (!panel) {
+      return;
+    }
+    if (on) {
+      this._editing.add(panel);
+    } else {
+      this._editing.delete(panel);
+      if (panel.content.mode === 'edit') {
+        panel.content.mode = 'command';
+      }
+      const focused = document.activeElement as HTMLElement | null;
+      if (focused && panel.node.contains(focused)) {
+        focused.blur();
+      }
+    }
+    panel.toggleClass('jpm-mod-reading', !on);
+    panel.toggleClass('jpm-mod-editing', on);
+    for (const cell of panel.content.widgets) {
+      this._applyEditable(cell);
+    }
+    this._opts.onEditingChanged(panel, on);
+    this._refreshExtras();
   }
 
   isAutorun(panel: NotebookPanel | null = this._panel): boolean {
@@ -88,6 +135,8 @@ export class NotebookMobile {
     outer.addEventListener('touchstart', this._onTouchStart, { passive: true });
     outer.addEventListener('touchmove', this._onTouchMove, { passive: true });
     outer.addEventListener('wheel', this._onWheel, { passive: true });
+    panel.content.node.addEventListener('click', this._onFooterClick, true);
+    panel.content.node.addEventListener('mousedown', this._onFooterPress, true);
     this._lastTop = outer.scrollTop;
     if (!this._watched.has(panel)) {
       this._watched.add(panel);
@@ -102,6 +151,18 @@ export class NotebookMobile {
         }
       });
       panel.sessionContext.kernelChanged.connect(reset);
+    }
+    this.setEditing(this._editing.has(panel), panel);
+    if (!this._decided.has(panel)) {
+      // Once its content is in: a new or empty notebook starts in editing;
+      // any other is read.
+      this._decided.add(panel);
+      void panel.context.ready.then(() => {
+        const blank = panel.content.widgets.every(c => !c.model.sharedModel.getSource().trim());
+        if (blank && !panel.isDisposed && this._decided.has(panel)) {
+          this.setEditing(true, panel);
+        }
+      });
     }
     this._ensureHeads();
     this._scheduleCheck();
@@ -124,7 +185,10 @@ export class NotebookMobile {
     outer.removeEventListener('touchstart', this._onTouchStart);
     outer.removeEventListener('touchmove', this._onTouchMove);
     outer.removeEventListener('wheel', this._onWheel);
+    panel.content.node.removeEventListener('click', this._onFooterClick, true);
+    panel.content.node.removeEventListener('mousedown', this._onFooterPress, true);
     this._charge = 0;
+    this._hideChips();
     this._panel = null;
   }
 
@@ -144,6 +208,10 @@ export class NotebookMobile {
       cell.node.classList.remove('jpm-has-head');
     }
     panel.node.querySelectorAll('.jpm-cellhead').forEach(h => h.remove());
+    panel.removeClass('jpm-mod-reading');
+    panel.removeClass('jpm-mod-editing');
+    this._decided.delete(panel);
+    this._editing.delete(panel);
   }
 
   // ------------------------------------------------------------ cell rows
@@ -226,7 +294,12 @@ export class NotebookMobile {
       if (!slot) {
         continue;
       }
-      const { shown } = actions.buttonsFor(cell === active);
+      // Reading: on every code cell, beside Run. Editing: on the cell being
+      // edited, like JupyterLab's cell toolbar.
+      const editing = this._editing.has(panel);
+      const { shown } = actions.buttonsFor(
+        editing ? cell === active : cell instanceof CodeCell
+      );
       const states = shown.map(b => ({
         b,
         label: actions.label(b),
@@ -292,12 +365,14 @@ export class NotebookMobile {
     };
 
     if (cell instanceof CodeCell) {
-      btn('jpm-cellbtn-run', 'Run this cell', [
+      btn('jpm-cellbtn-run', this._runLabel(), [
         [runIcon, 'jpm-i-run'],
+        [stepCellIcon, 'jpm-i-step'],
         [stopIcon, 'jpm-i-stop']
       ]).addEventListener('click', () => this._runCell(cell));
       cell.model.stateChanged.connect((_, args) => {
         if (args.name === 'executionState') {
+          this._scheduleChips();
           head.classList.toggle(
             'jpm-mod-running',
             (args.newValue as unknown) === 'running'
@@ -312,10 +387,6 @@ export class NotebookMobile {
     const extra = document.createElement('span');
     extra.className = 'jpm-cellhead-extra';
     head.appendChild(extra);
-    btn('jpm-cellbtn-edit', 'Edit this cell', [
-      [editIcon, 'jpm-i-edit'],
-      [checkIcon, 'jpm-i-done']
-    ]).addEventListener('click', () => this._editCell(cell));
     btn('jpm-cellbtn-more', 'Cell actions', [
       [ellipsesIcon, 'jpm-i-more']
     ]).addEventListener('click', () => {
@@ -325,7 +396,119 @@ export class NotebookMobile {
 
     cell.node.appendChild(head);
     cell.node.classList.add('jpm-has-head');
+    this._watchTaps(cell);
+    void cell.ready.then(() => this._applyEditable(cell));
     return head;
+  }
+
+  /**
+   * "Click to add a cell" (shown while editing): add the cell and focus it
+   * in the tap itself, since iOS opens the keyboard only for a focus made
+   * inside the tap handler (JupyterLab focuses it a moment later).
+   */
+  private _onFooterClick = (e: MouseEvent): void => {
+    const panel = this._panel;
+    if (!panel || !(e.target as HTMLElement).closest?.('.jp-Notebook-footer')) {
+      return;
+    }
+    e.stopPropagation();
+    e.preventDefault();
+    const nb = panel.content;
+    if (nb.widgets.length) {
+      nb.activeCellIndex = nb.widgets.length - 1;
+    }
+    void this._opts.commands.execute('notebook:insert-cell-below');
+    void this._opts.commands.execute('notebook:enter-edit-mode');
+    const focus = () => nb.activeCell?.editor?.focus();
+    focus();
+    // The new cell may be attached a frame later (windowed notebook).
+    requestAnimationFrame(() => {
+      if (!nb.activeCell?.node.contains(document.activeElement)) {
+        focus();
+      }
+    });
+  };
+
+  /** The footer shouldn't take the focus on press (it would keep it). */
+  private _onFooterPress = (e: MouseEvent): void => {
+    if ((e.target as HTMLElement).closest?.('.jp-Notebook-footer')) {
+      e.preventDefault();
+    }
+  };
+
+  private _tapsWatched = new WeakSet<Cell>();
+  private _editableSlots = new WeakMap<EditorView, Compartment>();
+
+  /**
+   * Reading: cell editors can't take focus, so a tap never opens the
+   * keyboard (text can still be selected, and a name still shows its type).
+   */
+  private _applyEditable(cell: Cell): void {
+    const editor = cell.editor;
+    if (!(editor instanceof CodeMirrorEditor) || !this._panel) {
+      return;
+    }
+    const on = this._editing.has(this._panel);
+    const view = editor.editor;
+    let slot = this._editableSlots.get(view);
+    if (!slot) {
+      slot = new Compartment();
+      this._editableSlots.set(view, slot);
+      editor.injectExtension(slot.of(EditorView.editable.of(on)));
+    } else {
+      view.dispatch({ effects: slot.reconfigure(EditorView.editable.of(on)) });
+    }
+  }
+
+  /**
+   * Reading: a press on a cell doesn't reach the notebook, so it selects
+   * nothing, and a double tap doesn't open markdown. (Its own content, such
+   * as a link, a widget or a line number for a breakpoint, still gets it.)
+   * Editing: a tap on rendered markdown opens its source.
+   */
+  private _watchTaps(cell: Cell): void {
+    if (this._tapsWatched.has(cell)) {
+      return;
+    }
+    this._tapsWatched.add(cell);
+    const reading = () => !!this._panel && !this._editing.has(this._panel);
+    const stop = (e: Event) => {
+      if (reading()) {
+        e.stopPropagation();
+      }
+    };
+    cell.node.addEventListener('mousedown', e => {
+      stop(e);
+      // A read-only editor can still take focus (and the notebook would
+      // select its cell): not while reading.
+      if (reading() && (e.target as HTMLElement).closest?.('.cm-content')) {
+        e.preventDefault();
+      }
+    });
+    cell.node.addEventListener('pointerdown', stop);
+    cell.node.addEventListener('dblclick', stop);
+    cell.node.addEventListener('focusin', stop);
+    cell.node.addEventListener('click', e => {
+      if (reading() || cell instanceof CodeCell || cell.model.type === 'raw') {
+        return;
+      }
+      const t = e.target as HTMLElement;
+      if (t.closest('.jpm-cellhead, a, button, input')) {
+        return;
+      }
+      const md = cell as any;
+      if (md.rendered === true) {
+        this._activate(cell);
+        md.rendered = false;
+        void this._opts.commands.execute('notebook:enter-edit-mode');
+        cell.editor?.focus();
+      }
+    });
+  }
+
+  /** Run's label: "Step through this cell" while the debugger is on. */
+  private _runLabel(): string {
+    return this._panel?.hasClass('jpm-mod-debugging') ? 'Step through this cell' : 'Run this cell';
   }
 
   /** Make a cell the active one without scrolling the notebook. */
@@ -358,26 +541,16 @@ export class NotebookMobile {
     if (this._activate(cell)) {
       const nb = panel.content;
       const top = nb.outerNode.scrollTop;
-      void this._opts.commands.execute('notebook:run-cell').then(() => {
+      // While the debugger is on, Run steps through the cell from its first
+      // line (the debugger plugin's command).
+      const step =
+        panel.hasClass('jpm-mod-debugging') &&
+        this._opts.commands.hasCommand('mobile-debugger:step-cell');
+      void this._opts.commands.execute(step ? 'mobile-debugger:step-cell' : 'notebook:run-cell').then(() => {
         // "Run" stays put: keep the cell where the user's thumb is.
         nb.outerNode.scrollTop = top;
       });
     }
-  }
-
-  private _editCell(cell: Cell): void {
-    const nb = this._panel?.content;
-    if (!nb) {
-      return;
-    }
-    if (nb.mode === 'edit' && nb.activeCell === cell) {
-      void this._opts.commands.execute('notebook:enter-command-mode');
-      return;
-    }
-    this._activate(cell);
-    void this._opts.commands.execute('notebook:enter-edit-mode');
-    // Synchronous focus: iOS opens the keyboard only inside the tap handler.
-    cell.editor?.focus();
   }
 
   // ------------------------------------------------------------ autorun
@@ -442,6 +615,7 @@ export class NotebookMobile {
   }
 
   private _onScroll = (): void => {
+    this._scheduleChips();
     const user = Date.now() - this._programmaticScroll > 300;
     if (user) {
       this._opts.runner.noteUserScroll();
@@ -670,6 +844,118 @@ export class NotebookMobile {
         limit ? String(Math.min(1, this._charge / limit)) : '0'
       );
     }
+  }
+
+  // ------------------------------------------------------------ running chips
+
+  /**
+   * While a cell that is off screen runs (a dependency run by another
+   * extension, Run all far below, …), a small chip at the top or bottom edge
+   * of the notebook says so: "↑ Running 2 cells above". Tapping it scrolls
+   * there. It reads only the cells' own state, whoever runs them.
+   */
+  private _chips: { up: HTMLButtonElement; down: HTMLButtonElement } | null = null;
+  private _chipRaf = 0;
+
+  private _scheduleChips(): void {
+    if (!this._chipRaf) {
+      this._chipRaf = requestAnimationFrame(() => {
+        this._chipRaf = 0;
+        this._updateChips();
+      });
+    }
+  }
+
+  private _hideChips(): void {
+    if (this._chips) {
+      this._chips.up.hidden = true;
+      this._chips.down.hidden = true;
+    }
+  }
+
+  private _ensureChips(): { up: HTMLButtonElement; down: HTMLButtonElement } {
+    if (!this._chips) {
+      const make = (dir: 'up' | 'down') => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `jpm-runchip jpm-runchip-${dir}`;
+        b.hidden = true;
+        b.addEventListener('click', () => this._jumpToRunning(dir));
+        document.body.appendChild(b);
+        return b;
+      };
+      this._chips = { up: make('up'), down: make('down') };
+    }
+    return this._chips;
+  }
+
+  private _offscreenRunning(): { up: number[]; down: number[] } {
+    const out = { up: [] as number[], down: [] as number[] };
+    const panel = this._panel;
+    if (!panel || !panel.isVisible) {
+      return out;
+    }
+    const nb = panel.content;
+    const outer = nb.outerNode.getBoundingClientRect();
+    const bars = this._opts.layout.barsTop;
+    const bottom = bars > outer.top ? Math.min(outer.bottom, bars) : outer.bottom;
+    const first = nb.widgets.findIndex(c => c.node.isConnected);
+    nb.widgets.forEach((cell, i) => {
+      if (!(cell instanceof CodeCell) || cell.model.executionState !== 'running') {
+        return;
+      }
+      if (!cell.node.isConnected) {
+        (i < first ? out.up : out.down).push(i);
+        return;
+      }
+      const r = cell.node.getBoundingClientRect();
+      if (r.bottom <= outer.top + 4) {
+        out.up.push(i);
+      } else if (r.top >= bottom - 4) {
+        out.down.push(i);
+      }
+    });
+    return out;
+  }
+
+  private _updateChips(): void {
+    const panel = this._panel;
+    if (!panel || !this._opts.layout.isActive) {
+      this._hideChips();
+      return;
+    }
+    const { up, down } = this._offscreenRunning();
+    if (!up.length && !down.length && !this._chips) {
+      return;
+    }
+    const chips = this._ensureChips();
+    const outer = panel.content.outerNode.getBoundingClientRect();
+    const bars = this._opts.layout.barsTop;
+    const bottom = bars > outer.top ? Math.min(outer.bottom, bars) : outer.bottom;
+    const say = (n: number, where: string) =>
+      `Running ${n} cell${n > 1 ? 's' : ''} ${where}`;
+    chips.up.hidden = !up.length;
+    chips.down.hidden = !down.length;
+    if (up.length) {
+      chips.up.textContent = `↑ ${say(up.length, 'above')}`;
+      chips.up.style.top = `${Math.round(outer.top + 8)}px`;
+    }
+    if (down.length) {
+      chips.down.textContent = `↓ ${say(down.length, 'below')}`;
+      chips.down.style.top = `${Math.round(bottom - 8 - 32)}px`;
+    }
+  }
+
+  private _jumpToRunning(dir: 'up' | 'down'): void {
+    const panel = this._panel;
+    const list = this._offscreenRunning()[dir];
+    if (!panel || !list.length) {
+      return;
+    }
+    // The one running now is the first in notebook order.
+    const i = Math.min(...list);
+    this._programmaticScroll = Date.now();
+    void panel.content.scrollToItem(i, 'center').then(() => this._scheduleChips());
   }
 
   private _executedSet(panel: NotebookPanel): WeakSet<ICellModel> {

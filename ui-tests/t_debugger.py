@@ -72,6 +72,18 @@ def run_cell(pg, i):
     pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-CodeCell").nth(i).locator(".jpm-cellbtn-run").tap()
 
 
+def run_through(pg, i):
+    """With Debug on, |▶ stops on the first line: continue until the cell ends."""
+    run_cell(pg, i)
+    for _ in range(5):
+        try:
+            pg.wait_for_selector('#jpm-cellbar button[data-action="dbg-continue"]', timeout=8000)
+        except Exception:
+            return
+        tap_action(pg, "dbg-continue")
+        pg.wait_for_timeout(800)
+
+
 def current(pg):
     return pg.evaluate("""(() => {
         const el = document.querySelector('.jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-current');
@@ -141,9 +153,35 @@ def debugger_scenario(pg, label, shots, full=True):
     if shots:
         shot(pg, f"debugger_{label}_breakpoint")
 
+    run = pg.evaluate(f"""(() => {{ const b = {cell_node(1)}.querySelector('.jpm-cellbtn-run');
+        return [b.getAttribute('aria-label'), getComputedStyle(b.querySelector('.jpm-i-step')).display, getComputedStyle(b.querySelector('.jpm-i-run')).display]; }})()""")
+    check(f"{label}: with Debug on, Run shows |▶ (step through)", run[0] == "Step through this cell" and run[1] != "none" and run[2] == "none", run)
+    if not full:
+        # xeus-python 0.19.0 deadlocks on a second stop (JupyterLab's own
+        # debugger sends concurrent requests; fixed in 0.19.2): take the
+        # breakpoint away again and check the first-line stop alone.
+        tap_line_number(pg, 1, 2)
+        pg.wait_for_timeout(500)
     run_cell(pg, 1)
+    first = wait_current(pg, "a = 1")
+    check(f"{label}: |▶ stops on the cell's first line", first and current(pg)[0] == 1, current(pg))
+    bps_now = pg.evaluate(f"{cell_node(1)}.querySelectorAll('.jpm-dbg-bp').length")
+    check(f"{label}: …without adding a breakpoint of yours", bps_now == (1 if full else 0), bps_now)
+    if not full:
+        tap_action(pg, "dbg-continue")
+        try:
+            pg.wait_for_function("window.jupyterapp.shell.currentWidget.content.widgets[1].model.executionCount", timeout=20000)
+            done = True
+        except Exception:
+            done = False
+        check(f"{label}: continue finishes the cell", done and current(pg) is None)
+        tap_action(pg, "debug")
+        pg.wait_for_timeout(800)
+        check(f"{label}: no page errors", not errors(pg), errors(pg)[:3])
+        return
+    tap_action(pg, "dbg-continue")
     stopped = wait_current(pg, "b = a + 41")
-    check(f"{label}: run stops at the breakpoint, current line highlighted", stopped, current(pg))
+    check(f"{label}: Continue stops at the breakpoint, current line highlighted", stopped, current(pg))
     check(f"{label}: step bar replaces the notebook bar",
           has_action(pg, "dbg-continue") and has_action(pg, "dbg-over") and not has_action(pg, "debug"))
     pg.wait_for_timeout(1200)
@@ -254,7 +292,7 @@ with phone() as pg:
     tap_action(pg, "debug")
     pg.wait_for_selector(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-gutter", timeout=20000)
     settle(pg)
-    run_cell(pg, 0)
+    run_through(pg, 0)
     try:
         pg.wait_for_function(f"{cell_node(0)}.querySelectorAll('.jpm-dbg-value').length >= 3", timeout=20000)
     except Exception:
@@ -290,6 +328,8 @@ with phone() as pg:
     tap_line_number(pg, 0, 2)
     pg.wait_for_timeout(500)
     run_cell(pg, 0)
+    check("outside: |▶ stops on the first line", wait_current(pg, "import helper"), current(pg))
+    tap_action(pg, "dbg-continue")
     stopped = wait_current(pg, "x = helper")
     check("outside: stops at the breakpoint", stopped, current(pg))
     tap_action(pg, "dbg-in")

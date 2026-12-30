@@ -93,15 +93,14 @@ with phone() as pg:
     pg.wait_for_timeout(600)
 
     # ---- editing: keyboard bar
-    pg.evaluate("window.jupyterapp.shell.currentWidget.content.activeCellIndex = 1")
-    pg.wait_for_timeout(300)
     head_before = pg.evaluate(HEADER)
-    pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-edit").tap()
+    set_edit(pg, True)
+    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-CodeCell").nth(0).locator(".cm-content").tap()
     pg.wait_for_timeout(800)
     shot(pg, "screens_editing")
     head_edit = pg.evaluate(HEADER)
     check("header: nothing moves when editing starts", not moved(head_before, head_edit), moved(head_before, head_edit))
-    pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-edit").tap()
+    pg.locator('.jpm-key', has_text="Esc").dispatch_event("pointerdown")
     pg.wait_for_timeout(600)
 
     # ---- sheets
@@ -109,6 +108,7 @@ with phone() as pg:
     pg.wait_for_timeout(600)
     shot(pg, "screens_cell_sheet")
     pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+    set_edit(pg, False)
     pg.locator('#jpm-nav [data-target="more"]').tap()
     pg.wait_for_timeout(600)
     shot(pg, "screens_more_sheet")
@@ -144,6 +144,35 @@ with phone() as pg:
     check("no page errors", not errors(pg), errors(pg)[:3])
 
 write_setting("jupyterlab-mobile:plugin", {})
+
+# ---- a cell running off screen: a chip at the edge says so; tap goes there
+with phone() as pg:
+    open_nb(pg, "autorun.ipynb", "screens-chip")
+    # Run the last code cell (far below) without scrolling, as another
+    # extension running a dependency would.
+    pg.evaluate("""(() => { const p = window.jupyterapp.shell.currentWidget; const cells = p.content.widgets;
+      const c = [...cells].reverse().find(c => c.model.type === 'code');
+      c.model.sharedModel.setSource('import time; time.sleep(3); print("done")');
+      window.__chipCell = cells.indexOf(c);
+      void c.constructor.execute(c, p.sessionContext); })()""")
+    try:
+        pg.wait_for_selector(".jpm-runchip-down:not([hidden])", timeout=8000)
+        chip = pg.evaluate("document.querySelector('.jpm-runchip-down').textContent")
+    except Exception:
+        chip = None
+    shot(pg, "screens_running_chip")
+    check("a cell running below the screen shows a chip at the bottom edge", chip and "Running 1 cell below" in chip, chip)
+    geo = pg.evaluate("""(() => { const c = document.querySelector('.jpm-runchip-down').getBoundingClientRect();
+      const bar = document.querySelector('#jpm-cellbar').getBoundingClientRect(); return [Math.round(c.bottom), Math.round(bar.top)]; })()""")
+    check("…just above the bars", geo[0] <= geo[1] and geo[1] - geo[0] <= 16, geo)
+    pg.locator(".jpm-runchip-down").tap()
+    pg.wait_for_timeout(1200)
+    seen = pg.evaluate("""(() => { const p = window.jupyterapp.shell.currentWidget; const c = p.content.widgets[window.__chipCell];
+      const r = c.node.getBoundingClientRect(); const o = p.content.outerNode.getBoundingClientRect();
+      return c.node.isConnected && r.top < o.bottom && r.bottom > o.top; })()""")
+    check("tapping the chip scrolls to the running cell, and the chip goes", seen and pg.locator(".jpm-runchip:not([hidden])").count() == 0, seen)
+    pg.wait_for_timeout(3500)
+    check("no page errors (chip)", not errors(pg), errors(pg)[:3])
 
 # ---- the debugger: drawer, step bar
 with phone() as pg:

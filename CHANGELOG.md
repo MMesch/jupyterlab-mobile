@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+* **Inbox:** JupyterLab's notifications that wait for an answer (a tour's
+  prompt, news) sit behind a bell in the bottom bar, next to More, with a
+  quiet count (no red, no motion), instead of over the cells or in More.
+* **Reading and editing.** A notebook opens for reading: a tap selects
+  nothing and opens no keyboard, and no selection is drawn. One **Edit**
+  toggle in the notebook bar (instead of an Edit button on each cell and
+  Add cell in the bar) switches to editing, where a tap opens a cell for
+  typing, the cell being edited shows ⋯, and "Click to add a cell" adds
+  one. New or empty notebooks open in editing.
+* **Step through a cell:** while the debugger is on, ▶ shows |▶ and starts
+  the cell paused on its first line (a one-off stop, not one of your
+  breakpoints).
+* **Cells running off screen** show a small chip at the notebook's edge
+  ("↓ Running 1 cell below"); tap it to go there.
+* Tap-to-inspect works from the tap position, so it works while reading.
+* qurio is now **quiri** in the docs (#8).
 * **One place per action.** The Autorun pill in the header is gone (the
   notebook bar's button shows it's on). More no longer repeats the notebook
   bar (Run all, Restart & run, Interrupt, Autorun), the kernel chip (Change

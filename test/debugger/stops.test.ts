@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cellFrameIndex, placeOf, shouldStepOut } from '../../src/debugger/stops';
+import { cellFrameIndex, firstCodeLine, placeOf, shouldStepOut } from '../../src/debugger/stops';
 
 const cells = new Set(['/tmp/ipykernel_1/123.py']);
 const inCell = (p?: string) => !!p && cells.has(p);
@@ -31,4 +31,15 @@ test('shouldStepOut: only after steps, outside the notebook, a few times', () =>
   assert.equal(shouldStepOut('step', false, false, 0), false);
   assert.equal(shouldStepOut('step', false, true, 10), false);
   assert.equal(shouldStepOut('step', false, true, 2, 3), true);
+});
+
+test('firstCodeLine: skips blanks, comments and magics', () => {
+  assert.equal(firstCodeLine('a = 1\nb = 2'), 1);
+  assert.equal(firstCodeLine('\n# setup\n\nimport math\n'), 4);
+  assert.equal(firstCodeLine('%matplotlib inline\n!ls\nx = 1'), 3);
+  assert.equal(firstCodeLine('@decorator\ndef f():\n    pass'), 1);
+  assert.equal(firstCodeLine('-- a comment\nmain = pure unit', 'purescript'), 2);
+  assert.equal(firstCodeLine('// note\nlet x = 1;', 'javascript'), 2);
+  assert.equal(firstCodeLine('# only a comment'), 0);
+  assert.equal(firstCodeLine(''), 0);
 });

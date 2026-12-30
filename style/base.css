@@ -267,6 +267,19 @@ body.jp-mod-mobile .jp-DirListing-item {
   font-weight: 600;
 }
 
+/* The bell's count: quiet, not an alarm (no red, no motion). */
+.jpm-badge.jpm-badge-quiet {
+  background: var(--jp-layout-color3);
+  color: var(--jp-ui-font-color0);
+}
+
+.jpm-sheet-empty {
+  padding: 12px 24px 20px;
+  color: var(--jp-ui-font-color2);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
 .jpm-badge[hidden] {
   display: none !important;
 }
@@ -1298,19 +1311,19 @@ body.jp-mod-mobile:not(.jpm-mod-compact-prompts) .jp-Notebook .jp-CodeCell.jpm-h
   padding-top: 46px;
 }
 
-/* Run stays at the right edge; Edit, ⋯ and extra buttons appear to its
-   left on the active cell, so selecting a cell never moves Run. */
+/* Run stays at the right edge; ⋯ and extra buttons appear to its left, so
+   nothing moves Run. */
 body.jp-mod-mobile .jp-Notebook .jpm-cellhead .jpm-cellbtn-run {
   order: 99;
 }
 
 /* Every rendered markdown cell keeps its top-right corner free (text flows
-   around it), so the buttons that appear there on selection never cover
-   text and nothing reflows when they do. */
+   around it), so the ⋯ that appears there while editing never covers text
+   and nothing reflows when it does, or when Edit turns on. */
 body.jp-mod-mobile:not(.jpm-mod-md-buttons-bottom) .jp-Notebook .jp-MarkdownCell .jp-MarkdownOutput::before {
   content: '';
   float: right;
-  width: 98px;
+  width: 52px;
   height: 46px;
   margin: -8px -4px 0 6px;
 }
@@ -1344,10 +1357,45 @@ body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-CodeCell):not(.jp-mod-active) .
   display: none;
 }
 
-/* Edit and ⋯ only on the active cell; Run on every code cell. */
-body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-edit,
+/* ⋯ only on the cell being edited; Run on every code cell. */
 body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-more {
   display: none;
+}
+
+/* ------------------------------------------------ reading */
+
+/* Reading (Edit off): no ⋯, no markdown row, no selection drawn, no "Click
+   to add a cell". Nothing is selected by a tap anyway. */
+body.jp-mod-mobile .jpm-mod-reading .jpm-cellbtn-more,
+body.jp-mod-mobile .jpm-mod-reading .jp-Cell:not(.jp-CodeCell) .jpm-cellhead,
+body.jp-mod-mobile .jpm-mod-reading .jp-Notebook-footer {
+  display: none !important;
+}
+
+body.jp-mod-mobile .jpm-mod-reading .jp-Notebook .jp-Cell {
+  box-shadow: none !important;
+}
+
+body.jp-mod-mobile .jpm-mod-reading .jp-Notebook .jp-Collapser,
+body.jp-mod-mobile .jpm-mod-reading .jp-Notebook .jp-Collapser-child {
+  background: transparent !important;
+}
+
+body.jp-mod-mobile .jpm-mod-reading .jp-Notebook .jp-InputArea-editor {
+  border-color: var(--jp-cell-editor-border-color) !important;
+}
+
+/* While the debugger is on, Run shows |▶: it steps through the cell. */
+.jpm-cellbtn .jpm-i-step {
+  display: none;
+}
+
+body.jp-mod-mobile .jpm-mod-debugging .jpm-cellhead:not(.jpm-mod-running) .jpm-i-run {
+  display: none;
+}
+
+body.jp-mod-mobile .jpm-mod-debugging .jpm-cellhead:not(.jpm-mod-running) .jpm-i-step {
+  display: inline-flex;
 }
 
 .jpm-cellbtn {
@@ -1392,8 +1440,7 @@ body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-more {
   fill: white;
 }
 
-.jpm-cellbtn .jpm-i-stop,
-.jpm-cellbtn .jpm-i-done {
+.jpm-cellbtn .jpm-i-stop {
   display: none;
 }
 
@@ -1404,14 +1451,6 @@ body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-more {
 .jpm-cellhead.jpm-mod-running .jpm-i-stop {
   display: inline-flex;
   background: var(--jp-error-color1);
-}
-
-body.jp-mod-mobile .jp-Notebook.jp-mod-editMode .jp-Cell.jp-mod-active .jpm-i-edit {
-  display: none;
-}
-
-body.jp-mod-mobile .jp-Notebook.jp-mod-editMode .jp-Cell.jp-mod-active .jpm-i-done {
-  display: inline-flex;
 }
 
 /* ------------------------------------------------ notebook bar */
@@ -1548,8 +1587,9 @@ body.jp-mod-mobile .jp-RenderedVegaCommon5.vega-embed.has-actions {
   display: contents;
 }
 
-/* Extra buttons shown only on the active cell (the default), like Edit. */
-body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-x {
+/* Editing: extra buttons only on the cell being edited, as JupyterLab's
+   cell toolbar. Reading: on every code cell (the extension decides). */
+body.jp-mod-mobile .jpm-mod-editing .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-x {
   display: none;
 }
 
@@ -1940,4 +1980,31 @@ body.jp-mod-mobile .jp-Cell.jpm-mod-autorun-next .jpm-cellbtn-run::before {
   mask: radial-gradient(circle, transparent 16.5px, #000 17px);
   transition: --jpm-charge 120ms linear;
   pointer-events: none;
+}
+
+/* ------------------------------------------------ running elsewhere */
+
+/* "↑ Running 2 cells above": a small chip at the notebook's edge while a
+   cell off screen runs. Tap to go there. */
+.jpm-runchip {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--jp-layout-color0);
+  color: var(--jp-ui-font-color1);
+  border: 1px solid var(--jp-border-color2);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  font-family: var(--jp-ui-font-family);
+  font-size: 13px;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.jpm-runchip[hidden] {
+  display: none;
 }

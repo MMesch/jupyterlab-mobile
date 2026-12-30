@@ -1,4 +1,4 @@
-"""Per-cell actions and the notebook bar."""
+"""Reading and editing, per-cell actions and the notebook bar."""
 from harness import *
 res = []
 def check(name, ok, detail=""):
@@ -9,9 +9,18 @@ with phone() as pg:
     pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent==='demo.ipynb'", timeout=30000); pg.wait_for_timeout(1500)
     nb = lambda js: pg.evaluate(f"(() => {{ const p={NB}; return {js}; }})()")
     check("Run button on every code cell", nb("p.querySelectorAll('.jp-CodeCell .jpm-cellbtn-run').length === p.querySelectorAll('.jp-CodeCell').length"), nb("p.querySelectorAll('.jp-CodeCell').length"))
-    check("bottom bar is notebook-wide actions (no Autorun unless the setting offers it)", pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')") in ("Run all|Restart & run|Stop|Add cell", "Run all|Restart & run|Stop|Add cell|Debug"),
+    check("bottom bar is notebook-wide actions (no Autorun unless the setting offers it)", pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')") in ("Run all|Restart & run|Stop|Edit", "Run all|Restart & run|Stop|Edit|Debug"),
           pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')"))
     shot(pg, "cells_1")
+    # Reading (the default): a tap on a cell selects nothing and opens no keyboard.
+    check("a notebook opens for reading", nb("p.classList.contains('jpm-mod-reading')"))
+    pt = nb("(r => [r.x + 40, r.y + r.height / 2])(p.querySelectorAll('.jp-CodeCell')[2].querySelector('.cm-content').getBoundingClientRect())")
+    pg.touchscreen.tap(pt[0], pt[1]); pg.wait_for_timeout(600)
+    check("reading: tapping code doesn't select the cell", not nb("p.querySelectorAll('.jp-CodeCell')[2].classList.contains('jp-mod-active')"))
+    check("reading: …and opens no keyboard", pg.evaluate("!document.activeElement.closest('.cm-editor') && !document.body.classList.contains('jpm-mod-keyboard')"))
+    bar = pg.evaluate(f"(() => {{ const p={NB}; const c = p.querySelector('.jp-Cell.jp-mod-active .jp-Collapser'); return c ? getComputedStyle(c).backgroundColor : null; }})()")
+    check("reading: no selection drawn (no blue bar)", bar in (None, "rgba(0, 0, 0, 0)", "transparent"), bar)
+    check("reading: no ⋯ and no Edit on the cells", nb("[...p.querySelectorAll('.jpm-cellbtn-more, .jpm-cellbtn-edit')].filter(b => b.offsetParent).length") == 0)
     # Run the 2nd code cell directly, without selecting it first
     pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-WindowedPanel-outer').scrollTop = 120; }})()"); pg.wait_for_timeout(300)
     top0 = nb("p.querySelector('.jp-WindowedPanel-outer').scrollTop")
@@ -21,10 +30,16 @@ with phone() as pg:
           nb("p.querySelectorAll('.jp-CodeCell')[1].querySelector('.jp-InputPrompt').textContent"))
     check("running a cell keeps the scroll position", abs(nb("p.querySelector('.jp-WindowedPanel-outer').scrollTop") - top0) <= 2, (top0, nb("p.querySelector('.jp-WindowedPanel-outer').scrollTop")))
     check("that cell becomes active", nb("p.querySelectorAll('.jp-CodeCell')[1].classList.contains('jp-mod-active')"))
-    check("Edit and ⋯ shown only on the active cell", nb("[...p.querySelectorAll('.jpm-cellbtn-edit')].filter(b=>b.offsetParent).length") == 1)
+    # Editing: Edit in the notebook bar; a tap opens a cell for typing.
+    set_edit(pg, True)
+    check("Edit shows as on", pg.locator('#jpm-cellbar button[data-action="edit"]').get_attribute("aria-pressed") == "true")
+    pt = nb("(r => [r.x + 40, r.y + r.height / 2])(p.querySelectorAll('.jp-CodeCell')[2].querySelector('.cm-content').getBoundingClientRect())")
+    pg.touchscreen.tap(pt[0], pt[1]); pg.wait_for_timeout(600)
+    check("editing: a tap opens the cell for typing", pg.evaluate("!!document.activeElement.closest('.jp-CodeCell .cm-editor')") and nb("p.querySelectorAll('.jp-CodeCell')[2].classList.contains('jp-mod-active')"))
+    check("editing: ⋯ only on the cell being edited", nb("[...p.querySelectorAll('.jpm-cellbtn-more')].filter(b=>b.offsetParent).length") == 1)
     shot(pg, "cells_2")
     # Stop button while running: add a slow cell
-    pg.locator('#jpm-cellbar button', has_text="Add cell").click(); pg.wait_for_timeout(400)
+    add_cell(pg)
     pg.keyboard.type("import time; time.sleep(5); print('slept')")
     pg.locator('.jpm-key', has_text="Esc").dispatch_event("pointerdown"); pg.wait_for_timeout(400)
     pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-Cell.jp-mod-active .jpm-cellbtn-run').click(); }})()")
@@ -34,25 +49,20 @@ with phone() as pg:
     pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-Cell.jp-mod-active .jpm-cellbtn-run').click(); }})()")
     pg.wait_for_timeout(2500)
     check("tapping Stop interrupts the cell", nb("!p.querySelector('.jp-Cell.jp-mod-active .jpm-cellhead').classList.contains('jpm-mod-running') && /KeyboardInterrupt/.test(p.querySelector('.jp-Cell.jp-mod-active').textContent)"))
-    pg.locator('#jpm-cellbar button', has_text="Add cell").count()  # noop
     # delete the slow cell via the cell menu
     pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-Cell.jp-mod-active .jpm-cellbtn-more').click(); }})()"); pg.wait_for_timeout(500)
     check("cell menu has Move up/down", pg.locator('.jpm-sheet-item', has_text="Move up").count() == 1)
     shot(pg, "cells_sheet")
     pg.locator('.jpm-sheet-item', has_text="Delete cell").click(); pg.wait_for_timeout(500)
-    # Markdown: select, then Edit from the cell row
+    # Markdown, while editing: a tap opens its source.
     pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-Cell.jp-MarkdownCell').scrollIntoView(); }})()"); pg.wait_for_timeout(300)
-    md_box = pg.evaluate(f"(() => {{ const p={NB}; const r = p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput').getBoundingClientRect(); return [r.x + r.width / 2, r.y + Math.min(r.height / 2, 20), p.querySelectorAll('.jp-MarkdownCell').length]; }})()")
-    print("markdown box", md_box)
-    md_top = nb("p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput').getBoundingClientRect().top")
-    pg.mouse.click(md_box[0], md_box[1]); pg.wait_for_timeout(400)
-    check("selecting a markdown cell doesn't move it", abs(nb("p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput').getBoundingClientRect().top") - md_top) < 1)
-    check("active markdown cell shows its row", nb("!!p.querySelector('.jp-MarkdownCell.jp-mod-active .jpm-cellbtn-edit')?.offsetParent"))
-    pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-MarkdownCell.jp-mod-active .jpm-cellbtn-edit').click(); }})()"); pg.wait_for_timeout(500)
-    check("Edit opens the markdown source with keyboard", pg.evaluate("!!document.activeElement.closest('.jp-MarkdownCell .cm-editor') && document.body.classList.contains('jpm-mod-keyboard')"))
+    md_box = pg.evaluate(f"(() => {{ const p={NB}; const r = p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput').getBoundingClientRect(); return [r.x + r.width / 2, r.y + Math.min(r.height / 2, 20)]; }})()")
+    pg.mouse.click(md_box[0], md_box[1]); pg.wait_for_timeout(600)
+    check("editing: a tap on markdown opens its source with the keyboard", pg.evaluate("!!document.activeElement.closest('.jp-MarkdownCell .cm-editor') && document.body.classList.contains('jpm-mod-keyboard')"))
     shot(pg, "cells_md_edit")
-    pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-MarkdownCell.jp-mod-active .jpm-cellbtn-edit').click(); }})()"); pg.wait_for_timeout(500)
-    check("Done leaves edit mode", nb("!p.querySelector('.jp-Notebook').classList.contains('jp-mod-editMode')"))
+    set_edit(pg, False)
+    check("Edit off: back to reading, keyboard closed", nb("p.classList.contains('jpm-mod-reading') && !p.querySelector('.jp-Notebook').classList.contains('jp-mod-editMode')") and not pg.evaluate("document.body.classList.contains('jpm-mod-keyboard')"))
+    check("Edit off: the markdown is rendered again", nb("!p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput').closest('.lm-mod-hidden') && getComputedStyle(p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput')).display !== 'none'"))
     check("action row buttons >= 40px", nb("[...p.querySelectorAll('.jpm-cellbtn')].filter(b=>b.offsetParent).every(b=>b.getBoundingClientRect().height>=40 && b.getBoundingClientRect().width>=44)"))
     check("action row does not cover code", nb("[...p.querySelectorAll('.jp-CodeCell')].every(c => { const h=c.querySelector('.jpm-cellhead').getBoundingClientRect(); const e=c.querySelector('.jp-InputArea-editor').getBoundingClientRect(); return h.bottom <= e.top + 1; })"))
     check("no page errors", not errors(pg), errors(pg)[:2])

@@ -275,6 +275,33 @@ export class DebugSession {
 
   // ------------------------------------------------------------ breakpoints
 
+  /** One-off lines per cell (stepping through a cell from its first
+   * line): sent with the cell's breakpoints, never listed or saved. */
+  private _oneOff = new Map<string, number>();
+
+  /** Stop on `line` of this cell the next time it runs (see clearOneOff). */
+  async stopOnceAt(cellId: string, line: number): Promise<void> {
+    this._oneOff.set(cellId, line);
+    if (this._state !== 'off' && this._state !== 'starting') {
+      await this._sync(cellId);
+    }
+  }
+
+  /** Remove the one-off stops (after the stop, or when the cell ended). */
+  async clearOneOff(): Promise<void> {
+    const ids = [...this._oneOff.keys()];
+    this._oneOff.clear();
+    if (this._state !== 'off' && this._state !== 'starting') {
+      for (const id of ids) {
+        await this._sync(id);
+      }
+    }
+  }
+
+  get hasOneOff(): boolean {
+    return this._oneOff.size > 0;
+  }
+
   /** Set a cell's breakpoints (1-based lines); sent if the session is on. */
   async setBreakpoints(cellId: string, lines: number[]): Promise<void> {
     const clean = [...new Set(lines.filter(n => n > 0))].sort((a, b) => a - b);
@@ -340,7 +367,9 @@ export class DebugSession {
 
   private async _sync(cellId: string): Promise<void> {
     const cell = this._opts.cells().find(c => c.id === cellId);
-    const lines = this._breakpoints.get(cellId) ?? [];
+    const own = this._breakpoints.get(cellId) ?? [];
+    const once = this._oneOff.get(cellId);
+    const lines = once && !own.includes(once) ? [...own, once].sort((a, b) => a - b) : own;
     const old = this._setPaths.get(cellId);
     if (!cell) {
       return;

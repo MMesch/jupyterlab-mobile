@@ -97,15 +97,29 @@ for width in (390, 1280):
         # container would stop later ones from showing.
         pg.evaluate("window.jupyterapp.commands.execute('apputils:dismiss-notification', {})")
         # Start with the first code cell selected in command mode, as after opening.
+        # Start from no outputs (other suites may have run this notebook).
+        pg.evaluate("window.jupyterapp.commands.execute('notebook:clear-all-cell-outputs')")
+        pg.wait_for_timeout(300)
         pg.evaluate("(() => { const nb = window.jupyterapp.shell.currentWidget.content; nb.activeCellIndex = 0; nb.mode = 'command'; })()")
         pg.wait_for_timeout(400)
 
-        step(pg, f"{label}: select a code cell", lambda: tap_cell(pg, 2))
-        step(pg, f"{label}: select another code cell", lambda: tap_cell(pg, 4))
-        step(pg, f"{label}: select a markdown cell", lambda: tap_cell(pg, 3, "md"))
+        mobile = width == 390
+        if mobile:
+            # Reading (the default): a tap selects nothing, so nothing changes.
+            step(pg, f"{label}: reading: tap a code cell", lambda: tap_cell(pg, 2))
+            check(f"{label}: reading: the tap selected nothing",
+                  not pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[2].hasClass('jp-mod-active')"))
+            step(pg, f"{label}: reading: tap a markdown cell", lambda: tap_cell(pg, 3, "md"))
+            # Edit on: the cells don't move.
+        if mobile:
+            step(pg, f"{label}: Edit on", lambda: set_edit(pg, True))
+        select = lambda i: pg.evaluate(f"window.jupyterapp.shell.currentWidget.content.activeCellIndex = {i}")
+        step(pg, f"{label}: editing: select a code cell", lambda: tap_cell(pg, 2))
+        step(pg, f"{label}: editing: select another code cell", lambda: tap_cell(pg, 4))
+        step(pg, f"{label}: editing: select a markdown cell", lambda: select(3))
         if width == 390:
-            # The selected markdown cell's buttons must not cover its text.
-            tap_cell(pg, 0, "md"); pg.wait_for_timeout(500)
+            # The selected markdown cell's ⋯ must not cover its text.
+            select(0); pg.wait_for_timeout(500)
             overlap = pg.evaluate("""(() => {
               const n = window.jupyterapp.shell.currentWidget.content.widgets[0].node;
               const head = n.querySelector('.jpm-cellhead'); if (!head || getComputedStyle(head).display === 'none') return 'no buttons';
@@ -115,14 +129,12 @@ for width in (390, 1280):
                 const r = document.createRange(); r.selectNodeContents(t);
                 for (const b of r.getClientRects()) if (b.right > h.left && b.left < h.right && b.bottom > h.top && b.top < h.bottom) hits.push(t.textContent.trim().slice(0, 20)); }
               return hits; })()""")
-            check(f"{label}: a selected markdown cell's buttons cover none of its text", overlap == [], overlap)
+            check(f"{label}: a selected markdown cell's ⋯ covers none of its text", overlap == [], overlap)
             shot(pg, "stability_markdown_selected")
-        step(pg, f"{label}: select a code cell after markdown", lambda: tap_cell(pg, 1))
-        if width == 390:
-            # Edit and Done: the keyboard bar replaces the bottom bars; the
-            # cells themselves must not move.
-            step(pg, f"{label}: Edit", lambda: pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-edit").tap())
-            step(pg, f"{label}: Done", lambda: pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-edit").tap())
+        step(pg, f"{label}: editing: select a code cell after markdown", lambda: tap_cell(pg, 1))
+        if mobile:
+            step(pg, f"{label}: Edit off", lambda: set_edit(pg, False))
+        select(1)
         # Running a cell: its output may appear below; nothing above may move.
         before = pg.evaluate(MEASURE)
         pg.evaluate("window.jupyterapp.commands.execute('notebook:run-cell')")

@@ -46,3 +46,50 @@ export function shouldStepOut(
 ): boolean {
   return enabled && !inNotebook && reason === 'step' && done < limit;
 }
+
+/** Line comment markers by kernel language (lower case). */
+const COMMENT: Record<string, string[]> = {
+  python: ['#'],
+  r: ['#'],
+  julia: ['#'],
+  bash: ['#'],
+  sh: ['#'],
+  ruby: ['#'],
+  perl: ['#'],
+  javascript: ['//'],
+  typescript: ['//'],
+  c: ['//'],
+  'c++': ['//'],
+  cpp: ['//'],
+  java: ['//'],
+  rust: ['//'],
+  go: ['//'],
+  scala: ['//'],
+  kotlin: ['//'],
+  haskell: ['--'],
+  purescript: ['--'],
+  sql: ['--'],
+  lua: ['--']
+};
+
+/**
+ * The first line of a cell that runs code (1-based): not blank, not a
+ * comment, not an IPython magic or shell escape. 0 when there is none.
+ * Stepping through a cell starts paused there.
+ */
+export function firstCodeLine(source: string, language = 'python'): number {
+  const markers = COMMENT[language.toLowerCase()] ?? ['#', '//'];
+  const ipython = language.toLowerCase() === 'python';
+  const lines = source.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (!t || markers.some(m => t.startsWith(m))) {
+      continue;
+    }
+    if (ipython && (t.startsWith('%') || t.startsWith('!'))) {
+      continue;
+    }
+    return i + 1;
+  }
+  return 0;
+}

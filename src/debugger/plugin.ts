@@ -39,7 +39,8 @@ export const CMD = {
   next: 'mobile-debugger:next',
   stepIn: 'mobile-debugger:step-in',
   stepOut: 'mobile-debugger:step-out',
-  variables: 'mobile-debugger:variables'
+  variables: 'mobile-debugger:variables',
+  stepCell: 'mobile-debugger:step-cell'
 };
 
 class MobileDebugger implements IMobileDebugger {
@@ -88,6 +89,21 @@ class MobileDebugger implements IMobileDebugger {
     return !!c?.showsValues();
   }
 
+  /** While the debugger is on, the notebook's Run buttons show |▶ and step
+   * through their cell (class jpm-mod-debugging, see notebook-cells.ts). */
+  private _markPanel(ctl: NotebookDebugger): void {
+    const on = ctl.enabled && this._layout.isActive;
+    if (ctl.panel.hasClass('jpm-mod-debugging') === on) {
+      return;
+    }
+    ctl.panel.toggleClass('jpm-mod-debugging', on);
+    const label = on ? 'Step through this cell' : 'Run this cell';
+    ctl.panel.node.querySelectorAll<HTMLElement>('.jpm-cellbtn-run').forEach(b => {
+      b.setAttribute('aria-label', label);
+      b.title = label;
+    });
+  }
+
   /** Emit showsValuesChanged where the answer changed (and take values away
    * where they are no longer shown). */
   checkShows(): void {
@@ -117,6 +133,7 @@ class MobileDebugger implements IMobileDebugger {
       this.stateChanged.emit({ panel: ctl.panel, state });
     }
     this.checkShows();
+    this._markPanel(ctl);
     this._layout.refresh();
   }
 
@@ -217,6 +234,24 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
     stepCmd(CMD.next, 'next', 'Step over');
     stepCmd(CMD.stepIn, 'stepIn', 'Step in');
     stepCmd(CMD.stepOut, 'stepOut', 'Step out');
+    commands.addCommand(CMD.stepCell, {
+      label: 'Step through this cell',
+      caption: 'Run the active cell, stopping on its first line',
+      isEnabled: () => !!current()?.support?.debugger,
+      execute: async () => {
+        const c = current();
+        const panel = c?.panel;
+        const cell = panel?.content.activeCell;
+        if (!c || !panel || !cell) {
+          return false;
+        }
+        if (await c.prepareStep(cell)) {
+          await NotebookActions.run(panel.content, panel.sessionContext);
+          return true;
+        }
+        return false;
+      }
+    });
     commands.addCommand(CMD.variables, {
       label: 'Variables',
       execute: () => current()?.drawer?.toggle()
@@ -304,6 +339,7 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
     NotebookActions.executed.connect((_, { notebook, cell }) => {
       for (const c of dbg.controllers.values()) {
         if (c.panel.content === notebook) {
+          c.cellFinished();
           void c.afterRun(cell);
         }
       }

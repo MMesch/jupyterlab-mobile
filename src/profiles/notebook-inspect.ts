@@ -1,3 +1,4 @@
+import { CodeMirrorEditor } from '@jupyterlab/codemirror';
 import { Cell } from '@jupyterlab/cells';
 import { NotebookPanel } from '@jupyterlab/notebook';
 import { CommandRegistry } from '@lumino/commands';
@@ -82,8 +83,17 @@ export class TapInspector {
     if (!this._enabled() || !target?.closest?.('.jp-CodeCell .cm-content')) {
       return;
     }
-    // Let the editor place the cursor first.
-    window.setTimeout(() => void this._inspect(), 60);
+    // The tapped position, from the tap itself: while reading, the editor
+    // takes no focus and places no cursor, and the cell isn't selected.
+    const panel = this._panel;
+    const cell = panel?.content.widgets.find(c => c.node.contains(target)) ?? null;
+    const editor = cell?.editor;
+    let offset: number | null = null;
+    if (editor instanceof CodeMirrorEditor) {
+      offset = editor.editor.posAtCoords({ x: e.clientX, y: e.clientY });
+    }
+    // Otherwise let the editor place the cursor first.
+    window.setTimeout(() => void this._inspect(cell, offset), offset === null ? 60 : 0);
   };
 
   private async _sendCell(panel: NotebookPanel): Promise<boolean> {
@@ -99,16 +109,16 @@ export class TapInspector {
     }
   }
 
-  private async _inspect(): Promise<void> {
+  private async _inspect(tapped: Cell | null = null, at: number | null = null): Promise<void> {
     const panel = this._panel;
-    const cell = panel?.content.activeCell;
+    const cell = tapped ?? panel?.content.activeCell;
     const editor = cell?.editor;
     const kernel = panel?.sessionContext.session?.kernel;
     if (!panel || !cell || cell.model.type !== 'code' || !editor || !kernel) {
       return;
     }
     const code = cell.model.sharedModel.getSource();
-    let offset = editor.getOffsetAt(editor.getCursorPosition());
+    let offset = at ?? editor.getOffsetAt(editor.getCursorPosition());
     const word = /[\w.]/;
     // Only on a name: a character of one just before or after the cursor.
     if (!word.test(code[offset - 1] ?? '') && !word.test(code[offset] ?? '')) {

@@ -28,7 +28,7 @@ with sync_playwright() as p:
     check("notebook opens with header title", pg.evaluate("document.querySelector('.jpm-title-label')?.textContent") == "demo.ipynb", pg.evaluate("document.querySelector('.jpm-title-label')?.textContent"))
     check("Run button on each code cell", pg.evaluate("[...document.querySelectorAll('.jp-CodeCell')].filter(c=>c.offsetParent).every(c=>c.querySelector('.jpm-cellbtn-run'))"))
     bar = pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent)")
-    check("notebook bar", bar == ["Run all", "Restart & run", "Stop", "Add cell"], bar)
+    check("notebook bar", bar == ["Run all", "Restart & run", "Stop", "Edit"], bar)
     nav = pg.evaluate("[...document.querySelectorAll('#jpm-nav .jpm-btn-label')].filter(l=>l.offsetParent).map(l=>l.textContent)")
     check("bottom bar", nav[:2] == ["Document", "Files"] and "More" in nav, nav)
     check("menu bar and status bar hidden", not pg.evaluate("!!document.querySelector('#jp-menu-panel .lm-MenuBar')?.offsetParent || !!document.querySelector('#jp-main-statusbar')?.offsetParent"))
@@ -43,8 +43,9 @@ with sync_playwright() as p:
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     # edit a cell: keyboard bar
     # The notebook actually on screen: whatever is under the middle of it.
-    pg.evaluate("window.__nb = document.elementFromPoint(200, 400).closest('.jp-NotebookPanel'); window.__nb.querySelector('.jp-CodeCell .jp-InputPrompt').click()"); pg.wait_for_timeout(300)
-    pg.evaluate("window.__nb.querySelector('.jp-Cell.jp-mod-active .jpm-cellbtn-edit').click()"); pg.wait_for_timeout(600)
+    pg.locator('#jpm-cellbar button[data-action="edit"]').click(); pg.wait_for_timeout(400)
+    pg.evaluate("window.__nb = document.elementFromPoint(200, 400).closest('.jp-NotebookPanel')")
+    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-CodeCell .cm-content").first.click(); pg.wait_for_timeout(600)
     check("extra-keys bar while editing", pg.evaluate("document.body.classList.contains('jpm-mod-keyboard')"))
     pg.locator('.jpm-key', has_text="Esc").dispatch_event("pointerdown"); pg.wait_for_timeout(300)
     pg.set_viewport_size({"width": 1280, "height": 800}); pg.wait_for_timeout(1500)

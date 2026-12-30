@@ -115,3 +115,23 @@ def overflow(pg):
       }
       return out.slice(0, 15);
     }""")
+
+
+def set_edit(pg, on):
+    """Turn the notebook's Edit toggle on or off (reading is the default)."""
+    b = pg.locator('#jpm-cellbar button[data-action="edit"]')
+    if pg.evaluate("document.body.classList.contains('jpm-mod-keyboard')"):
+        # Typing: the keyboard bar covers the notebook bar; Esc closes it.
+        pg.locator('.jpm-key', has_text="Esc").first.dispatch_event("pointerdown")
+        pg.wait_for_timeout(500)
+    if (b.get_attribute("aria-pressed") == "true") != on:
+        b.click()
+        pg.wait_for_timeout(400)
+
+
+def add_cell(pg):
+    """Add a cell at the end, the editing way: Edit on, then JupyterLab's
+    "Click to add a cell"."""
+    set_edit(pg, True)
+    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-Notebook-footer").click()
+    pg.wait_for_timeout(500)

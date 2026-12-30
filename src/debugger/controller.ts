@@ -22,7 +22,7 @@ import { KernelTransport } from './kernel';
 import { IInlineValue, IStackFrame, kernelSupport } from './protocol';
 import { DebugSession, IStop, SessionState } from './session';
 import { IVariableValue, displayLines, stillValid, stopValues } from './values';
-import { cellFrameIndex, placeOf, shouldStepOut } from './stops';
+import { cellFrameIndex, firstCodeLine, placeOf, shouldStepOut } from './stops';
 import { notify } from '../core/notify';
 
 const STORE_KEY = 'jupyterlab-mobile:breakpoints';
@@ -729,7 +729,40 @@ export class NotebookDebugger {
 
   // ------------------------------------------------------------ steps
 
+  /**
+   * Step through a cell: the debugger is turned on if needed, and the cell
+   * will stop on its first line that runs code (a one-off stop, not one of
+   * the user's breakpoints). The caller then runs the cell.
+   */
+  async prepareStep(cell: Cell): Promise<boolean> {
+    if (!this.enabled && !(await this.enable(true))) {
+      return false;
+    }
+    const session = this._session;
+    if (!session) {
+      return false;
+    }
+    const line = firstCodeLine(cell.model.sharedModel.getSource(), this.language || 'python');
+    if (!line) {
+      return true;
+    }
+    await session.stopOnceAt(cell.model.sharedModel.getId(), line);
+    return true;
+  }
+
+  /** A cell finished: drop any one-off stop it didn't reach. */
+  cellFinished(): void {
+    if (this._session?.hasOneOff) {
+      void this._session.clearOneOff();
+    }
+  }
+
   async step(kind: 'continue' | 'next' | 'stepIn' | 'stepOut'): Promise<void> {
+    // A one-off first-line stop has done its job once the user moves on
+    // (sent before the step, not during the stop: requests stay in order).
+    if (this._session?.hasOneOff) {
+      await this._session.clearOneOff();
+    }
     await this._session?.step(kind);
   }
 }

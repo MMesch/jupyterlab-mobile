@@ -1,6 +1,7 @@
 import { NotebookPanel } from '@jupyterlab/notebook';
 import {
   addIcon,
+  editIcon,
   codeIcon,
   copyIcon,
   cutIcon,
@@ -68,7 +69,8 @@ export class NotebookProfile implements IMobileProfile {
       runner: this.runner,
       actions: this.cellActions,
       openCellSheet: () => this.openCellSheet(),
-      onAutorunChanged: () => _layout.refresh()
+      onAutorunChanged: () => _layout.refresh(),
+      onEditingChanged: () => _layout.refresh()
     });
     // Autorun waits while the user types; look again once they stop.
     _layout.editingChanged.connect((_, editing) => {
@@ -197,16 +199,14 @@ export class NotebookProfile implements IMobileProfile {
         }
       },
       {
-        id: 'add-cell',
-        label: 'Add cell',
-        icon: addIcon,
-        execute: () => {
-          // Synchronous: iOS opens the keyboard only for a focus() made
-          // inside the tap handler itself.
-          void this._commands.execute('notebook:insert-cell-below');
-          void this._commands.execute('notebook:enter-edit-mode');
-          nb.content.activeCell?.editor?.focus();
-        }
+        // One switch for the whole notebook: reading (a tap opens nothing)
+        // or editing (a tap opens a cell for typing). No Edit on each cell.
+        id: 'edit',
+        label: 'Edit',
+        caption: 'Edit the notebook: tap a cell to type in it',
+        icon: editIcon,
+        isToggled: () => this._cells.isEditing(nb),
+        execute: () => this._cells.setEditing(!this._cells.isEditing(nb), nb)
       }
     ];
   }

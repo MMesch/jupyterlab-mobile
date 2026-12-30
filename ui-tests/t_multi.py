@@ -106,10 +106,16 @@ for width in (390, 320):
         last_code = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets.map(c => c.model.type).lastIndexOf('code')")
         activate(pg, code_i)
         rows = pg.evaluate(ROW)
-        first = ["run", "x-step", "x-a", "edit", "more"] if width >= 360 else ["run", "x-step", "edit", "more"]
-        check(f"{width}: cell toolbar items join the active cell's row, JupyterLab's own stay in ⋯", rows[code_i] == first, rows[code_i])
+        first = ["run", "x-step", "x-a"] if width >= 360 else ["run", "x-step"]
+        check(f"{width}: reading: cell toolbar items sit beside Run, JupyterLab's own stay in ⋯", rows[code_i] == first, rows[code_i])
+        others = [r for i, r in enumerate(rows) if "run" in r]
+        check(f"{width}: reading: on every code cell", all(r == first for r in others), others)
+        set_edit(pg, True)
+        activate(pg, code_i)
+        rows = pg.evaluate(ROW)
+        check(f"{width}: editing: on the cell being edited, with ⋯", rows[code_i] == first + ["more"], rows[code_i])
         others = [r for i, r in enumerate(rows) if i != code_i and "run" in r]
-        check(f"{width}: other code cells only show Run", all(r == ["run"] for r in others), others)
+        check(f"{width}: editing: other code cells only show Run", all(r == ["run"] for r in others), others)
         activate(pg, md_i)
         check(f"{width}: a command that isn't visible on markdown cells has no button there",
               "x-step" not in pg.evaluate(ROW)[md_i], pg.evaluate(ROW)[md_i])
@@ -167,19 +173,19 @@ for width in (390, 320):
         check(f"{width}: a notification shows just under the header, clear of the bars", 0 <= geo[0] <= 12 and geo[1] and geo[2] and geo[3] and geo[4] <= 56, geo)
         shot(pg, f"multi_notification_{width}")
         # A notification that waits for an answer (a tour's prompt) isn't
-        # floated over the cells: it waits in More, with a count.
+        # floated over the cells: it waits in the Inbox (bottom bar).
         pg.evaluate("window.jupyterapp.commands.execute('apputils:dismiss-notification', {})")
         pg.evaluate("""window.jupyterapp.commands.execute('apputils:notify', {message: 'Try the test tour', type: 'info',
           options: {autoClose: false, actions: [{label: 'Start now', commandId: 'test:nb', args: {tour: 1}}, {label: 'Later', commandId: 'test:a'}]}})""")
         pg.wait_for_timeout(800)
         shown = pg.evaluate("[...document.querySelectorAll('.Toastify__toast')].filter(t => t.offsetParent && t.textContent.includes('test tour')).length")
         check(f"{width}: a notification waiting for an answer isn't shown over the cells", shown == 0, shown)
-        badge = pg.evaluate("(() => { const b = document.querySelector('.jpm-badge-more'); return b && !b.hidden ? b.textContent : null; })()")
-        check(f"{width}: More shows how many are waiting", badge is not None and int(badge) >= 1, badge)
+        badge = pg.evaluate("(() => { const b = document.querySelector('#jpm-nav [data-target=inbox] .jpm-badge-quiet'); return b && !b.hidden ? b.textContent : null; })()")
+        check(f"{width}: Inbox in the bottom bar shows how many are waiting", badge is not None and int(badge) >= 1, badge)
         pg.evaluate("window.__steps = []")
-        pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(500)
-        first = pg.evaluate("document.querySelector('.jpm-sheet-section')?.textContent")
-        check(f"{width}: More starts with Notifications", first == "Notifications", first)
+        pg.locator('#jpm-nav [data-target="inbox"]').click(); pg.wait_for_timeout(500)
+        title = pg.evaluate("document.querySelector('.jpm-sheet-title')?.textContent")
+        check(f"{width}: Inbox opens them", title == "Inbox", title)
         pg.locator(".jpm-sheet-item", has_text="Try the test tour").click(); pg.wait_for_timeout(500)
         steps = pg.evaluate("window.__steps")
         left = pg.evaluate("window.jupyterapp.serviceManager && [...document.querySelectorAll('.jpm-badge-more')].map(b => b.hidden ? '' : b.textContent)")

@@ -8,8 +8,8 @@ import { IMobileMenuItem, IMobileMenuSection } from '../tokens';
  * Short messages show as compact toasts under the header (style/base.css).
  * Messages that ask for an answer (a tour's "Try the Welcome Tour" with its
  * buttons, news) would sit over the first cells, so on a phone they are
- * kept in the More sheet instead, under "Notifications", with a count on
- * More. Warnings and errors still show as toasts.
+ * kept behind the header's bell instead, with a quiet count. Warnings and
+ * errors still show as toasts.
  * JupyterLab's notification center (in the status bar, hidden on phones)
  * holds the same list.
  */
@@ -43,10 +43,20 @@ export function hideKeptToasts(): void {
     style.id = 'jpm-kept-notifications';
     document.head.appendChild(style);
   }
-  style.textContent = keptNotifications()
-    .map(n => `body.jp-mod-mobile .Toastify__toast[id="${n.id.replace(/["\\]/g, "\\$&")}"] { display: none !important; }`)
+  // Once kept, always hidden: a dismissed one's toast would otherwise show
+  // again while it closes.
+  for (const n of keptNotifications()) {
+    keptIds.add(n.id);
+  }
+  if (keptIds.size > 200) {
+    keptIds = new Set([...keptIds].slice(-100));
+  }
+  style.textContent = [...keptIds]
+    .map(id => `body.jp-mod-mobile .Toastify__toast[id="${id.replace(/["\\]/g, '\\$&')}"] { display: none !important; }`)
     .join('\n');
 }
+
+let keptIds = new Set<string>();
 
 /** Answer a notification's action as its toast would: the toast closes
  * unless the action calls preventDefault(). */
@@ -61,8 +71,8 @@ function runAction(n: INotification, action: Notification.IAction): void {
   }
 }
 
-/** The "Notifications" section of More: each notification, its actions,
- * and a way to dismiss it. */
+/** The bell's list: each notification, its actions, and a way to dismiss
+ * it. */
 export function notificationSection(): IMobileMenuSection | null {
   const kept = keptNotifications();
   if (!kept.length) {

@@ -47,6 +47,14 @@ the control channel and `debug_event` on IOPub).
 - **Debug** (a bug icon) in the notebook bar. It is shown only when the
   kernel supports debugging. Tapping it turns the debugger on for that
   notebook, and tapping it again turns it off.
+- **Stepping through a cell:** while the debugger is on, each code cell's
+  ▶ shows |▶ ("Step through this cell"). Tapping it starts the cell paused
+  on its first line that runs code (blank lines, comments and IPython
+  magics are skipped), with the step bar ready. It's a one-off stop: sent
+  with the cell's breakpoints (`setBreakpoints`) before the cell runs,
+  removed when you step or continue (requests stay in order, never during
+  the stop) or when the cell ends, and never listed or saved as one of
+  your breakpoints. Run all and Restart & run stop only at breakpoints.
 - **Breakpoints:** tap a line number in a code cell to set one, and tap it
   again to remove it. Line numbers are shown in code cells while the
   debugger is on. Breakpoints are kept per notebook in this browser while
@@ -382,7 +390,7 @@ scrolls into view. They never ask for every cell at once.
 3. **Values with the debugger off:** for kernels that announce it in
    `kernel_info_reply` (section 4.1). Other kernels get nothing while the
    debugger is off.
-4. **`endLine`:** added (section 4.3). qurio's `LineValue` maps directly:
+4. **`endLine`:** added (section 4.3). quiri's `LineValue` maps directly:
    `short` to `text`, `full` to `fullText`.
 
 ## 5. Values at stops, for kernels without `inlineValues`
@@ -442,7 +450,7 @@ test/debugger/   Node unit tests (session, hash vs. Python's, values, stops)
     ask for values after its own runs, and pause its scheduling while
     stopped (issue #4). `inlineValues(cell)` also works with the debugger
     off, for kernels that announce values without a session.
-- **A kernel's own extension that draws values beside lines** (qurio, issue
+- **A kernel's own extension that draws values beside lines** (quiri, issue
   #6) can step aside while this plugin shows them:
   - `IMobileDebugger.showsValues(panel)` and the signal `showsValuesChanged`
     `{panel, shows}` say whether values are shown in that notebook now
@@ -506,13 +514,13 @@ that site yet.
 - xeus-cpp: work on an LLDB-based debugger for its native kernel, not the
   Wasm one.
 
-**qurio:** its kernels speak the protocol (mmesch/qurio 8bbf622), in
+**quiri** (formerly qurio): its kernels speak the protocol (mmesch/quiri, then named qurio, 8bbf622), in
 JupyterLite (0.8, without 0.10: its stops are replays, the cell runs to the
 end and the debugger then stops in it) and on the server: breakpoints,
 `stackTrace`, `scopes`, `variables`, `next`, `continue`, `inspectVariables`
 and `inlineValues` with `endLine`, also without a session (`inline_values:
 true` in `kernel_info`). Cell paths follow ipykernel's scheme
-(`/qurio/cells/<murmur2>.qr`, same seed). The client needs nothing
+(`/quiri/cells/<murmur2>.qi`, same seed). The client needs nothing
 JupyterLite-specific beyond what the kernel announces.
 
 ## 9. Testing plan
@@ -530,7 +538,7 @@ JupyterLite-specific beyond what the kernel announces.
     line, step over, step in, step out, read a variable in the sheet,
     continue; stop values (fallback);
   - `inlineValues` against a small test kernel (an ipykernel subclass
-    implementing section 4), until qurio's kernel is available;
+    implementing section 4), until quiri's kernel is available;
   - in a phone viewport (390×844, touch events, mobile layout on), with
     screenshots of the phone layout;
   - at desktop size (1280×800): no Debug button of ours, JupyterLab's own

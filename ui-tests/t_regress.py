@@ -14,10 +14,9 @@ with phone() as pg:
     small = pg.evaluate("""() => [...document.querySelectorAll('#jpm-header button, #jpm-nav button, #jpm-cellbar button')].filter(b=>b.offsetParent).map(b=>b.getBoundingClientRect()).filter(r=>r.height<44 && r.width<44).length""")
     check("all bar buttons >= 44px in one dimension and >=40 in other", small == 0, small)
     # cell actions
-    pg.locator('.jp-CodeCell .jp-InputPrompt').first.click()
     n0 = pg.evaluate("document.querySelectorAll('.jp-NotebookPanel:not(.lm-mod-hidden) .jp-Cell').length")
-    pg.locator('#jpm-cellbar button', has_text="Add").click(); pg.wait_for_timeout(500)
-    check("Add inserts a cell and focuses its editor", pg.evaluate("!!document.activeElement.closest('.cm-editor')"))
+    add_cell(pg)
+    check("Edit, then Click to add a cell: a new cell with its editor focused", pg.evaluate("!!document.activeElement.closest('.cm-editor')"))
     check("extra keys bar appears while editing", pg.evaluate("document.body.classList.contains('jpm-mod-keyboard')"))
     pg.locator('.jpm-key', has_text="(").first.dispatch_event("pointerdown"); pg.keyboard.type("1")
     pg.locator('.jpm-key', has_text=")").first.dispatch_event("pointerdown")

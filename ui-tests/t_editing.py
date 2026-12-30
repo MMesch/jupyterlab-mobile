@@ -11,7 +11,7 @@ with phone() as pg:
     pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent==='demo.ipynb'", timeout=30000)
     pg.wait_for_function("document.querySelector('.jpm-kernel')?.dataset.status === 'idle'", timeout=60000); pg.wait_for_timeout(800)
     pg.evaluate("document.querySelectorAll('.jp-CodeCell .jpm-cellbtn-run')[0].click()"); pg.wait_for_timeout(2500)
-    pg.locator('#jpm-cellbar .jpm-btn', has_text="Add cell").click(); pg.wait_for_timeout(500)
+    add_cell(pg)
     a = pg.evaluate("(e => [e.getAttribute('spellcheck'), e.getAttribute('autocorrect'), e.getAttribute('autocapitalize')])(document.activeElement)")
     check("phone keyboards won't autocorrect or capitalise code", a == ["false", "off", "off"], a)
     # Tab completion

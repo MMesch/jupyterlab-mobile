@@ -35,17 +35,28 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   (tap to restart, change or shut down the kernel) and a Save button. Each
   action has one place: switching and new documents are in Tabs, and More
   holds only what isn't one tap away elsewhere.
-* **Bottom navigation:** Document · Files · Outline · Tabs · More. Files,
+* **Bottom navigation:** Document · Files · Outline · Tabs · Inbox · More. Files,
   Outline and the other side panels open full screen instead of as 250px
   columns, and they close when you open a document.
-* **Actions on the cell itself:** every code cell has a ▶ button on its
-  `[n]:` line, so one tap runs that cell without selecting it first and
-  without scrolling. A running cell's button turns into ■ to stop it. The
-  active cell (code or markdown) also shows Edit/Done and ⋯, which opens the
-  cell menu: run options, move up/down, insert, duplicate, copy/cut/paste,
-  split/merge, output, cell type, undo/redo and delete.
+* **Reading and editing:** a notebook opens for reading. A tap on a cell
+  selects nothing and opens no keyboard (a tap on a name still shows its
+  type), and no selection is drawn. **Edit** in the notebook bar switches
+  the whole notebook to editing: a tap opens a cell for typing (markdown
+  shows its source), the cell being edited shows ⋯ for the cell menu (run
+  options, move, insert, duplicate, copy/cut/paste, split/merge, output,
+  cell type, undo/redo, delete), and "Click to add a cell" at the end adds
+  one. Tap Edit again to go back to reading (close the keyboard first with
+  Esc). A new or empty notebook opens in editing.
+* **▶ on every code cell:** on its `[n]:` line, so one tap runs that cell
+  without selecting it and without scrolling. A running cell's button turns
+  into ■ to stop it. While the debugger is on it shows |▶ instead: the cell
+  starts paused on its first line, to step through it.
+* **Cells running off screen** (a dependency another extension runs, Run
+  all far below): a small chip at the notebook's top or bottom edge says
+  "↑ Running 2 cells above"; tap it to go there. Nothing scrolls by itself.
 * **Notebook bar** (above the bottom bar) for notebook-wide actions: Run all
-  · Restart & run · Stop · Add cell (and Autorun, if offered).
+  · Restart & run · Stop · Edit (and Autorun, if offered; Debug for kernels
+  that can debug).
 * **Autorun** (off unless the `autorun` setting offers it; then it's in
   the notebook bar and More): while it's on, code cells run in notebook
   order as you scroll past them. Turning it on runs the cells that are on
@@ -79,7 +90,7 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   It is shown only while the mobile layout is active; on desktop,
   JupyterLab's own debugger is used. **On desktop, values beside lines**
   still show for kernels that provide them without a debug session (e.g.
-  qurio): the kernel's debugger is never started, so JupyterLab's debugger
+  quiri): the kernel's debugger is never started, so JupyterLab's debugger
   is not affected. Settings `desktopValues` and `valueLanguages` (limit to
   some languages). Other extensions can follow it with the
   `IMobileDebugger` token.
@@ -129,8 +140,9 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
 * **Notifications:** JupyterLab's own notifications (`Notification` from
   `@jupyterlab/apputils`, which this extension also uses for its short
   messages) show as compact toasts under the header. Ones that ask for an
-  answer, like a tour's "Try the Welcome Tour", wait in More under
-  "Notifications" with a count on More instead of covering the first cells.
+  answer, like a tour's "Try the Welcome Tour", wait in the **Inbox** in
+  the bottom bar (a bell with a quiet count) instead of covering the first
+  cells.
   Warnings and errors still show as toasts.
 * **Jupyter AI and jupyterlab-chat:** when a chat side panel is installed,
   Chat takes a slot in the bottom bar (Outline moves into More). The chat
@@ -218,15 +230,15 @@ up what you add to JupyterLab itself:
 
 | You add | On desktop | On a phone |
 |---|---|---|
-| A `"Cell"` item in `jupyter.lab.toolbars` (your settings schema) | JupyterLab's cell toolbar | a button in the active cell's row, beside Run (two fit, one under 360px; the rest go to the cell's ⋯ sheet under "Actions") |
+| A `"Cell"` item in `jupyter.lab.toolbars` (your settings schema) | JupyterLab's cell toolbar | a button beside Run: on every code cell while reading, on the cell being edited while editing (two fit, one under 360px; the rest go to the cell's ⋯ sheet under "Actions") |
 | A `"Notebook"` item in `jupyter.lab.toolbars`, or `panel.toolbar.insertItem(...)` | the notebook toolbar | an entry in More, under "Toolbar" |
-| `Notification.info(...)` and friends | a toast, and the notification center | a compact toast under the header; if it has buttons, an entry in More under "Notifications" |
+| `Notification.info(...)` and friends | a toast, and the notification center | a compact toast under the header; if it has buttons, in the Inbox (bottom bar) |
 
 For example, in your plugin's schema:
 
 ```json
 "jupyter.lab.toolbars": {
-  "Cell": [{ "name": "qurio-step", "command": "qurio:step", "rank": 60 }]
+  "Cell": [{ "name": "quiri-step", "command": "quiri:step", "rank": 60 }]
 }
 ```
 

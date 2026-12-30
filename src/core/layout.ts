@@ -45,6 +45,7 @@ import { BottomSheet } from './sheet';
 import { ImageViewer, imageForTap } from './viewer';
 import {
   ButtonBar,
+  bellIcon,
   IKeybarKey,
   KEYBAR_KEYS,
   MobileHeader,
@@ -200,7 +201,6 @@ export class MobileLayout implements IMobileLayout {
   readonly actionbar = new ButtonBar('jpm-cellbar', 'jpm-cellbar');
   readonly keybar = document.createElement('div');
   readonly viewer = new ImageViewer();
-  private _moreBadge = document.createElement('span');
   private _tabsBadge = document.createElement('span');
 
   constructor(
@@ -938,22 +938,63 @@ export class MobileLayout implements IMobileLayout {
     this._tabsBadge.className = 'jpm-badge';
     tabs.querySelector('.jpm-btn-icon')?.appendChild(this._tabsBadge);
     tabs.addEventListener('click', () => this.openTabs());
-    const more = n.add(
-      makeButton(ellipsesIcon, 'More', { showLabel: true, target: 'more' })
-    );
-    more.addEventListener('click', () => this.openMore());
-    // Notifications kept for More (see notifications.ts): their count.
-    this._moreBadge.className = 'jpm-badge jpm-badge-more';
-    more.querySelector('.jpm-btn-icon')?.appendChild(this._moreBadge);
+    // JupyterLab's notifications that wait for an answer: an app-wide
+    // Inbox with a quiet count (see notifications.ts).
+    const inbox = n.add(makeButton(bellIcon, 'Inbox', { showLabel: true, target: 'inbox' }));
+    const inboxCount = document.createElement('span');
+    inboxCount.className = 'jpm-badge jpm-badge-quiet';
+    inboxCount.hidden = true;
+    inbox.querySelector('.jpm-btn-icon')?.appendChild(inboxCount);
+    inbox.addEventListener('click', () => this.openNotifications());
     const count = () => {
       hideKeptToasts();
       const k = keptNotifications().length;
-      this._moreBadge.textContent = k ? String(k) : '';
-      this._moreBadge.hidden = !k;
-      more.setAttribute('aria-label', k ? `More, ${k} notification${k > 1 ? 's' : ''}` : 'More');
+      inboxCount.textContent = k ? String(k) : '';
+      inboxCount.hidden = !k;
+      const label = k ? `Inbox, ${k} notification${k > 1 ? 's' : ''} waiting` : 'Inbox: notifications';
+      inbox.setAttribute('aria-label', label);
+      inbox.title = label;
     };
     Notification.manager.changed.connect(count);
     count();
+    n.add(
+      makeButton(ellipsesIcon, 'More', { showLabel: true, target: 'more' })
+    ).addEventListener('click', () => this.openMore());
+  }
+
+  /** The Inbox: JupyterLab's notifications waiting for an answer. */
+  openNotifications(): void {
+    const section = notificationSection();
+    this.openSheet('Inbox', [
+      section
+        ? { items: section.items }
+        : {
+            items: [
+              {
+                label: 'Nothing waiting',
+                render: () => {
+                  const p = document.createElement('div');
+                  p.className = 'jpm-sheet-empty';
+                  p.textContent = 'Nothing waiting. Short messages appear under the header and go away by themselves.';
+                  return p;
+                }
+              }
+            ]
+          },
+      ...(section
+        ? [
+            {
+              items: [
+                {
+                  label: 'Dismiss all',
+                  icon: closeIcon,
+                  action: () => keptNotifications().forEach(n => Notification.dismiss(n.id))
+                }
+              ]
+            }
+          ]
+        : [])
+    ]);
   }
 
   private _toggleSide(id: string): void {
@@ -1282,7 +1323,6 @@ export class MobileLayout implements IMobileLayout {
   openMore(): void {
     const w = this._bound;
     const sections: IMobileMenuSection[] = [
-      ...[notificationSection()].filter((x): x is IMobileMenuSection => !!x),
       ...(w && this._boundProfile?.menu ? this._boundProfile.menu(w) : [])
     ];
     const side = new Set(this._shell.sideWidgets().map(x => x.id));
