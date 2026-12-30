@@ -1,0 +1,40 @@
+{
+  "title": "Mobile debugger",
+  "description": "A touch-friendly debugger, shown only while the mobile layout is active. On desktop, JupyterLab's own debugger is used.",
+  "jupyter.lab.setting-icon": "ui-components:bug",
+  "properties": {
+    "enabled": {
+      "title": "Show the Debug button on mobile",
+      "description": "Shown only for kernels that support debugging.",
+      "type": "boolean",
+      "default": true
+    },
+    "inlineValues": {
+      "title": "Values beside lines",
+      "description": "Show each line's value faintly at its end: after runs, for kernels that provide them (inlineValues), and at stops.",
+      "type": "boolean",
+      "default": true
+    },
+    "stopOnErrors": {
+      "title": "Stop on uncaught errors",
+      "type": "boolean",
+      "default": false
+    },
+    "maxTextLength": {
+      "title": "Longest value shown beside a line (characters)",
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 200,
+      "default": 40
+    },
+    "requestTimeout": {
+      "title": "How long to wait for the kernel's debugger (ms)",
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 60000,
+      "default": 10000
+    }
+  },
+  "additionalProperties": false,
+  "type": "object"
+}

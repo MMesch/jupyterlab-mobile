@@ -10,3 +10,4 @@ jupyterlab_mobile/labextension/
 ui-tests/screenshots/
 /install_jupyterlab_mobile.py
 .jupyter_ystore.db
+build-test

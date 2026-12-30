@@ -17,6 +17,7 @@ import { ALL_MIMES } from './profiles/run-plan';
 import { IMobileCellActions, IMobileLayout } from './tokens';
 
 export * from './tokens';
+import { debuggerPlugin } from './debugger/plugin';
 
 const PLUGIN_ID = 'jupyterlab-mobile:plugin';
 
@@ -116,4 +117,4 @@ const notebookPlugin: JupyterFrontEndPlugin<IMobileCellActions> = {
   }
 };
 
-export default [corePlugin, notebookPlugin];
+export default [corePlugin, notebookPlugin, debuggerPlugin];

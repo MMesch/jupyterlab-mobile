@@ -24,6 +24,8 @@ jobs:
         run: npm ci
       - name: Type-check and build the extension
         run: ./build.sh
+      - name: Debugger unit tests (Node, no JupyterLab)
+        run: npm run test:unit
       - name: Build wheel and standalone installer
         run: |
           python -m build --wheel
@@ -58,7 +60,7 @@ jobs:
           path: dist
       - name: Install JupyterLab, the extension and test tools
         run: |
-          python -m pip install dist/*.whl "jupyterlab~=4.7.0" ipykernel nbformat playwright ${{ matrix.extra }}
+          python -m pip install dist/*.whl "jupyterlab~=4.7.0" ipykernel nbformat playwright xeus-python ${{ matrix.extra }}
           python -m playwright install --with-deps chromium
           jupyter labextension list
       - name: Run UI tests

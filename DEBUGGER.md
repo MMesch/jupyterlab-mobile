@@ -1,8 +1,8 @@
 # A light debugger for jupyterlab-mobile
 
-Status: **draft for review**. Nothing here is built yet. Section 4 (the
-`inlineValues` request) is the part a kernel implements: please review it
-before anyone builds on it.
+Status: **in progress**. Section 4 (the `inlineValues` request) is the part
+a kernel implements. It was reviewed from the kernel side in issue #1;
+values without a debug session come from issue #2.
 
 ## 1. What it is
 
@@ -68,7 +68,10 @@ the control channel and `debug_event` on IOPub).
 ### What it does and doesn't cost
 
 - **Nothing runs while the debugger is off:** no requests, no listeners on
-  IOPub, and no hashing.
+  IOPub, and no hashing. The one exception is a kernel that announces
+  inline values without a debug session (section 4.1). For such a kernel,
+  one `inlineValues` request is sent after a cell runs, if the cell is on
+  screen.
 - **Turning it on** costs one `debugInfo` request, then `initialize` and
   `attach` if needed, then one `dumpCell` plus one `setBreakpoints` per
   cell that has breakpoints.
@@ -77,7 +80,7 @@ the control channel and `debug_event` on IOPub).
   - At a stop: `stackTrace` for the top 20 frames only. `scopes` and
     `variables` are requested only when the sheet is open or the
     stop-values fallback is shown, and only for the selected frame.
-  - Variable children: only when expanded, 100 per page.
+  - Variable children: only when expanded, rendered 100 at a time (fetched in pages only for large ones, see section 3).
   - `inlineValues`: only for cells on screen. Cells scrolled into view
     later are asked for when they appear.
 - **Turning it off** sends `disconnect`, which also drops the breakpoints
@@ -130,7 +133,7 @@ truth.
 | events `module`, `output`, `thread`, `debugpySockets`, … | ignored |
 | `stackTrace` `{threadId, startFrame: 0, levels: 20}` | the current line: `stackFrames[0].line` in `source.path`, mapped to a cell |
 | `scopes` `{frameId}` | only when the sheet is open or stop values are shown |
-| `variables` `{variablesReference, start, count: 100}` | the same, plus expanded rows |
+| `variables` `{variablesReference}` | the same, plus expanded rows. Paged (`start`, `count: 100`) only for variables whose `indexedVariables`/`namedVariables` say they are large: xeus-python 0.19 never answers a paged request. Otherwise rows are rendered 100 at a time |
 | `richInspectVariables` `{variableName, frameId}` | "show in full" for a variable, when `richRendering` |
 | `exceptionInfo` `{threadId}` | the message shown when `reason` is `exception` |
 | `continue`, `next`, `stepIn`, `stepOut` `{threadId}` | the step bar |
@@ -150,7 +153,7 @@ truth.
 
 | request | used for |
 |---|---|
-| `disconnect` `{restart: false, terminateDebuggee: true}` | turning the debugger off |
+| `disconnect` `{restart: false, terminateDebuggee: false}` | turning the debugger off. `terminateDebuggee: true` would end the kernel process (debugpy) |
 
 After a kernel restart, the session is started again from `debugInfo` if
 the debugger is still on.
@@ -191,7 +194,9 @@ like the Jupyter-specific `dumpCell` and `debugInfo`.
 ### 4.1 Announcing it
 
 The kernel adds two fields to the **`initialize` response** body (the
-debugger capabilities):
+debugger capabilities), and repeats them in the **`debugInfo` response**
+body. A page reloaded during a session skips `initialize`, so it learns
+them from `debugInfo` (issue #1):
 
 ```json
 {
@@ -210,7 +215,21 @@ debugger capabilities):
   - `atStop`: values are available for the stopped frame's cell, as of the
     stop.
 
-Clients send `inlineValues` only to kernels that announce it.
+**Without a debug session (issue #2).** A kernel that can answer
+`inlineValues` without `attach` says so in its **`kernel_info_reply`**,
+because `initialize` and `debugInfo` aren't exchanged while the debugger is
+off. Either of these works:
+
+- `"supported_features": [..., "inline_values"]` (in the style of JEP 92;
+  recommended);
+- `"inline_values": true` (a top-level field).
+
+For such a kernel, clients send `inlineValues` after a cell runs even when
+the debugger is off. The request and reply are the same; there is no
+`frameId`, because there is no stop.
+
+Clients send `inlineValues` only to kernels that announce it in one of
+these ways.
 
 ### 4.2 Request
 
@@ -274,12 +293,14 @@ Optional arguments:
 }
 ```
 
-`body.values` is a list, ordered by line, with at most one entry per line.
-Each entry has:
+`body.values` is a list, ordered by line. A line may have several entries
+(issue #1: `a := 1; b := 2`): they are kept in order, and the client shows
+them joined (`a = 1 · b = 2`). Each entry has:
 
 | field | | |
 |---|---|---|
-| `line` | integer, required | line in the cell, counted from 1 (or from 0 if the client's `initialize` said `linesStartAt1: false`) |
+| `line` | integer, required | line in the cell, counted from 1 (or from 0 if the client's `initialize` said `linesStartAt1: false`). The first line of the statement the value belongs to |
+| `endLine` | integer, optional | the statement's last line, for statements that span several lines. The value is shown at the end of `endLine`. Without it, at `line` |
 | `text` | string, required | short, one line, at most `maxTextLength` characters, already shortened by the kernel (ending with `…` if cut). Shown faintly at the end of the line |
 | `fullText` | string, required | the full value, may span lines, at most `maxFullTextLength` characters. Shown when the value is tapped |
 | `type` | string, required | the value's type, as the language names it (`int`, `str`, `pandas.DataFrame`). Shown in the full view; `""` if unknown |
@@ -311,9 +332,11 @@ cell"` or `"frame not found"`. The client treats it as no values.
 
 ### 4.4 When kernels keep values
 
-Values are kept only while the debugger is started (between `attach` and
-`disconnect`), for runs that happen in that time. This lets the kernel do
-the work only when someone is looking. `disconnect` may drop them.
+A kernel that announces values in `kernel_info_reply` keeps them for every
+run, and answers without a debug session. Other kernels keep values only
+while the debugger is started (between `attach` and `disconnect`), for
+runs that happen in that time, so they do the work only when someone is
+looking. `disconnect` may drop them.
 
 A kernel may keep only the last run of each cell. Clients ask for a cell
 right after its `execute_reply` if it is on screen, and otherwise when it
@@ -321,8 +344,10 @@ scrolls into view. They never ask for every cell at once.
 
 ### 4.5 What the client does
 
-- After a cell's `execute_reply`, if `afterRun` is set and the cell is on
-  screen: one `inlineValues` request, `{cellId, code, maxTextLength}`.
+- After a cell's `execute_reply`, if the cell is on screen, and either the
+  debugger is on with `afterRun` set, or the kernel announced values
+  without a session: one `inlineValues` request,
+  `{cellId, code, maxTextLength}`.
   `fullText` comes in the same reply, because a tap should open at once.
   - Kernels that keep `fullText` expensive can return it truncated to
     `maxFullTextLength`. A client can send `maxFullTextLength: 0` and ask
@@ -332,20 +357,16 @@ scrolls into view. They never ask for every cell at once.
   frame's cell. It replaces the stop-values fallback for that cell.
 - Editing a cell hides its values until it runs again.
 
-### Questions for review
+### Decisions from the review (issues #1 and #2)
 
-1. Is announcing in `initialize` enough, or should `debugInfo` repeat it
-   (`"inlineValues": true`) for a frontend that reconnects after a reload
-   and skips `initialize`? The draft client asks `initialize` again only on
-   a fresh start, so with the draft as it stands, a reloaded page wouldn't
-   know. **Proposed: repeat it in `debugInfo` too.**
-2. One entry per line. Does qurio need several values per line (for
-   example `x = f(y)` showing both `x` and `y`)? If so, `values` could
-   allow repeated `line`s, and the client would join them.
-3. Should values ever be available with the debugger off (always-on
-   "values beside lines")? The draft says no, because of the "nothing runs
-   while closed" rule. A kernel could still announce `afterRun` and keep
-   values cheaply on its own.
+1. **`debugInfo` repeats the announcement:** yes (section 4.1).
+2. **Several values per line:** allowed, in order, and joined by the
+   client (section 4.3).
+3. **Values with the debugger off:** for kernels that announce it in
+   `kernel_info_reply` (section 4.1). Other kernels get nothing while the
+   debugger is off.
+4. **`endLine`:** added (section 4.3). qurio's `LineValue` maps directly:
+   `short` to `text`, `full` to `fullText`.
 
 ## 5. Values at stops, for kernels without `inlineValues`
 
@@ -400,7 +421,8 @@ test/debugger/   Node unit tests (session, hash vs. Python's, values)
   - The debugger provides a token, `IMobileDebugger` (state, stopped and
     continued signals, and `inlineValues(cell)`), so jupyterlab-reactive can
     ask for values after its own runs, and pause its scheduling while
-    stopped.
+    stopped (issue #4). `inlineValues(cell)` also works with the debugger
+    off, for kernels that announce values without a session.
 - **JupyterLab's own debugger:** both talk to the same kernel-side
   debugger, which has one set of breakpoints, so they shouldn't both be on
   for one notebook. If JupyterLab's debugger is already started for the

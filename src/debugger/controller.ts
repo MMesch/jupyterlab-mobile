@@ -1,0 +1,669 @@
+/**
+ * The debugger for one notebook: its session with the kernel, the editors'
+ * gutters and values, the drawer, and the actions it adds to the bars.
+ */
+import { Cell, CodeCell } from '@jupyterlab/cells';
+import { CodeMirrorEditor } from '@jupyterlab/codemirror';
+import { NotebookPanel } from '@jupyterlab/notebook';
+import { EditorView } from '@codemirror/view';
+
+import { IMobileLayout } from '../tokens';
+import { DebugDrawer } from './drawer';
+import {
+  EditorSlot,
+  debuggerExtension,
+  readBreakpoints,
+  setBreakpoints,
+  setCurrentLine,
+  setValues
+} from './editor';
+import { cellPath } from './hash';
+import { KernelTransport } from './kernel';
+import { IInlineValue, IStackFrame, kernelSupport } from './protocol';
+import { DebugSession, IStop, SessionState } from './session';
+import { IVariableValue, displayLines, stillValid, stopValues } from './values';
+
+const STORE_KEY = 'jupyterlab-mobile:breakpoints';
+
+/** Breakpoints per notebook path and cell id, kept in this browser. */
+function loadStored(path: string): Map<string, number[]> {
+  try {
+    const all = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+    return new Map(Object.entries<number[]>(all[path] ?? {}));
+  } catch {
+    return new Map();
+  }
+}
+
+function saveStored(path: string, bps: Map<string, number[]>): void {
+  try {
+    const all = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+    if (bps.size) {
+      all[path] = Object.fromEntries(bps);
+    } else {
+      delete all[path];
+    }
+    localStorage.setItem(STORE_KEY, JSON.stringify(all));
+  } catch {
+    // storage unavailable: breakpoints last for this page only
+  }
+}
+
+export interface IDebuggerSettings {
+  inlineValues: boolean;
+  stopOnErrors: boolean;
+  maxTextLength: number;
+  requestTimeout: number;
+}
+
+export interface IControllerHooks {
+  layout: IMobileLayout;
+  settings: () => IDebuggerSettings;
+  /** Bars and listeners changed (state, stop). */
+  changed: (c: NotebookDebugger) => void;
+  stopped: (c: NotebookDebugger, stop: IStop) => void;
+  continued: (c: NotebookDebugger) => void;
+  /** Ask the user (a sheet); resolves true for "go ahead". */
+  confirm: (title: string, detail: string, ok: string) => Promise<boolean>;
+}
+
+export class NotebookDebugger {
+  /** What the kernel said in kernel_info (null until known). */
+  support: { debugger: boolean; inlineValues: boolean } | null = null;
+  enabled = false;
+  private _transport: KernelTransport | null = null;
+  private _session: DebugSession | null = null;
+  private _drawer: DebugDrawer | null = null;
+  private _frameIndex = 0;
+  private _attached = new Map<string, { view: EditorView; lineNumbers: boolean }>();
+  private _editTimers = new Map<string, number>();
+  private _pendingValues = new Set<string>();
+  private _stopValueCell: string | null = null;
+  private _currentCell: string | null = null;
+  private _disposed = false;
+  private _kernelId = '';
+
+  constructor(readonly panel: NotebookPanel, private _hooks: IControllerHooks) {
+    panel.sessionContext.kernelChanged.connect(this._onKernelChanged, this);
+    panel.sessionContext.statusChanged.connect(this._onStatus, this);
+    panel.content.model?.cells.changed.connect(this._onCellsChanged, this);
+    panel.content.cellInViewportChanged.connect(this._onCellInViewport, this);
+    panel.disposed.connect(() => this.dispose());
+  }
+
+  get session(): DebugSession | null {
+    return this._session;
+  }
+
+  get state(): SessionState {
+    return this._session?.state ?? 'off';
+  }
+
+  get stop(): IStop | null {
+    return this._session?.stop ?? null;
+  }
+
+  get frame(): IStackFrame | null {
+    return this.stop?.frames[this._frameIndex] ?? null;
+  }
+
+  get drawer(): DebugDrawer | null {
+    return this._drawer;
+  }
+
+  dispose(): void {
+    if (this._disposed) {
+      return;
+    }
+    this._disposed = true;
+    void this.disable();
+    this._drawer?.dispose();
+    this._drawer = null;
+  }
+
+  // ------------------------------------------------------------ kernel
+
+  async refreshSupport(): Promise<void> {
+    const before = JSON.stringify(this.support);
+    await this.panel.sessionContext.ready.catch(() => undefined);
+    const kernel = this.panel.sessionContext.session?.kernel;
+    if (!kernel) {
+      this.support = null;
+    } else {
+      try {
+        this.support = kernelSupport(await kernel.info);
+      } catch {
+        this.support = { debugger: false, inlineValues: false };
+      }
+    }
+    if (JSON.stringify(this.support) !== before) {
+      this._hooks.changed(this);
+    }
+  }
+
+  private _ensureSession(): DebugSession | null {
+    const kernel = this.panel.sessionContext.session?.kernel;
+    if (!kernel) {
+      return null;
+    }
+    if (this._session && this._kernelId === kernel.id && !this._transport?.kernel.isDisposed) {
+      return this._session;
+    }
+    const keep = this._session?.allBreakpoints() ?? loadStored(this.panel.context.path);
+    this._session?.reset();
+    this._kernelId = kernel.id;
+    this._transport = new KernelTransport(kernel);
+    const lang = String(
+      (this.panel.model?.metadata as any)?.language_info?.name ??
+        this.panel.sessionContext.kernelDisplayName ??
+        'python'
+    ).toLowerCase();
+    const session = new DebugSession(this._transport, {
+      cells: () => this._cells(),
+      timeout: this._hooks.settings().requestTimeout,
+      adapterID: lang || 'python',
+      exceptionFilters: () => (this._hooks.settings().stopOnErrors ? ['uncaught'] : [])
+    });
+    for (const [id, lines] of keep) {
+      void session.setBreakpoints(id, lines);
+    }
+    session.stateChanged.connect(() => this._hooks.changed(this));
+    session.stopped.connect(stop => void this._onStopped(stop));
+    session.continued.connect(() => this._onContinued());
+    session.breakpointsChanged.connect(id => {
+      this._pushBreakpoints(id);
+      saveStored(this.panel.context.path, session.allBreakpoints());
+    });
+    this._session = session;
+    this._drawer?.dispose();
+    this._drawer = new DebugDrawer(session, {
+      frame: () => this.frame,
+      frames: () => this.stop?.frames ?? [],
+      selectFrame: f => this._selectFrame(f),
+      bottom: () => this._hooks.layout.barsTop,
+      richRendering: () => !!session.info?.richRendering
+    });
+    return session;
+  }
+
+  private _onKernelChanged(): void {
+    const wasOn = this.enabled;
+    if (this._session) {
+      this._session.reset();
+    }
+    this._session = null;
+    this._detachEditors();
+    void this.refreshSupport().then(() => {
+      if (wasOn && this.support?.debugger) {
+        void this.enable(true);
+      } else {
+        this.enabled = false;
+        this._hooks.changed(this);
+      }
+    });
+  }
+
+  private _onStatus(_: unknown, status: string): void {
+    if (status === 'restarting' || status === 'autorestarting') {
+      this._session?.reset();
+      this._clearAllValues();
+    } else if (status === 'idle' && this.enabled && this._session?.state === 'off') {
+      // After a restart: start again with the breakpoints we kept.
+      void this._session.start();
+    }
+  }
+
+  // ------------------------------------------------------------ on / off
+
+  async enable(silent = false): Promise<boolean> {
+    const session = this._ensureSession();
+    if (!session || !this.support?.debugger) {
+      return false;
+    }
+    if (!silent) {
+      const info = await session.probe();
+      // Breakpoints in sources that aren't this notebook's cells belong to
+      // another frontend (ours, after a reload, map to cells and are kept).
+      const mine = new Set(
+        this._cells().map(c => cellPath(c.code, info ?? {})).filter(Boolean) as string[]
+      );
+      const foreign = (info?.breakpoints ?? []).some(
+        b => b.breakpoints?.length && !mine.has(b.source)
+      );
+      if (info?.isStarted && foreign) {
+        const go = await this._hooks.confirm(
+          'The debugger is already on',
+          'Another window (perhaps JupyterLab’s own debugger) is debugging this kernel. Take over here? Its breakpoints in this notebook are kept.',
+          'Take over'
+        );
+        if (!go) {
+          return false;
+        }
+      }
+    }
+    this.enabled = true;
+    const ok = await session.start();
+    if (!ok) {
+      this.enabled = false;
+      this._hooks.layout.toast('The kernel’s debugger did not start');
+      this._hooks.changed(this);
+      return false;
+    }
+    this._attachEditors();
+    this._hooks.changed(this);
+    return true;
+  }
+
+  async disable(): Promise<void> {
+    this.enabled = false;
+    this._drawer?.close();
+    this._detachEditors();
+    await this._session?.stopSession();
+    this._hooks.changed(this);
+  }
+
+  // ------------------------------------------------------------ editors
+
+  private _cells(): { id: string; code: string }[] {
+    return this.panel.content.widgets
+      .filter(c => c.model.type === 'code')
+      .map(c => ({ id: c.model.sharedModel.getId(), code: c.model.sharedModel.getSource() }));
+  }
+
+  private _cellById(id: string): Cell | null {
+    return this.panel.content.widgets.find(c => c.model.sharedModel.getId() === id) ?? null;
+  }
+
+  private _view(cell: Cell): EditorView | null {
+    const ed = cell.editor;
+    return ed instanceof CodeMirrorEditor ? ed.editor : null;
+  }
+
+  private _attachEditors(): void {
+    for (const cell of this.panel.content.widgets) {
+      this._attach(cell);
+    }
+  }
+
+  private _attach(cell: Cell): void {
+    if (!this.enabled || !(cell instanceof CodeCell)) {
+      return;
+    }
+    const id = cell.model.sharedModel.getId();
+    const view = this._view(cell);
+    const editor = cell.editor;
+    if (!view || !(editor instanceof CodeMirrorEditor)) {
+      void cell.ready.then(() => this._attach(cell));
+      return;
+    }
+    if (this._attached.get(id)?.view === view) {
+      return;
+    }
+    this._valuesOnly.delete(id);
+    const lineNumbers = !!editor.getOption('lineNumbers');
+    if (lineNumbers) {
+      editor.setOption('lineNumbers', false);
+    }
+    EditorSlot.attach(
+      view,
+      debuggerExtension({
+        toggle: line => {
+          const lines = readBreakpoints(view);
+          const next = lines.includes(line) ? lines.filter(n => n !== line) : [...lines, line];
+          void this._session?.setBreakpoints(id, next);
+        },
+        open: display => {
+          const first = display.entries[0];
+          const title = display.entries.map(e => e.name).filter(Boolean).join(', ') || `Line ${display.line}`;
+          this._drawer?.showValue({
+            title,
+            type: display.entries.map(e => e.type).filter(Boolean).join(', '),
+            text: display.entries.length > 1
+              ? display.entries.map(e => `${e.name ?? ''}${e.name ? ' = ' : ''}${e.fullText}`).join('\n\n')
+              : first.fullText
+          });
+        }
+      }),
+      e => editor.injectExtension(e)
+    );
+    this._attached.set(id, { view, lineNumbers });
+    cell.model.contentChanged.connect(this._onCellEdited, this);
+    this._pushBreakpoints(id);
+    if (this._currentCell === id && this.frame) {
+      view.dispatch({ effects: setCurrentLine.of(this.frame.line) });
+    }
+  }
+
+  private _detachEditors(): void {
+    for (const [id, { view, lineNumbers }] of this._attached) {
+      EditorSlot.attach(view, null, () => undefined);
+      const cell = this._cellById(id);
+      cell?.model.contentChanged.disconnect(this._onCellEdited, this);
+      if (lineNumbers && cell?.editor) {
+        cell.editor.setOption('lineNumbers', true);
+      }
+    }
+    this._attached.clear();
+    this._currentCell = null;
+    this._stopValueCell = null;
+  }
+
+  private _onCellInViewport(_: unknown, cell: Cell): void {
+    if (this.enabled) {
+      this._attach(cell);
+    }
+    const id = cell.model.sharedModel.getId();
+    if (this._pendingValues.has(id) && this._visible(cell)) {
+      this._pendingValues.delete(id);
+      void this.afterRun(cell);
+    }
+  }
+
+  /** Check cells waiting for values when the notebook scrolls. */
+  checkPending(): void {
+    for (const id of [...this._pendingValues]) {
+      const cell = this._cellById(id);
+      if (!cell) {
+        this._pendingValues.delete(id);
+      } else if (this._visible(cell)) {
+        this._pendingValues.delete(id);
+        void this.afterRun(cell);
+      }
+    }
+  }
+
+  private _onCellEdited(model: any): void {
+    const cell = this.panel.content.widgets.find(c => c.model === model);
+    if (!cell) {
+      return;
+    }
+    const id = cell.model.sharedModel.getId();
+    window.clearTimeout(this._editTimers.get(id));
+    this._editTimers.set(
+      id,
+      window.setTimeout(() => {
+        const view = this._attached.get(id)?.view;
+        if (view && this._session) {
+          void this._session.updateCell(id, readBreakpoints(view));
+        }
+      }, 300)
+    );
+  }
+
+  private _onCellsChanged(_: unknown, change: any): void {
+    if (change.type !== 'remove' || !this._session) {
+      return;
+    }
+    const remaining = new Set(this._cells().map(c => c.id));
+    for (const id of [...this._session.allBreakpoints().keys()]) {
+      if (!remaining.has(id)) {
+        void this._session.cellRemoved(id);
+        this._attached.delete(id);
+      }
+    }
+  }
+
+  private _pushBreakpoints(id: string): void {
+    const view = this._attached.get(id)?.view;
+    if (view && this._session) {
+      view.dispatch({ effects: setBreakpoints.of(this._session.breakpoints(id)) });
+    }
+  }
+
+  private _visible(cell: Cell): boolean {
+    if (!cell.node.isConnected) {
+      return false;
+    }
+    const r = cell.node.getBoundingClientRect();
+    const outer = this.panel.content.outerNode.getBoundingClientRect();
+    return r.height > 0 && r.bottom > outer.top && r.top < outer.bottom;
+  }
+
+  // ------------------------------------------------------------ stops
+
+  private async _onStopped(stop: IStop): Promise<void> {
+    this._frameIndex = Math.max(
+      0,
+      stop.frames.findIndex(f => this._session?.cellForPath(f.source?.path))
+    );
+    if (stop.description) {
+      this._hooks.layout.toast(stop.description, { duration: 4000 });
+    }
+    this._showFrame();
+    this._hooks.stopped(this, stop);
+    this._hooks.changed(this);
+    this._drawer?.refresh();
+  }
+
+  private _onContinued(): void {
+    this._setCurrent(null, 0);
+    if (this._stopValueCell) {
+      this._setValues(this._stopValueCell, []);
+      this._stopValueCell = null;
+    }
+    this._hooks.continued(this);
+    this._hooks.changed(this);
+    this._drawer?.refresh();
+  }
+
+  private _selectFrame(f: IStackFrame): void {
+    const i = this.stop?.frames.findIndex(x => x.id === f.id) ?? -1;
+    if (i >= 0) {
+      this._frameIndex = i;
+      this._showFrame();
+    }
+  }
+
+  private _showFrame(): void {
+    const frame = this.frame;
+    const id = frame ? this._session?.cellForPath(frame.source?.path) ?? null : null;
+    if (this._stopValueCell && this._stopValueCell !== id) {
+      this._setValues(this._stopValueCell, []);
+      this._stopValueCell = null;
+    }
+    this._setCurrent(id, frame?.line ?? 0);
+    if (id && frame) {
+      void this._stopValues(id, frame);
+    }
+  }
+
+  private _setCurrent(id: string | null, line: number): void {
+    if (this._currentCell && this._currentCell !== id) {
+      this._attached.get(this._currentCell)?.view.dispatch({ effects: setCurrentLine.of(null) });
+    }
+    this._currentCell = id;
+    if (!id) {
+      return;
+    }
+    const cell = this._cellById(id);
+    if (!cell) {
+      return;
+    }
+    this._attach(cell);
+    this._attached.get(id)?.view.dispatch({ effects: setCurrentLine.of(line) });
+    void this._reveal(cell);
+  }
+
+  /** Scroll the current line into the part of the notebook above the drawer. */
+  private async _reveal(cell: Cell): Promise<void> {
+    const nb = this.panel.content;
+    const i = nb.widgets.indexOf(cell);
+    if (i < 0) {
+      return;
+    }
+    const top = nb.outerNode.scrollTop;
+    nb.activeCellIndex = i;
+    nb.deselectAll();
+    nb.outerNode.scrollTop = top;
+    await new Promise(r => requestAnimationFrame(r));
+    let line = cell.node.querySelector<HTMLElement>('.jpm-dbg-current');
+    if (!line) {
+      await nb.scrollToItem(i, 'center');
+      await new Promise(r => requestAnimationFrame(r));
+      line = cell.node.querySelector<HTMLElement>('.jpm-dbg-current');
+    }
+    const target = line ?? cell.node;
+    const outer = nb.outerNode.getBoundingClientRect();
+    const drawerTop = this._drawer?.isOpen
+      ? this._drawer.node.getBoundingClientRect().top
+      : outer.bottom;
+    const visibleBottom = Math.min(outer.bottom, drawerTop);
+    const r = target.getBoundingClientRect();
+    if (r.top < outer.top + 8 || r.bottom > visibleBottom - 8) {
+      const want = outer.top + (visibleBottom - outer.top) * 0.35;
+      nb.outerNode.scrollTop += r.top - want;
+    }
+  }
+
+  // ------------------------------------------------------------ values
+
+  private _setValues(id: string, values: IInlineValue[]): void {
+    const cell = this._cellById(id);
+    const view = this._attached.get(id)?.view ?? (cell ? this._view(cell) : null);
+    if (!view || !cell) {
+      return;
+    }
+    if (!EditorSlot.has(view) || !this._attached.has(id)) {
+      // Values without a debug session: the gutter-less variant.
+      this._attachValuesOnly(cell, view);
+    }
+    view.dispatch({ effects: setValues.of(displayLines(values, view.state.doc.lines)) });
+  }
+
+  private _valuesOnly = new Set<string>();
+
+  /** Kernels with values without a session: values, no gutter. */
+  private _attachValuesOnly(cell: Cell, view: EditorView): void {
+    const id = cell.model.sharedModel.getId();
+    if (this._attached.has(id) || this._valuesOnly.has(id)) {
+      return;
+    }
+    const editor = cell.editor as CodeMirrorEditor;
+    this._valuesOnly.add(id);
+    EditorSlot.attach(
+      view,
+      debuggerExtension(
+        {
+          toggle: () => undefined,
+          open: display =>
+            this._ensureDrawer()?.showValue({
+              title: display.entries.map(e => e.name).filter(Boolean).join(', ') || `Line ${display.line}`,
+              type: display.entries.map(e => e.type).filter(Boolean).join(', '),
+              text: display.entries.map(e => e.fullText).join('\n\n')
+            })
+        },
+        false
+      ),
+      e => editor.injectExtension(e)
+    );
+  }
+
+  private _ensureDrawer(): DebugDrawer | null {
+    if (!this._drawer) {
+      this._ensureSession();
+    }
+    return this._drawer;
+  }
+
+  private _clearAllValues(): void {
+    for (const id of [...this._attached.keys(), ...this._valuesOnly]) {
+      this._setValues(id, []);
+    }
+  }
+
+  private async _stopValues(id: string, frame: IStackFrame): Promise<void> {
+    const session = this._session;
+    const cell = this._cellById(id);
+    if (!session || !cell || !this._hooks.settings().inlineValues) {
+      return;
+    }
+    const code = cell.model.sharedModel.getSource();
+    let values: IInlineValue[] | null = null;
+    if (session.supportsInlineValues && session.inlineValuesOptions.atStop) {
+      const body = await session.inlineValues({
+        cellId: id,
+        code,
+        source: frame.source,
+        frameId: frame.id,
+        maxTextLength: this._hooks.settings().maxTextLength
+      });
+      values = body?.values ?? null;
+    }
+    if (!values) {
+      const scopes = await session.scopes(frame.id);
+      const vars = new Map<string, IVariableValue>();
+      const wanted = scopes.slice(0, frame.name === '<module>' ? 2 : 1);
+      for (const scope of wanted.reverse()) {
+        for (const v of await session.variables(scope.variablesReference)) {
+          if (v.variablesReference === 0 || v.type) {
+            vars.set(v.name, { value: v.value, type: v.type, variablesReference: v.variablesReference });
+          }
+        }
+      }
+      values = stopValues(code, frame.line, vars, this._hooks.settings().maxTextLength);
+    }
+    if (this.frame !== frame) {
+      return;
+    }
+    this._stopValueCell = id;
+    this._setValues(id, values);
+  }
+
+  /** A cell finished running: values beside its lines, if the kernel has them. */
+  async afterRun(cell: Cell): Promise<void> {
+    if (!(cell instanceof CodeCell) || !this._hooks.settings().inlineValues) {
+      return;
+    }
+    const session = this._session;
+    const withSession =
+      !!session && session.state !== 'off' && session.supportsInlineValues && session.inlineValuesOptions.afterRun;
+    const withoutSession = !!this.support?.inlineValues;
+    if (!withSession && !withoutSession) {
+      return;
+    }
+    const id = cell.model.sharedModel.getId();
+    if (!this._visible(cell)) {
+      this._pendingValues.add(id);
+      return;
+    }
+    const s = withSession ? session! : this._ensureSession();
+    if (!s) {
+      return;
+    }
+    const code = cell.model.sharedModel.getSource();
+    const count = cell.model.executionCount;
+    const body = await s.inlineValues(
+      { cellId: id, code, maxTextLength: this._hooks.settings().maxTextLength },
+      !withSession
+    );
+    if (!body) {
+      return;
+    }
+    const edited = cell.model.sharedModel.getSource() !== code;
+    if (!stillValid(body.executionCount, cell.model.executionCount ?? count, edited)) {
+      return;
+    }
+    this._setValues(id, body.values);
+  }
+
+  /** For IMobileDebugger.inlineValues: ask now, whatever is on screen. */
+  async valuesFor(cell: Cell): Promise<IInlineValue[] | null> {
+    const id = cell.model.sharedModel.getId();
+    const session = this._session?.state !== 'off' ? this._session : null;
+    const s = session ?? (this.support?.inlineValues ? this._ensureSession() : null);
+    if (!s) {
+      return null;
+    }
+    const body = await s.inlineValues(
+      { cellId: id, code: cell.model.sharedModel.getSource(), maxTextLength: this._hooks.settings().maxTextLength },
+      !session
+    );
+    return body?.values ?? null;
+  }
+
+  // ------------------------------------------------------------ steps
+
+  async step(kind: 'continue' | 'next' | 'stepIn' | 'stepOut'): Promise<void> {
+    await this._session?.step(kind);
+  }
+}

@@ -1,0 +1,327 @@
+"""The mobile debugger, end to end, with touch events in a phone viewport:
+breakpoint by tapping a line number, run, stop, step over / in / out, the
+current line, values at stops (fallback), variables in the drawer,
+continue. With ipykernel and xeus-python; inlineValues with the test kernel
+(during a session, and without one); and at desktop size: nothing of ours,
+and widening the window ends our session but keeps the breakpoints.
+
+Needs run_all.sh (exposed app, test kernels on JUPYTER_PATH).
+"""
+import sys
+
+from harness import *
+
+res = []
+
+
+def check(name, ok, detail=""):
+    res.append(bool(ok))
+    print(("PASS " if ok else "FAIL ") + name + (f"  [{detail}]" if detail != "" else ""))
+
+
+def open_nb(pg, path, ws):
+    pg.goto(f"{BASE}/lab/workspaces/{ws}")
+    pg.wait_for_selector("body.jp-mod-mobile, #jp-main-dock-panel", state="attached", timeout=40000)
+    pg.wait_for_timeout(1200)
+    pg.evaluate(f"void window.jupyterapp.commands.execute('filebrowser:open-path', {{path: {path!r}}})")
+    pg.wait_for_function(
+        f"window.jupyterapp.shell.currentWidget?.context?.path === {path!r}", timeout=30000)
+    try:
+        pg.wait_for_function(
+            "window.jupyterapp.shell.currentWidget.sessionContext.session?.kernel?.status === 'idle'", timeout=90000)
+    except Exception:
+        shot(pg, f"debugger_open_failed_{ws}")
+        print("   kernel:", pg.evaluate("[window.jupyterapp.shell.currentWidget?.title.label, window.jupyterapp.shell.currentWidget?.sessionContext?.session?.kernel?.status, document.querySelector('.jp-Dialog')?.innerText]"))
+        raise
+    pg.wait_for_timeout(1000)
+    # JupyterLab's own notifications (tours, news) would cover the drawer.
+    pg.evaluate("document.querySelectorAll('.Toastify__toast').forEach(t => t.closest('.Toastify')?.remove())")
+
+
+def cell_node(i):
+    return f"window.jupyterapp.shell.currentWidget.content.widgets[{i}].node"
+
+
+def count(pg, i):
+    return pg.evaluate(f"window.jupyterapp.shell.currentWidget.content.widgets[{i}].model.executionCount")
+
+
+def tap_action(pg, action):
+    pg.locator(f'#jpm-cellbar button[data-action="{action}"]').tap()
+
+
+def has_action(pg, action):
+    return pg.locator(f'#jpm-cellbar button[data-action="{action}"]').count() > 0
+
+
+def tap_line_number(pg, i, n):
+    pt = pg.evaluate(f"""(() => {{
+        const els = [...{cell_node(i)}.querySelectorAll('.jpm-dbg-gutter .cm-gutterElement')]
+          .filter(e => e.textContent.trim() === '{n}' && e.style.visibility !== 'hidden' && e.getBoundingClientRect().height > 0);
+        if (!els.length) return null;
+        const r = els[0].getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+    }})()""")
+    if pt:
+        pg.touchscreen.tap(pt[0], pt[1])
+    return pt
+
+
+def run_cell(pg, i):
+    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-CodeCell").nth(i).locator(".jpm-cellbtn-run").tap()
+
+
+def current(pg):
+    return pg.evaluate("""(() => {
+        const el = document.querySelector('.jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-current');
+        if (!el) return null;
+        const cells = [...window.jupyterapp.shell.currentWidget.content.widgets];
+        const i = cells.findIndex(c => c.node.contains(el));
+        return [i, el.textContent.trim()];
+    })()""")
+
+
+def wait_current(pg, text, timeout=20000):
+    try:
+        pg.wait_for_function(
+            f"document.querySelector('.jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-current')?.textContent.trim().startsWith({text!r})",
+            timeout=timeout)
+        return True
+    except Exception:
+        return False
+
+
+def values(pg, i):
+    return pg.evaluate(f"[...{cell_node(i)}.querySelectorAll('.jpm-dbg-value')].map(e => e.textContent)")
+
+
+def settle(pg):
+    """Wait until no side panel covers the notebook for a moment (JupyterLab's
+    own debugger may open its sidebar when the kernel's debugger starts; the
+    extension closes it)."""
+    for _ in range(20):
+        pg.wait_for_timeout(250)
+        if not pg.evaluate("document.body.classList.contains('jpm-mod-panel-open')"):
+            pg.wait_for_timeout(300)
+            if not pg.evaluate("document.body.classList.contains('jpm-mod-panel-open')"):
+                return
+
+
+def debugger_scenario(pg, label, shots, full=True):
+    """Breakpoint, run, stop, step over / in / out, variables, continue.
+    full=False: breakpoint, stop, values, continue (xeus-python 0.19.0
+    deadlocks on concurrent `variables` requests after a step; JupyterLab's
+    own debugger sends some on every stop. Fixed in xeus-python 0.19.2)."""
+    check(f"{label}: Debug button for a kernel that can debug", has_action(pg, "debug"))
+    run_cell(pg, 0)
+    pg.wait_for_function(f"window.jupyterapp.shell.currentWidget.content.widgets[0].model.executionCount", timeout=20000)
+    tap_action(pg, "debug")
+    try:
+        pg.wait_for_selector(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-gutter", timeout=20000)
+        on = True
+    except Exception:
+        on = False
+    settle(pg)
+    check(f"{label}: Debug turns the debugger on (line numbers appear)", on)
+    if not on:
+        shot(pg, f"debugger_{label}_enable_failed")
+        print("   sheet:", pg.evaluate("document.querySelector('.jpm-sheet')?.innerText"))
+    check(f"{label}: Debug shows as on", pg.locator('#jpm-cellbar button[data-action="debug"]').get_attribute("aria-pressed") == "true")
+
+    pt = tap_line_number(pg, 1, 2)
+    pg.wait_for_timeout(500)
+    bps = pg.evaluate(f"{cell_node(1)}.querySelectorAll('.jpm-dbg-bp').length")
+    check(f"{label}: tapping line number 2 sets a breakpoint", pt and bps == 1, [pt, bps])
+    if bps != 1:
+        print("   kernel:", pg.evaluate("window.jupyterapp.shell.currentWidget.sessionContext.session.kernel.requestDebug({type:'request',seq:9,command:'debugInfo',arguments:{}}).done.then(r=>JSON.stringify([r.content.body.isStarted, r.content.body.breakpoints]))"))
+        print("   gutters:", pg.evaluate(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-gutter .cm-gutterElement')].map(e => [e.textContent, Math.round(e.getBoundingClientRect().y), e.style.visibility])"))
+        print("   at point:", pg.evaluate(f"(() => {{ const e = document.elementFromPoint({pt[0] if pt else 0}, {pt[1] if pt else 0}); return e ? e.className + ' / ' + e.parentElement.className : null; }})()"))
+        print("   errors:", [l[:200] for l in pg.logs if 'PAGEERROR' in l][:3])
+    if shots:
+        shot(pg, f"debugger_{label}_breakpoint")
+
+    run_cell(pg, 1)
+    stopped = wait_current(pg, "b = a + 41")
+    check(f"{label}: run stops at the breakpoint, current line highlighted", stopped, current(pg))
+    check(f"{label}: step bar replaces the notebook bar",
+          has_action(pg, "dbg-continue") and has_action(pg, "dbg-over") and not has_action(pg, "debug"))
+    pg.wait_for_timeout(1200)
+    v = values(pg, 1)
+    check(f"{label}: value at the stop beside line 1", any(x.startswith("a = 1") for x in v), v)
+    if shots:
+        shot(pg, f"debugger_{label}_stopped")
+
+    if not full:
+        tap_action(pg, "dbg-continue")
+        try:
+            pg.wait_for_function("window.jupyterapp.shell.currentWidget.content.widgets[1].model.executionCount", timeout=20000)
+            done = True
+        except Exception:
+            done = False
+        check(f"{label}: continue finishes the cell", done and current(pg) is None)
+        tap_action(pg, "debug")
+        pg.wait_for_timeout(800)
+        check(f"{label}: no page errors", not errors(pg), errors(pg)[:3])
+        return
+
+    tap_action(pg, "dbg-over")
+    check(f"{label}: step over moves to line 3", wait_current(pg, "c = double(b)"), current(pg))
+    pg.wait_for_timeout(1000)
+    v = values(pg, 1)
+    check(f"{label}: values follow the stop (b = 42)", any(x.startswith("b = 42") for x in v), v)
+
+    tap_action(pg, "dbg-in")
+    into = wait_current(pg, "y = x * 2")
+    check(f"{label}: step in goes into double() in the first cell", into and current(pg)[0] == 0, current(pg))
+    if shots:
+        shot(pg, f"debugger_{label}_step_in")
+
+    tap_action(pg, "dbg-out")
+    pg.wait_for_timeout(1500)
+    c = current(pg)
+    check(f"{label}: step out returns to the second cell", c and c[0] == 1, c)
+
+    tap_action(pg, "dbg-vars")
+    try:
+        pg.wait_for_selector(".jpm-dbg-drawer:not([hidden]) .jpm-dbg-row", timeout=15000)
+    except Exception:
+        pass
+    rows = pg.evaluate("[...document.querySelectorAll('.jpm-dbg-drawer:not([hidden]) .jpm-dbg-row')].map(r => [r.querySelector('.jpm-dbg-name').textContent, r.querySelector('.jpm-dbg-val').textContent])")
+    names = {n: v for n, v in rows}
+    check(f"{label}: Variables lists a = 1 and b = 42", names.get("a") == "1" and names.get("b") == "42", rows[:8])
+    geo = pg.evaluate("""(() => { const d = document.querySelector('.jpm-dbg-drawer').getBoundingClientRect();
+        const bar = document.querySelector('#jpm-cellbar').getBoundingClientRect();
+        const cur = document.querySelector('.jpm-dbg-current')?.getBoundingClientRect();
+        return {drawerBottom: d.bottom, barTop: bar.top, drawerTop: d.top, current: cur ? [cur.top, cur.bottom] : null}; })()""")
+    check(f"{label}: drawer sits above the step bar", abs(geo["drawerBottom"] - geo["barTop"]) < 2, geo)
+    check(f"{label}: current line stays visible above the drawer",
+          geo["current"] and geo["current"][1] <= geo["drawerTop"] + 1 and geo["current"][0] >= 0, geo)
+    if shots:
+        shot(pg, f"debugger_{label}_variables")
+    pt = pg.evaluate("""(() => { const r = [...document.querySelectorAll('.jpm-dbg-drawer:not([hidden]) .jpm-dbg-row')]
+        .find(r => r.querySelector('.jpm-dbg-name').textContent === 'b').getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]; })()""")
+    pg.touchscreen.tap(pt[0], pt[1])
+    pg.wait_for_timeout(500)
+    check(f"{label}: tapping a variable shows it in full", pg.evaluate(
+        "document.querySelector('.jpm-dbg-drawer .jpm-dbg-tab.jpm-mod-active')?.dataset.tab") == "value")
+    pg.locator(".jpm-dbg-close").tap()
+
+    tap_action(pg, "dbg-continue")
+    try:
+        pg.wait_for_function(f"window.jupyterapp.shell.currentWidget.content.widgets[1].model.executionCount", timeout=20000)
+        done = True
+    except Exception:
+        done = False
+    pg.wait_for_timeout(500)
+    check(f"{label}: continue finishes the cell; step bar and highlight go", done and current(pg) is None and has_action(pg, "debug"))
+
+    tap_action(pg, "debug")
+    pg.wait_for_timeout(1000)
+    check(f"{label}: Debug off removes the line numbers",
+          pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-gutter").count() == 0)
+    check(f"{label}: no page errors", not errors(pg), errors(pg)[:3])
+
+
+# ---- ipykernel, phone
+with phone() as pg:
+    open_nb(pg, "debug.ipynb", "dbg-ipykernel")
+    debugger_scenario(pg, "ipykernel", True)
+
+# ---- xeus-python, phone
+from jupyter_client.kernelspec import find_kernel_specs
+if "xpython" in find_kernel_specs():
+    with phone() as pg:
+        open_nb(pg, "debug_xeus.ipynb", "dbg-xeus")
+        debugger_scenario(pg, "xeus-python-0.19", False, full=False)
+else:
+    print("SKIP xeus-python not installed")
+
+# ---- xeus-python 1.0 (swatter), phone: run_all.sh with XEUS_PREFIX=<env>
+if "xpython1" in find_kernel_specs():
+    with phone() as pg:
+        open_nb(pg, "debug_xeus1.ipynb", "dbg-xeus1")
+        debugger_scenario(pg, "xeus-python-1.0", False)
+else:
+    print("SKIP xeus-python 1.0 (set XEUS_PREFIX)")
+
+# ---- inlineValues during a session (test kernel)
+with phone() as pg:
+    open_nb(pg, "debug_inline.ipynb", "dbg-inline")
+    run_cell(pg, 0)
+    pg.wait_for_timeout(2500)
+    check("inline kernel, debugger off: no values (kernel needs a session)", values(pg, 0) == [], values(pg, 0))
+    tap_action(pg, "debug")
+    pg.wait_for_selector(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-gutter", timeout=20000)
+    settle(pg)
+    run_cell(pg, 0)
+    try:
+        pg.wait_for_function(f"{cell_node(0)}.querySelectorAll('.jpm-dbg-value').length >= 3", timeout=20000)
+    except Exception:
+        pass
+    v = values(pg, 0)
+    check("after a run: values beside lines from inlineValues", len(v) == 3, v)
+    check("two values on one line are joined", "a = 1 · b = 2" in v, v)
+    lines = pg.evaluate(f"""[...{cell_node(0)}.querySelectorAll('.cm-line')].map((l, i) => l.querySelector('.jpm-dbg-value') ? i + 1 : 0).filter(Boolean)""")
+    check("a statement spanning lines shows its value at endLine", lines == [1, 4, 5], lines)
+    check("long values are shortened (maxTextLength)", any(x.endswith("…") and len(x) <= 40 for x in v), v)
+    shot(pg, "debugger_inline_values")
+    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-value").last.tap()
+    pg.wait_for_timeout(500)
+    full = pg.evaluate("document.querySelector('.jpm-dbg-drawer:not([hidden]) .jpm-dbg-full')?.textContent")
+    check("tapping a value opens it in full", full and "shortened" in full, full)
+    shot(pg, "debugger_inline_value_full")
+    pg.locator(".jpm-dbg-close").tap()
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].model.sharedModel.setSource('a = 1; b = 2\\nd = 3\\n')")
+    pg.wait_for_timeout(500)
+    check("editing the cell hides its values", values(pg, 0) == [], values(pg, 0))
+    tap_action(pg, "debug")
+    pg.wait_for_timeout(500)
+    check("no page errors (inline)", not errors(pg), errors(pg)[:3])
+
+# ---- inlineValues without a session (issue #2)
+with phone() as pg:
+    open_nb(pg, "debug_inline_always.ipynb", "dbg-inline-always")
+    run_cell(pg, 0)
+    try:
+        pg.wait_for_function(f"{cell_node(0)}.querySelectorAll('.jpm-dbg-value').length >= 3", timeout=20000)
+    except Exception:
+        pass
+    v = values(pg, 0)
+    check("kernel with values without a session: values with the debugger off", len(v) == 3, v)
+    check("…and no line numbers (debugger is off)", pg.locator(".jpm-dbg-gutter").count() == 0)
+    check("no page errors (always)", not errors(pg), errors(pg)[:3])
+
+# ---- desktop: JupyterLab's own debugger, nothing of ours; widening ends ours
+with phone() as pg:
+    open_nb(pg, "debug.ipynb", "dbg-resize")
+    tap_action(pg, "debug")
+    pg.wait_for_selector(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-gutter", timeout=20000)
+    settle(pg)
+    tap_line_number(pg, 1, 3)
+    pg.wait_for_timeout(500)
+    pg.set_viewport_size({"width": 1280, "height": 800})
+    pg.wait_for_timeout(2500)
+    check("desktop: no mobile layout", not pg.evaluate("document.body.classList.contains('jp-mod-mobile')"))
+    ours = pg.evaluate("""[document.querySelectorAll('[data-action="debug"]').length,
+        [...document.querySelectorAll('[data-action="debug"]')].filter(e => e.offsetParent !== null).length,
+        document.querySelectorAll('.jpm-dbg-gutter').length]""")
+    check("desktop: no Debug button or gutter of ours", ours[1] == 0 and ours[2] == 0, ours)
+    check("desktop: JupyterLab's own debugger toggle is there",
+          pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-DebuggerBugButton").count() > 0)
+    info = pg.evaluate("""window.jupyterapp.shell.currentWidget.sessionContext.session.kernel
+        .requestDebug({type: 'request', seq: 1, command: 'debugInfo', arguments: {}}).done.then(r => r.content.body.isStarted)""")
+    check("widening ended our debug session in the kernel", info is False, info)
+    pg.set_viewport_size({"width": 390, "height": 844})
+    pg.wait_for_timeout(2500)
+    tap_action(pg, "debug")
+    pg.wait_for_selector(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-gutter", timeout=20000)
+    settle(pg)
+    pg.wait_for_timeout(600)
+    bp_line = pg.evaluate(f"""(() => {{ const el = {cell_node(1)}.querySelector('.jpm-dbg-bp'); return el ? el.parentElement.textContent.trim() : null; }})()""")
+    check("back on the phone: the breakpoint is still there", bp_line == "3", bp_line)
+    tap_action(pg, "debug")
+    pg.wait_for_timeout(500)
+    check("no page errors (resize)", not errors(pg), errors(pg)[:3])
+
+print(f"{sum(res)}/{len(res)} passed")
+sys.exit(0 if all(res) else 1)

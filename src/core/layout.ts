@@ -34,6 +34,7 @@ import { ISignal, Signal } from '@lumino/signaling';
 import { Widget } from '@lumino/widgets';
 import {
   IMobileAction,
+  IMobileActionProvider,
   IMobileDestination,
   IMobileLayout,
   IMobileMenuSection,
@@ -813,7 +814,37 @@ export class MobileLayout implements IMobileLayout {
     if (!w || !this._boundProfile) {
       return [];
     }
-    return this._pinnedActions(w) ?? this._boundProfile.actions?.(w) ?? [];
+    const providers = [...this._actionProviders].sort(
+      (a, b) => (b.rank ?? 0) - (a.rank ?? 0)
+    );
+    for (const p of providers) {
+      const over = p.override?.(w);
+      if (over) {
+        return over;
+      }
+    }
+    const base = this._pinnedActions(w) ?? this._boundProfile.actions?.(w) ?? [];
+    const extra = providers.flatMap(p => p.actions?.(w) ?? []);
+    return [...base, ...extra];
+  }
+
+  private _actionProviders = new Set<IMobileActionProvider>();
+
+  addActionProvider(provider: IMobileActionProvider): IDisposable {
+    this._actionProviders.add(provider);
+    this._refreshActions();
+    return new DisposableDelegate(() => {
+      this._actionProviders.delete(provider);
+      this._refreshActions();
+    });
+  }
+
+  get barsTop(): number {
+    const bars = [this.actionbar.node, this.nav.node].filter(
+      n => n.isConnected && n.offsetParent !== null
+    );
+    const tops = bars.map(n => n.getBoundingClientRect().top).filter(t => t > 0);
+    return tops.length ? Math.min(...tops) : window.innerHeight;
   }
 
   private _refreshActions(): void {
