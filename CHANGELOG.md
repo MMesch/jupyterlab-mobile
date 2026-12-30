@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* **Breakpoints are a small dot** beside the line number, which keeps its
+  colour; the whole gutter still toggles them (#9).
+* **A line's value stands alone** (`1` beside `a = x`, not `a = 1`); a line
+  with several values names each (`a = 1 · b = 2`). DEBUGGER.md recommends
+  the same to kernels (#10).
+* **Autorun is always reachable:** "Turn Autorun on" is in More; the
+  `autorun` setting keeps it in the notebook bar instead, and it is in the
+  bar while it's on (#11).
+* **Fields JupyterLab focused on its own** (the Settings search) are focused
+  anew by a tap, so iOS raises the keyboard (#12).
 * **Inbox:** JupyterLab's notifications that wait for an answer (a tour's
   prompt, news) sit behind a bell in the bottom bar, next to More, with a
   quiet count (no red, no motion), instead of over the cells or in More.

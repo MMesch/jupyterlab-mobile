@@ -1678,21 +1678,18 @@ body.jp-mod-mobile .jpm-dbg-gutter {
 }
 
 /* A breakpoint: a red dot behind the number. */
+/* A breakpoint: a small dot left of the line number, which keeps its
+   colour. The whole gutter cell still toggles it (the tap target is
+   unchanged). Deep red, not the error colour at full strength. */
 .jpm-dbg-bp {
   position: absolute;
-  left: 3px;
+  left: 4px;
   top: 50%;
-  width: 22px;
-  height: 18px;
-  margin-top: -9px;
-  border-radius: 9px;
-  background: var(--jp-error-color1, #d32f2f);
-}
-
-.jpm-dbg-gutter .cm-gutterElement:has(.jpm-dbg-bp) .jpm-dbg-lineno {
-  color: #fff;
-  font-weight: 600;
-  margin-right: -2px;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--jp-error-color1, #d32f2f) 85%, var(--jp-ui-font-color1));
 }
 
 /* The line the code stopped at. */

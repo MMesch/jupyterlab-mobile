@@ -219,7 +219,21 @@ export class NotebookProfile implements IMobileProfile {
       // Change kernel are there).
       {
         title: 'Notebook',
-        items: [{ label: 'Clear all outputs', command: 'notebook:clear-all-cell-outputs' }]
+        items: [
+          // Autorun is always reachable: here, unless the notebook bar has it
+          // (the autorun setting, or while it's on).
+          ...(this._autorunOffered(nb)
+            ? []
+            : [
+                {
+                  label: 'Turn Autorun on',
+                  detail: 'Run cells in order as you scroll past them',
+                  icon: autorunIcon,
+                  action: () => this._cells.setAutorun(true, nb)
+                }
+              ]),
+          { label: 'Clear all outputs', command: 'notebook:clear-all-cell-outputs' }
+        ]
       },
       // Buttons other extensions put in the notebook's own toolbar.
       ...[notebookToolbarSection(nb)].filter((x): x is IMobileMenuSection => !!x)
@@ -234,8 +248,8 @@ export class NotebookProfile implements IMobileProfile {
     return () => void this._commands.execute('notebook:run-cell-and-select-next');
   }
 
-  /** Autorun is offered when the setting is on (or it's on already, so it
-   * can be turned off). */
+  /** Autorun is in the notebook bar when the setting puts it there, or while
+   * it's on (so it shows as on and can be turned off); otherwise in More. */
   private _autorunOffered(nb: NotebookPanel): boolean {
     return !!this._layout.setting<boolean>('autorun') || this._cells.isAutorun(nb);
   }

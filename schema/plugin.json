@@ -88,8 +88,8 @@
       "default": ""
     },
     "autorun": {
-      "title": "Offer Autorun",
-      "description": "Show Autorun in the notebook bar and in More: cells run in order as you scroll through the notebook.",
+      "title": "Autorun in the notebook bar",
+      "description": "Keep the Autorun toggle in the notebook bar. Otherwise it is in More (and in the bar while it is on). Autorun runs cells in order as you scroll through the notebook.",
       "type": "boolean",
       "default": false
     },

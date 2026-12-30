@@ -307,9 +307,9 @@ Optional arguments:
     "cellId": "b7e0c2a4-…",
     "executionCount": 7,
     "values": [
-      {"line": 1, "text": "a = 1",  "fullText": "1",  "type": "int"},
-      {"line": 2, "text": "b = 42", "fullText": "42", "type": "int"},
-      {"line": 4, "text": "a = 4",  "fullText": "4",  "type": "int", "count": 3},
+      {"line": 1, "name": "a", "text": "1",  "fullText": "1",  "type": "int"},
+      {"line": 2, "name": "b", "text": "42", "fullText": "42", "type": "int"},
+      {"line": 4, "name": "a", "text": "4",  "fullText": "4",  "type": "int", "count": 3},
       {"line": 6, "text": "DataFrame (3, 2)",
        "fullText": "   x  y\n0  1  4\n1  2  5\n2  3  6",
        "type": "pandas.DataFrame"}
@@ -320,7 +320,7 @@ Optional arguments:
 
 `body.values` is a list, ordered by line. A line may have several entries
 (issue #1: `a := 1; b := 2`): they are kept in order, and the client shows
-them joined (`a = 1 · b = 2`). Each entry has:
+them joined, each with its `name` (`a = 1 · b = 2`). Each entry has:
 
 | field | | |
 |---|---|---|
@@ -342,8 +342,13 @@ Optional fields of `body`:
 
 What a line's value is, is up to the kernel. Recommended:
 
-- A line that binds names: the names and their values (`a = 1`, or
-  `a = 1, b = 2` for `a, b = 1, 2`).
+- A line that binds one name: the value alone as `text` (`1`), with the
+  name in `name`. The line already starts with the name, so `a = 1`
+  beside `a = x` would say it twice (issue #10).
+- A line that binds several names: one entry per name, each with its
+  value as `text` and the name in `name`; the client shows them as
+  `a = 1 · b = 2`. (A kernel that already writes `a = 1` in `text` isn't
+  named twice.)
 - An expression statement: its value.
 - Lines that didn't run, or have no value (`import`, `def`, `pass`): no
   entry.
@@ -405,8 +410,8 @@ current line:
    targets, `with … as`, augmented assignments, walrus. This uses the
    editor's syntax tree when there is one, and a simple tokenizer
    otherwise.
-3. Show `name = value` from the variables, shortened to 40 characters,
-   for names that exist. If several lines bind the same name, only the
+3. Show the value from the variables (alone for one name, `a = 1 · b = 2`
+   for several), shortened to 40 characters, for names that exist. If several lines bind the same name, only the
    last of those lines up to the current line shows it.
 
 The mapping (step 2 and 3) is plain TypeScript with no JupyterLab imports,

@@ -51,14 +51,16 @@ test('shorten', () => {
 test('displayLines joins entries per line, uses endLine, drops stale lines', () => {
   const d = displayLines(
     [
-      { line: 1, text: 'a = 1', fullText: '1', type: 'int' },
-      { line: 1, text: 'b = 2', fullText: '2', type: 'int' },
-      { line: 2, endLine: 4, text: 'f = <fn>', fullText: '<fn>', type: 'function' },
+      { line: 1, name: 'a', text: '1', fullText: '1', type: 'int' },
+      { line: 1, name: 'b', text: 'b = 2', fullText: '2', type: 'int' },
+      { line: 2, endLine: 4, name: 'f', text: '<fn>', fullText: '<fn>', type: 'function' },
       { line: 9, text: 'z = 0', fullText: '0', type: 'int' }
     ],
     5
   );
-  assert.deepEqual(d.map(x => [x.line, x.text]), [[1, 'a = 1 · b = 2'], [4, 'f = <fn>']]);
+  // Several on a line say whose value is which (also when the kernel already
+  // wrote "b = 2"); one alone is just the value.
+  assert.deepEqual(d.map(x => [x.line, x.text]), [[1, 'a = 1 · b = 2'], [4, '<fn>']]);
 });
 
 test('stillValid', () => {
@@ -74,7 +76,7 @@ const vars = (o: Record<string, string>) =>
 test('stopValues: lines before the stop, last binding wins', () => {
   const code = 'a = 1\nb = a + 41\na = 5\nprint(a, b)\n';
   const v = stopValues(code, 4, vars({ a: '5', b: '42' }));
-  assert.deepEqual(v.map(x => [x.line, x.text]), [[2, 'b = 42'], [3, 'a = 5']]);
+  assert.deepEqual(v.map(x => [x.line, x.name, x.text]), [[2, 'b', '42'], [3, 'a', '5']]);
 });
 
 test('stopValues: nothing at or after the current line, unknown names skipped', () => {

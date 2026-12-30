@@ -186,7 +186,7 @@ def debugger_scenario(pg, label, shots, full=True):
           has_action(pg, "dbg-continue") and has_action(pg, "dbg-over") and not has_action(pg, "debug"))
     pg.wait_for_timeout(1200)
     v = values(pg, 1)
-    check(f"{label}: value at the stop beside line 1", any(x.startswith("a = 1") for x in v), v)
+    check(f"{label}: value at the stop beside line 1 (the value alone)", "1" in v, v)
     if shots:
         shot(pg, f"debugger_{label}_stopped")
 
@@ -207,7 +207,7 @@ def debugger_scenario(pg, label, shots, full=True):
     check(f"{label}: step over moves to line 3", wait_current(pg, "c = double(b)"), current(pg))
     pg.wait_for_timeout(1000)
     v = values(pg, 1)
-    check(f"{label}: values follow the stop (b = 42)", any(x.startswith("b = 42") for x in v), v)
+    check(f"{label}: values follow the stop (b = 42)", "42" in v, v)
 
     tap_action(pg, "dbg-in")
     into = wait_current(pg, "y = x * 2")

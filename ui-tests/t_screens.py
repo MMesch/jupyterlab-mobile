@@ -178,6 +178,33 @@ with phone() as pg:
     pg.wait_for_timeout(8000)
     check("no page errors (chip)", not errors(pg), errors(pg)[:3])
 
+# ---- a field JupyterLab focused on its own (Settings search): a tap focuses
+# it again, so iOS raises the keyboard (#12); typing still works
+with phone() as pg:
+    open_nb(pg, "demo.ipynb", "screens-settings")
+    pg.evaluate("void window.jupyterapp.commands.execute('settingeditor:open')")
+    try:
+        pg.wait_for_selector("jp-search, .jp-FilterBox input, .jp-SettingsPanel", timeout=20000)
+    except Exception:
+        pass
+    pg.wait_for_timeout(1500)
+    host = pg.evaluate("""(() => { const h = [...document.querySelectorAll('jp-search')].find(e => e.offsetParent);
+      const input = h ? (h.shadowRoot?.querySelector('input') || h.querySelector('input')) : document.querySelector('.jp-FilterBox input');
+      if (!input) return null; input.focus(); input.dataset.jpmProbe = '1'; const r = (h || input).getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2]; })()""")
+    if host:
+        pg.evaluate("window.__blurs = 0; document.addEventListener('focusout', () => window.__blurs++, true)")
+        pg.touchscreen.tap(host[0], host[1]); pg.wait_for_timeout(400)
+        pg.keyboard.type("autorun"); pg.wait_for_timeout(600)
+        val = pg.evaluate("""(() => { const h = [...document.querySelectorAll('jp-search')].find(e => e.offsetParent);
+          const input = h ? (h.shadowRoot?.querySelector('input') || h.querySelector('input')) : document.querySelector('.jp-FilterBox input');
+          return [input?.value, window.__blurs]; })()""")
+        check("settings search: a tap on the already-focused field focuses it anew, and typing works", val[0] == "autorun" and val[1] >= 1, val)
+    else:
+        check("settings search field found", False, host)
+    shot(pg, "screens_settings_search")
+    check("no page errors (settings)", not errors(pg), errors(pg)[:3])
+
 # ---- the debugger: drawer, step bar
 with phone() as pg:
     open_nb(pg, "debug.ipynb", "screens-debug")

@@ -48,8 +48,21 @@ export function displayLines(values: IInlineValue[], lineCount?: number): ILineD
     .map(([line, entries]) => ({
       line,
       entries,
-      text: entries.map(e => e.text).join(JOIN)
+      text: entries.length > 1 ? entries.map(labelled).join(JOIN) : entries[0].text
     }));
+}
+
+/**
+ * Several values on one line: each says whose it is ("a = 1 · b = 2"). A
+ * single value stands alone: the line already starts with its name.
+ */
+function labelled(e: IInlineValue): string {
+  if (!e.name) {
+    return e.text;
+  }
+  const t = e.text.trimStart();
+  const named = t.startsWith(`${e.name} =`) || t.startsWith(`${e.name}:`) || t.startsWith(`${e.name} :=`);
+  return named ? e.text : `${e.name} = ${e.text}`;
 }
 
 /**
@@ -322,7 +335,7 @@ export function stopValues(
       out.push({
         line,
         name,
-        text: shorten(`${name} = ${v.value}`, maxTextLength),
+        text: shorten(v.value, maxTextLength),
         fullText: v.value,
         type: v.type ?? '',
         variablesReference: v.variablesReference ?? 0

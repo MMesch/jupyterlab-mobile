@@ -12,6 +12,9 @@ with phone() as pg:
     check("bottom bar is notebook-wide actions (no Autorun unless the setting offers it)", pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')") in ("Run all|Restart & run|Stop|Edit", "Run all|Restart & run|Stop|Edit|Debug"),
           pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')"))
     shot(pg, "cells_1")
+    pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(500)
+    check("Autorun can be turned on from More (#11)", pg.locator('.jpm-sheet-item', has_text="Turn Autorun on").count() == 1)
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(400)
     # Reading (the default): a tap on a cell selects nothing and opens no keyboard.
     check("a notebook opens for reading", nb("p.classList.contains('jpm-mod-reading')"))
     pt = nb("(r => [r.x + 40, r.y + r.height / 2])(p.querySelectorAll('.jp-CodeCell')[2].querySelector('.cm-content').getBoundingClientRect())")

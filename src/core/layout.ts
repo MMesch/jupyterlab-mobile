@@ -591,9 +591,30 @@ export class MobileLayout implements IMobileLayout {
 
   private _lastTouch = 0;
 
-  private _onTouchStart = (): void => {
+  private _onTouchStart = (e: TouchEvent): void => {
     this._lastTouch = Date.now();
+    // iOS raises the keyboard only for a focus made by the tap itself. A
+    // field JupyterLab focused on its own (the Settings editor's search,
+    // a dialog's input) has focus but no keyboard, and tapping it again
+    // changes nothing. Let go of that focus first, so the tap focuses it
+    // anew and the keyboard comes up (issue #12).
+    const field = e
+      .composedPath()
+      .find(
+        (n): n is HTMLElement =>
+          n instanceof HTMLElement && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA')
+      );
+    if (field && deepActiveElement() === field && !this._keyboardUp()) {
+      field.blur();
+    }
   };
+
+  /** Whether the on-screen keyboard is probably up (the visual viewport is
+   * much shorter than the layout). */
+  private _keyboardUp(): boolean {
+    const vv = window.visualViewport;
+    return !!vv && window.innerHeight - vv.height > 120;
+  }
 
   /**
    * A long press fires contextmenu; JupyterLab's menu handler cancels it,
@@ -1375,4 +1396,13 @@ export class MobileLayout implements IMobileLayout {
     );
     this.openSheet('More', sections);
   }
+}
+
+/** The focused element, looking inside shadow roots (web-component fields). */
+function deepActiveElement(): Element | null {
+  let a: Element | null = document.activeElement;
+  while (a?.shadowRoot?.activeElement) {
+    a = a.shadowRoot.activeElement;
+  }
+  return a;
 }

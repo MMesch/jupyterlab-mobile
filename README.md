@@ -55,10 +55,10 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   all far below): a small chip at the notebook's top or bottom edge says
   "↑ Running 2 cells above"; tap it to go there. Nothing scrolls by itself.
 * **Notebook bar** (above the bottom bar) for notebook-wide actions: Run all
-  · Restart & run · Stop · Edit (and Autorun, if offered; Debug for kernels
+  · Restart & run · Stop · Edit (and Autorun when set or on; Debug for kernels
   that can debug).
-* **Autorun** (off unless the `autorun` setting offers it; then it's in
-  the notebook bar and More): while it's on, code cells run in notebook
+* **Autorun** (off by default; turn it on from More, or set `autorun` to
+  keep it in the notebook bar; while it's on it's in the bar): while it's on, code cells run in notebook
   order as you scroll past them. Turning it on runs the cells that are on
   screen in full. After that, the next cell waits until all of it is on
   screen and you keep scrolling a little further (`autorunResistance`,
@@ -285,7 +285,7 @@ src/
   core/viewer.ts       full-screen image viewer
   core/widgets.ts      header, bars, extra-key definitions
   profiles/generic.ts  any document: toolbar -> action bar
-  profiles/notebook.ts notebooks: notebook bar, cell menu, Outline, Autorun badge
+  profiles/notebook.ts notebooks: notebook bar, cell menu, Outline
   profiles/notebook-cells.ts  per-cell actions and Autorun
   profiles/notebook-toolbars.ts  JupyterLab's cell and notebook toolbars on the phone
 ```
@@ -350,7 +350,7 @@ kernel; see `ui-tests/run_jupyterlite.sh`.
 | `wrapCode` | `false` | wrap long code lines instead of scrolling them sideways (each device can switch in More → Display) |
 | `startupDocument` | `""` | notebook to open when the app starts with nothing open, e.g. `index.ipynb` |
 | `startupKernel` | `""` | kernel for it (default: the notebook's own) |
-| `autorun` | `false` | offer Autorun in the notebook bar and More |
+| `autorun` | `false` | keep Autorun in the notebook bar (otherwise it's in More, and in the bar while it's on) |
 | `autorunResistance` | `96` | how far (px) to keep scrolling past a cell on screen in full before Autorun runs it; 0 runs it right away |
 | `autorunPace` | `350` | pause (ms) between cells in Autorun, so you can follow |
 | `tapToInspect` | `true` | tap a name while editing to see its type |

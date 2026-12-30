@@ -103,7 +103,9 @@ class InlineValuesKernel(IPythonKernel):
         n = int(args.get("maxTextLength") or 40)
         out = []
         for v in entry["values"]:
-            text = f"{v['name']} = {v['fullText']}".replace("\n", " ")
+            # The value alone (DEBUGGER.md 4.3); the client names it when a
+            # line has several.
+            text = v["fullText"].replace("\n", " ")
             if len(text) > n:
                 text = text[: n - 1] + "…"
             out.append({**v, "text": text})
