@@ -44,25 +44,28 @@ the control channel and `debug_event` on IOPub).
 
 ### What the user sees
 
-One mode, **Step**, for going through code line by line: the typical user is a
-student or researcher working out what a cell does, changing it and trying
-again. There is no separate "step" feature beside a debugger.
+Stepping through a cell is an action on that cell, not a mode: the typical
+user is a student or researcher working out what a cell does, changing it
+and trying again. There is one way to step, and no separate debugger mode.
 
-- **Step** (an icon of lines with dots, one marked) in the notebook bar. It is shown only when
-  the kernel supports debugging. Tapping it turns Step mode on for that
-  notebook, and tapping it again turns it off.
-- **Stepping through a cell:** while Step mode is on, each code cell's ▶ shows |▶
-  ("Step through this cell"). Tapping it starts the cell paused on its
-  first line that runs code (blank lines, comments and IPython magics are
-  skipped). It's a one-off stop: sent with the cell's breakpoints
+- **Step through** (an icon of code lines with a pointer, quiet, beside each
+  code cell's ▶): shown only when the kernel supports debugging. Tapping it
+  starts the cell paused on its first line that runs code (blank lines,
+  comments and IPython magics are skipped). ▶ always just runs.
+- **The kernel's debugger is attached on the first step** (asking first if
+  another window is debugging this kernel) **and let go once nothing needs
+  it**: 1.5 s after a run ends with nothing paused, no step on its way, no
+  breakpoint left and no cell running. An attached debugger slows code down
+  a little, so it is on only while you step or have breakpoints.
+- **The first-line stop** is a one-off: sent with the cell's breakpoints
   (`setBreakpoints`) before the cell runs, removed when you step or
   continue (requests stay in order, never during the stop) or when the
-  cell ends, and never listed or saved as one of your breakpoints. Run all
-  and Restart & run stop only at breakpoints.
-- **Breakpoints:** tap a line number in a code cell to set one, and tap it
-  again to remove it. Line numbers are shown in code cells while Step mode is
-  on. Breakpoints are kept per notebook in this browser while it is
-  off, and are sent again when it is turned back on.
+  cell ends, and never listed or saved as one of your breakpoints.
+- **Breakpoints:** while stepping, code cells show line numbers; tap one to
+  set a breakpoint, and again to remove it. Breakpoints keep the debugger
+  attached, so ▶, Run all and Restart & run stop at them too. Removing the
+  last one lets the debugger go. They are kept per notebook in this browser
+  and sent again the next time the debugger is attached.
 - **When execution stops:**
   - The current line is highlighted in its cell, and the cell scrolls into
     view.
@@ -82,11 +85,10 @@ again. There is no separate "step" feature beside a debugger.
   - Stopped outside the notebook (in a library), the calling cell keeps
     the controls; its ▶ is hidden and **Out** is the main one.
   - Only the steps the kernel offers are shown (`supportedSteps`, below).
-  - The notebook bar doesn't change: **Step** there turns Step mode off
-    (the cell runs on). **All variables ›** in the panel below the cell
-    opens the drawer, for the whole namespace and the call stack. Only with
-    no cell to put the controls on (stopped outside, called from no cell)
-    does the bar become Into / Out / Continue / Variables.
+  - The notebook bar doesn't change. **All variables ›** in the panel below
+    the cell opens the drawer, for the whole namespace and the call stack.
+    Only with no cell to put the controls on (stopped outside, called from
+    no cell) does the bar become Into / Out / Continue / Variables.
 - **Changing the paused cell:** the paused cell can be edited without
   turning Edit on. The paused line follows the edits, and once the cell
   differs from what is running, **Again** appears among the cell's
@@ -108,7 +110,8 @@ again. There is no separate "step" feature beside a debugger.
 - **Values beside lines:** each line's value is shown faintly at the end of
   the line. Tapping a value opens it in full in the sheet.
   - Kernels with `inlineValues` (section 4) provide them after every run,
-    for the cells on screen, and at stops.
+    for the cells on screen, and at stops; those that need a debug session
+    for it, only while the debugger is attached (while stepping).
   - With other kernels, values appear only at stops. They are worked out
     from the stopped frame's variables (section 5).
 

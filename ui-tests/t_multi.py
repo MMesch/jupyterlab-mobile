@@ -77,7 +77,7 @@ write_setting("@jupyterlab/notebook-extension:panel", {"toolbar": [
 ]})
 ROW = """(() => { const w = window.jupyterapp.shell.currentWidget; const cells = w.content.widgets;
   return cells.map(c => [...(c.node.querySelector('.jpm-cellhead')?.querySelectorAll('button') || [])]
-    .filter(b => getComputedStyle(b).display !== 'none').map(b => b.className.match(/jpm-cellbtn-(x-[\\w-]+|run|edit|more)/)?.[1])); })()"""
+    .filter(b => getComputedStyle(b).display !== 'none').map(b => b.className.match(/jpm-cellbtn-(x-[\\w-]+|step|run|edit|more)/)?.[1])); })()"""
 COMMANDS = """(() => { window.__steps = []; const c = window.jupyterapp.commands;
   const nb = () => window.jupyterapp.shell.currentWidget;
   const log = id => args => { window.__steps.push([id, nb().content.activeCellIndex, args]); };
@@ -106,7 +106,8 @@ for width in (390, 320):
         last_code = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets.map(c => c.model.type).lastIndexOf('code')")
         activate(pg, code_i)
         rows = pg.evaluate(ROW)
-        first = ["run", "x-step", "x-a"] if width >= 360 else ["run", "x-step"]
+        # Step through (the kernel can debug) comes first in the DOM; it is drawn left of ▶
+        first = ["step", "run", "x-step", "x-a"] if width >= 360 else ["step", "run", "x-step"]
         check(f"{width}: reading: cell toolbar items sit beside Run, JupyterLab's own stay in ⋯", rows[code_i] == first, rows[code_i])
         others = [r for i, r in enumerate(rows) if "run" in r]
         check(f"{width}: reading: on every code cell", all(r == first for r in others), others)
@@ -115,7 +116,7 @@ for width in (390, 320):
         rows = pg.evaluate(ROW)
         check(f"{width}: editing: on the cell being edited, with ⋯", rows[code_i] == first + ["more"], rows[code_i])
         others = [r for i, r in enumerate(rows) if i != code_i and "run" in r]
-        check(f"{width}: editing: other code cells only show Run", all(r == ["run"] for r in others), others)
+        check(f"{width}: editing: other code cells only show Step through and Run", all(r == ["step", "run"] for r in others), others)
         activate(pg, md_i)
         check(f"{width}: a command that isn't visible on markdown cells has no button there",
               "x-step" not in pg.evaluate(ROW)[md_i], pg.evaluate(ROW)[md_i])

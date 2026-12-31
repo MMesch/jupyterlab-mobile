@@ -7,7 +7,7 @@ import { NotebookPanel } from '@jupyterlab/notebook';
 import { NotebookDebugger } from './controller';
 
 /**
- * Tab completion while paused in Step mode: the kernel can't answer completion
+ * Tab completion while paused (stepping): the kernel can't answer completion
  * requests while it runs the paused cell, so names come from the paused
  * frame (DAP `completions`): everything that exists at that line, in any
  * cell's editor.

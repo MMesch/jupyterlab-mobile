@@ -324,6 +324,11 @@ export class DebugSession {
     }
   }
 
+  /** Any breakpoint of the user's (in any cell). */
+  get hasBreakpoints(): boolean {
+    return [...this._breakpoints.values()].some(l => l.length > 0);
+  }
+
   get hasOneOff(): boolean {
     return this._oneOff.size > 0;
   }

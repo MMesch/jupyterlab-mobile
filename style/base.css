@@ -1402,19 +1402,20 @@ body.jp-mod-mobile .jpm-mod-reading .jp-Notebook .jp-InputArea-editor {
   border-color: var(--jp-cell-editor-border-color) !important;
 }
 
-/* While the debugger is on, Run shows |▶: it steps through the cell. */
-.jpm-cellbtn .jpm-i-step {
-  display: none;
+/* Step through (kernels that can debug): a quiet outline icon beside ▶,
+   not a second Run. Hidden on the paused cell, where the step controls are. */
+.jpm-cellbtn-step {
+  display: none !important;
+  order: 97;
 }
 
-body.jp-mod-mobile .jpm-mod-debugging .jpm-cellhead:not(.jpm-mod-running) .jpm-i-run {
-  display: none;
+body.jp-mod-mobile .jpm-mod-can-step .jp-CodeCell:not(.jpm-mod-paused) .jpm-cellbtn-step {
+  display: inline-flex !important;
 }
 
-body.jp-mod-mobile .jpm-mod-debugging .jpm-cellhead:not(.jpm-mod-running) .jpm-i-step {
-  display: inline-flex;
-  /* The debugger's colour (the current line's), not Run's blue (#14). */
-  background: var(--jp-warn-color0, #e65100);
+.jpm-cellbtn-step svg path,
+.jpm-cellbtn-step svg .jp-icon3 {
+  fill: var(--jp-ui-font-color2);
 }
 
 .jpm-cellbtn {

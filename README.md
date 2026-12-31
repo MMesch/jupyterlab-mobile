@@ -49,14 +49,14 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   Esc). A new or empty notebook opens in editing.
 * **▶ on every code cell:** on its `[n]:` line, so one tap runs that cell
   without selecting it and without scrolling. A running cell's button turns
-  into ■ to stop it. While Step mode is on it shows |▶ instead: the cell
-  starts paused on its first line, to follow it line by line.
+  into ■ to stop it. Beside it, for kernels that can debug, a quiet **Step
+  through** starts the cell paused on its first line, to follow it line by
+  line.
 * **Cells running off screen** (a dependency another extension runs, Run
   all far below): a small chip at the notebook's top or bottom edge says
   "↑ Running 2 cells above"; tap it to go there. Nothing scrolls by itself.
 * **Notebook bar** (above the bottom bar) for notebook-wide actions: Run all
-  · Restart & run · Stop · Edit (and Autorun when set or on; Step for kernels
-  that can debug).
+  · Restart & run · Stop · Edit (and Autorun when set or on).
 * **Autorun** (off by default; turn it on from More, or set `autorun` to
   keep it in the notebook bar; while it's on it's in the bar): while it's on, code cells run in notebook
   order as you scroll past them. Turning it on runs the cells that are on
@@ -76,11 +76,12 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
 * **Run all and Restart & run** run cells one at a time, without moving the
   selection or scrolling, and carry on past cells tagged `raises-exception` (as
   nbconvert does), stopping at any other error with a short message.
-* **Step: go through code line by line** (`DEBUGGER.md`), for any kernel with
-  the Jupyter Debug Protocol (ipykernel, xeus-python). **Step** in the
-  notebook bar turns it on:
-  * |▶ on a cell starts it paused on its first line; tap a line number to
-    set a breakpoint;
+* **Step through code line by line** (`DEBUGGER.md`), for any kernel with
+  the Jupyter Debug Protocol (ipykernel, xeus-python). Not a mode: the
+  kernel's debugger is attached on the first step and let go when nothing
+  needs it.
+  * **Step through** beside a cell's ▶ starts it paused on its first line;
+    while stepping, tap a line number to set a breakpoint;
   * when the code stops, the current line is highlighted, **Variables so
     far** shows below the cell (what the lines before have set, changes
     marked), and the cell's ▶ becomes **Next**, with Continue / Out / Into

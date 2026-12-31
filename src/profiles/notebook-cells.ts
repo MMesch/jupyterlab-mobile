@@ -17,12 +17,12 @@ export const autorunIcon = new LabIcon({
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g class="jp-icon3" fill="#616161"><path d="M8.5 3v9.5l7.5-4.75z"/><path d="M4.6 14.2 12 19.4l7.4-5.2-1.2-1.6L12 17l-6.2-4.4z"/></g></svg>'
 });
 
-/** Step through a cell: a bar, then a play triangle (shown on Run while the
- * debugger is on). */
+/** Step through a cell: lines of code with a pointer at one (unlike Run's
+ * triangle: it goes line by line). */
 export const stepCellIcon = new LabIcon({
   name: 'jupyterlab-mobile:step-cell',
   svgstr:
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g class="jp-icon3" fill="#616161"><path d="M5 5h2.6v14H5z"/><path d="M10 5v14l9-7z"/></g></svg>'
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g class="jp-icon3" fill="#616161"><path d="M9 5h12v2H9zM9 11h12v2H9zM9 17h8v2H9z"/><path d="M2.5 8.5 6.5 12l-4 3.5z"/></g></svg>'
 });
 
 export interface INotebookMobileOptions {
@@ -367,9 +367,13 @@ export class NotebookMobile {
     };
 
     if (cell instanceof CodeCell) {
-      btn('jpm-cellbtn-run', this._runLabel(), [
+      // Step through (kernels that can debug: the notebook has jpm-mod-can-step)
+      btn('jpm-cellbtn-step', 'Step through this cell', [[stepCellIcon, 'jpm-i-stepcell']]).addEventListener(
+        'click',
+        () => this._stepCell(cell)
+      );
+      btn('jpm-cellbtn-run', 'Run this cell', [
         [runIcon, 'jpm-i-run'],
-        [stepCellIcon, 'jpm-i-step'],
         [stepOverIcon, 'jpm-i-next'],
         [stopIcon, 'jpm-i-stop']
       ]).addEventListener('click', () => this._runCell(cell));
@@ -486,7 +490,7 @@ export class NotebookMobile {
     }
   }
 
-  /** The cell paused in (Step mode): editable while reading, so it can be
+  /** The cell paused in (stepping): editable while reading, so it can be
    * changed and run "Again" (event from the debugger, see controller.ts). */
   private _paused: Cell | null = null;
 
@@ -520,7 +524,7 @@ export class NotebookMobile {
     }
     const b = cell.node.querySelector<HTMLElement>('.jpm-cellbtn-run');
     if (b) {
-      const label = on ? 'Next line' : this._runLabel();
+      const label = on ? 'Next line' : 'Run this cell';
       b.title = label;
       b.setAttribute('aria-label', label);
     }
@@ -597,9 +601,19 @@ export class NotebookMobile {
     });
   }
 
-  /** Run's label: "Step through this cell" while the debugger is on. */
-  private _runLabel(): string {
-    return this._panel?.hasClass('jpm-mod-debugging') ? 'Step through this cell' : 'Run this cell';
+  /** Step through a cell from its first line (the debugger plugin's command;
+   * it attaches the kernel's debugger if needed). Nothing moves. */
+  private _stepCell(cell: CodeCell): void {
+    const panel = this._panel;
+    if (!panel || cell === this._paused || cell.model.executionState === 'running') {
+      return;
+    }
+    const nb = panel.content;
+    const top = nb.outerNode.scrollTop;
+    if (this._activate(cell)) {
+      void this._opts.commands.execute('mobile-debugger:step-cell', { panel: panel.id });
+      nb.outerNode.scrollTop = top;
+    }
   }
 
   /** Make a cell the active one without scrolling the notebook. */
@@ -625,7 +639,7 @@ export class NotebookMobile {
       return;
     }
     if (cell === this._paused) {
-      // Paused here (Step mode): ▶ is Next.
+      // Paused here (stepping): ▶ is Next.
       void this._opts.commands.execute('mobile-debugger:step-cell', { panel: panel.id });
       this._activate(cell);
       return;
@@ -640,12 +654,7 @@ export class NotebookMobile {
     const editing = nb.mode === 'edit';
     if (this._activate(cell)) {
       const top = nb.outerNode.scrollTop;
-      // While the debugger is on, Run steps through the cell from its first
-      // line (the debugger plugin's command).
-      const step =
-        panel.hasClass('jpm-mod-debugging') &&
-        this._opts.commands.hasCommand('mobile-debugger:step-cell');
-      if (!step) {
+      {
         // Running moves nothing (#15): once JupyterLab has scheduled this
         // cell's run, the selection goes back where it was.
         let restored = false;
@@ -664,10 +673,7 @@ export class NotebookMobile {
         NotebookActions.executionScheduled.connect(onScheduled);
         window.setTimeout(restore, 1500);
       }
-      const done = this._opts.commands.execute(
-        step ? 'mobile-debugger:step-cell' : 'notebook:run-cell',
-        step ? { panel: panel.id } : {}
-      );
+      const done = this._opts.commands.execute('notebook:run-cell');
       void done.then(() => {
         // "Run" stays put: keep the cell where the user's thumb is.
         nb.outerNode.scrollTop = top;

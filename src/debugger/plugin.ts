@@ -4,7 +4,6 @@ import { ISettingRegistry } from '@jupyterlab/settingregistry';
 import { ICompletionProviderManager } from '@jupyterlab/completer';
 import { PausedFrameCompletions } from './completion';
 import {
-  LabIcon,
   bugIcon,
   listIcon,
   runIcon,
@@ -23,13 +22,6 @@ import {
   MobileDebuggerState
 } from '../tokens';
 import { IDebuggerSettings, NotebookDebugger } from './controller';
-
-/** Step mode: a dotted path with a pointer, for stepping through code. */
-const stepModeIcon = new LabIcon({
-  name: 'jupyterlab-mobile:step-mode',
-  svgstr:
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g class="jp-icon3" fill="#616161"><circle cx="5" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><path d="M10 4h10v2H10zM10 11h10v2H10zM10 18h6v2h-6z"/><path d="M1.5 10.2 3.2 12l-1.7 1.8z"/></g></svg>'
-});
 
 const DEFAULTS: IDebuggerSettings & { enabled: boolean } = {
   enabled: true,
@@ -98,19 +90,18 @@ class MobileDebugger implements IMobileDebugger {
     return !!c?.showsValues();
   }
 
-  /** While the debugger is on, the notebook's Run buttons show |▶ and step
-   * through their cell (class jpm-mod-debugging, see notebook-cells.ts). */
-  private _markPanel(ctl: NotebookDebugger): void {
-    const on = ctl.enabled && this._layout.isActive;
-    if (ctl.panel.hasClass('jpm-mod-debugging') === on) {
-      return;
+  /** A kernel that can debug: each code cell shows Step through beside its
+   * ▶ (class jpm-mod-can-step, see notebook-cells.ts). */
+  /** After the layout turned on or off: every notebook's Step through. */
+  markAll(): void {
+    for (const c of this.controllers.values()) {
+      this._markPanel(c);
     }
-    ctl.panel.toggleClass('jpm-mod-debugging', on);
-    const label = on ? 'Step through this cell' : 'Run this cell';
-    ctl.panel.node.querySelectorAll<HTMLElement>('.jpm-cellbtn-run').forEach(b => {
-      b.setAttribute('aria-label', label);
-      b.title = label;
-    });
+  }
+
+  private _markPanel(ctl: NotebookDebugger): void {
+    const on = !!ctl.support?.debugger && this.settings.enabled && this._layout.isActive;
+    ctl.panel.toggleClass('jpm-mod-can-step', on);
   }
 
   /** Emit showsValuesChanged where the answer changed (and take values away
@@ -292,20 +283,8 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         if (!c?.support?.debugger) {
           return [];
         }
-        return [
-          {
-            id: 'debug',
-            // Step: go through cells line by line, seeing values (the
-            // debugger, for learning and looking closely).
-            label: 'Step',
-            icon: stepModeIcon,
-            caption: c.enabled
-              ? 'Stop stepping'
-              : 'Step: go through cells line by line and see the values',
-            isToggled: () => c.enabled,
-            execute: () => void (c.enabled ? c.disable() : c.enable())
-          }
-        ];
+        // Stepping is an action on a cell (Step through, beside its ▶), not a mode.
+        return [];
       },
       override: (w: Widget): IMobileAction[] | null => {
         if (!(w instanceof NotebookPanel)) {
@@ -357,6 +336,7 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
     });
 
     layout.activeChanged.connect((_, active) => {
+      dbg.markAll();
       if (!active) {
         void dbg.layoutEnded().then(() => dbg.checkShows());
       } else {

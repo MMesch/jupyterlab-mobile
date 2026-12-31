@@ -334,7 +334,7 @@ export class NotebookDebugger {
         toggle: line => {
           const lines = readBreakpoints(view);
           const next = lines.includes(line) ? lines.filter(n => n !== line) : [...lines, line];
-          void this._session?.setBreakpoints(id, next);
+          void this._session?.setBreakpoints(id, next).then(() => this._detachWhenIdle());
         },
         open: display => {
           const first = display.entries[0];
@@ -478,6 +478,7 @@ export class NotebookDebugger {
   }
 
   private _onContinued(): void {
+    this._detachWhenIdle();
     this.outside = null;
     this._watchEdits(null);
     this._locals.node.classList.add('jpm-mod-stale');
@@ -916,7 +917,10 @@ export class NotebookDebugger {
    * the user's breakpoints). The caller then runs the cell.
    */
   async prepareStep(cell: Cell): Promise<boolean> {
-    if (!this.enabled && !(await this.enable(true))) {
+    // The kernel's debugger is attached on the first step (asking first if
+    // another window debugs this kernel), and let go when no longer needed.
+    window.clearTimeout(this._idleTimer);
+    if (!this.enabled && !(await this.enable())) {
       return false;
     }
     const session = this._session;
@@ -993,6 +997,7 @@ export class NotebookDebugger {
       this._locals.node.remove();
       this._locals.reset();
     }
+    this._detachWhenIdle();
     // A finished cell isn't paused, whatever the kernel's continued event
     // says or how late it comes (xeus-python 0.19.0).
     if (id && this._currentCell === id) {
@@ -1000,6 +1005,32 @@ export class NotebookDebugger {
       this._setCurrent(null, 0);
       this._changed();
     }
+  }
+
+  private _idleTimer = 0;
+
+  /**
+   * Let go of the kernel's debugger once nothing needs it: not paused, no
+   * step on its way, no breakpoints, no cell running in this notebook (an
+   * attached debugger slows the code down). A short wait, so stepping cell
+   * after cell doesn't attach and detach each time.
+   */
+  private _detachWhenIdle(): void {
+    window.clearTimeout(this._idleTimer);
+    this._idleTimer = window.setTimeout(() => {
+      const s = this._session;
+      if (!this.enabled || !s || this.state === 'stopped' || s.hasBreakpoints || s.hasOneOff) {
+        return; // still needed (a new stop or step re-arms this)
+      }
+      const running = this.panel.content.widgets.some(
+        c => c.model.type === 'code' && (c as CodeCell).model.executionState === 'running'
+      );
+      if (running) {
+        this._detachWhenIdle(); // a run on its way (Again's doesn't signal its end): look again
+      } else {
+        void this.disable();
+      }
+    }, 1500);
   }
 
   async step(kind: 'continue' | 'next' | 'stepIn' | 'stepOut'): Promise<void> {

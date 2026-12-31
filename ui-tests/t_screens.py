@@ -248,15 +248,18 @@ with phone() as pg:
     pg.wait_for_timeout(1500)
     bars_off = pg.evaluate(BARS)
     head_off = pg.evaluate(HEADER)
-    pg.locator('#jpm-cellbar button[data-action="debug"]').tap()
-    pg.wait_for_selector(".jpm-dbg-gutter", timeout=20000)
+    # Step through the second cell: paused on its first line
+    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-CodeCell").nth(1).locator(".jpm-cellbtn-step").tap()
+    pg.wait_for_selector(".jpm-dbg-current", timeout=20000)
     pg.wait_for_timeout(1500)
     shot(pg, "screens_debug_on")
     head_on = pg.evaluate(HEADER)
-    check("header: nothing moves when the debugger turns on", not moved(head_off, head_on), moved(head_off, head_on))
+    check("header: nothing moves when stepping starts", not moved(head_off, head_on), moved(head_off, head_on))
     bars_on = pg.evaluate(BARS)
     m = {k: v for k, v in moved(bars_off, bars_on).items()}
-    check("bars: the action bar's buttons stay put when Debug turns on", not m, m)
+    check("bars: the action bar doesn't change while paused", not m, m)
+    pg.locator(".jpm-dbg-steps [data-action=dbg-continue]").first.tap()
+    pg.wait_for_timeout(2500)
     check("no page errors (debugger)", not errors(pg), errors(pg)[:3])
 
 # ---- room for other extensions' marks on cells (jupyterlab-reactive's stale bar and "+2", say):
