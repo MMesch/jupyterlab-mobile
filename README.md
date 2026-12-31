@@ -71,9 +71,8 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   you type and switches itself off at the first error, with a notice.
   After a kernel restart it starts again from the top. The Autorun button
   in the notebook bar shows when it's on. Cells run at a readable pace
-  (setting `autorunPace`, 350 ms), and the selection follows the running
-  cell, scrolling only when it would leave the screen and never while
-  you're scrolling yourself.
+  (setting `autorunPace`, 350 ms). Running never moves the selection or
+  scrolls.
 * **Run all and Restart & run** run cells one at a time with the selection
   following along, and carry on past cells tagged `raises-exception` (as
   nbconvert does), stopping at any other error with a short message.

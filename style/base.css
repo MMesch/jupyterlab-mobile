@@ -1396,6 +1396,8 @@ body.jp-mod-mobile .jpm-mod-debugging .jpm-cellhead:not(.jpm-mod-running) .jpm-i
 
 body.jp-mod-mobile .jpm-mod-debugging .jpm-cellhead:not(.jpm-mod-running) .jpm-i-step {
   display: inline-flex;
+  /* The debugger's colour (the current line's), not Run's blue (#14). */
+  background: var(--jp-warn-color0, #e65100);
 }
 
 .jpm-cellbtn {
@@ -1738,6 +1740,21 @@ body.jp-mod-mobile .jpm-dbg-gutter {
 
 .jpm-dbg-drawer[hidden] {
   display: none;
+}
+
+/* Settles at a height with a short slide; follows the finger without one. */
+.jpm-dbg-drawer {
+  transition: height 160ms ease-out;
+}
+
+.jpm-dbg-drawer.jpm-mod-dragging {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jpm-dbg-drawer {
+    transition: none;
+  }
 }
 
 .jpm-dbg-handle {

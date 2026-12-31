@@ -56,7 +56,7 @@ export class NotebookProfile implements IMobileProfile {
     private _layout: IMobileLayout,
     registry: ISettingRegistry | null = null
   ) {
-    this.runner = new CellRunner(_layout);
+    this.runner = new CellRunner();
     this.cellActions = new CellToolbarItems(_commands, registry);
     this._inspector = new TapInspector(
       () => _layout.setting<boolean>('tapToInspect') !== false,
@@ -148,7 +148,7 @@ export class NotebookProfile implements IMobileProfile {
   /** Run every code cell, one at a time (see CellRunner). */
   runAll(nb: NotebookPanel): Promise<boolean> {
     const cells = nb.content.widgets.filter((c): c is CodeCell => c instanceof CodeCell);
-    return this.runner.run(nb, cells, { follow: 'always' });
+    return this.runner.run(nb, cells, {});
   }
 
   actions(w: Widget): IMobileAction[] {

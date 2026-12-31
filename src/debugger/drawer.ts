@@ -396,32 +396,55 @@ export class DebugDrawer {
     this._body.appendChild(pre);
   }
 
+  /**
+   * Drag by the handle: the drawer follows the finger, then settles at the
+   * nearest height (45% or 85% of the room above the bars), or closes when
+   * pulled down far or flicked down (#13). A tap toggles the two heights.
+   */
   private _drag(handle: HTMLElement): void {
-    let startY: number | null = null;
+    let start: { y: number; h: number; t: number } | null = null;
+    let last = { y: 0, t: 0 };
+    let velocity = 0;
     handle.addEventListener('pointerdown', e => {
-      startY = e.clientY;
+      start = { y: e.clientY, h: this.node.getBoundingClientRect().height, t: e.timeStamp };
+      last = { y: e.clientY, t: e.timeStamp };
+      velocity = 0;
       handle.setPointerCapture(e.pointerId);
+      this.node.classList.add('jpm-mod-dragging');
     });
-    const end = (e: PointerEvent) => {
-      if (startY === null) {
+    handle.addEventListener('pointermove', e => {
+      if (!start) {
         return;
       }
-      const dy = e.clientY - startY;
-      startY = null;
-      if (dy > 60) {
-        if (this._full) {
-          this._full = false;
-          this._place();
-        } else {
-          this.close();
-        }
-      } else if (dy < -60) {
-        this._full = true;
-        this._place();
-      } else if (Math.abs(dy) < 6) {
-        this._full = !this._full;
-        this._place();
+      const avail = this._hooks.bottom();
+      const h = Math.max(60, Math.min(avail * 0.92, start.h - (e.clientY - start.y)));
+      this.node.style.height = `${Math.round(h)}px`;
+      const dt = e.timeStamp - last.t;
+      if (dt > 0) {
+        velocity = (e.clientY - last.y) / dt; // px per ms, down positive
       }
+      last = { y: e.clientY, t: e.timeStamp };
+    });
+    const end = (e: PointerEvent) => {
+      if (!start) {
+        return;
+      }
+      const dy = e.clientY - start.y;
+      const avail = this._hooks.bottom();
+      const h = start.h - dy;
+      start = null;
+      this.node.classList.remove('jpm-mod-dragging');
+      if (Math.abs(dy) < 6) {
+        this._full = !this._full;
+      } else if (velocity > 0.8 || h < avail * 0.25) {
+        this.close();
+        return;
+      } else if (velocity < -0.8) {
+        this._full = true;
+      } else {
+        this._full = h > avail * 0.65;
+      }
+      this._place();
     };
     handle.addEventListener('pointerup', end);
     handle.addEventListener('pointercancel', end);

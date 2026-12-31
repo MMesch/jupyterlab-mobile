@@ -91,8 +91,9 @@ with phone() as pg:
     pg.locator('.jpm-sheet-item', has_text="Scroll long code lines sideways").click(); pg.wait_for_timeout(400)
     check("wrap off again", pg.evaluate("document.body.classList.contains('jpm-mod-nowrap') && localStorage.getItem('jupyterlab-mobile:wrap') === 'scroll'"))
 
-    # ---- Run all continues past raises-exception; follows along
+    # ---- Run all continues past raises-exception; moves no selection, no scroll (#15)
     nb(pg, "p.querySelector('.jp-WindowedPanel-outer').scrollTop = 0")
+    before = pg.evaluate("window.jupyterapp.shell.currentWidget.content.activeCellIndex")
     pg.evaluate("(() => { window.__active = []; const nb = window.jupyterapp.shell.currentWidget.content; nb.activeCellChanged.connect(() => window.__active.push(nb.activeCellIndex)); })()")
     pg.locator('#jpm-cellbar button', has_text="Run all").click()
     pg.wait_for_function(f"(() => {{ const p={NB}; return p.querySelectorAll('.jp-CodeCell')[6].querySelector('.jp-OutputArea').textContent.includes('after the error'); }})()", timeout=30000)
@@ -100,8 +101,20 @@ with phone() as pg:
     check("Run all carried on past the raises-exception cell", "after the error 2" in output(pg, 6), output(pg, 6))
     check("the raising cell shows its error", "ValueError" in output(pg, 5))
     tops = pg.evaluate("window.__active")
-    check("selection followed the running cells", len(set(tops)) >= 5 and tops == sorted(tops), tops)
-    check("ends on the last cell", nb(pg, "window.jupyterapp.shell.currentWidget.content.activeCellIndex") == 7)
+    check("Run all didn't move the selection", tops == [] and pg.evaluate("window.jupyterapp.shell.currentWidget.content.activeCellIndex") == before, [before, tops])
+    check("…nor scroll", nb(pg, "p.querySelector('.jp-WindowedPanel-outer').scrollTop") == 0)
+    # Running a cell again keeps its output's height, so nothing below jumps.
+    pg.evaluate("""(() => { window.__tops = []; const p = window.jupyterapp.shell.currentWidget; const cells = p.content.widgets;
+      const c = cells.find(c => c.model.type === 'code' && c.model.outputs.length > 0); window.__rerun = cells.indexOf(c);
+      const below = cells[window.__rerun + 1].node; const t0 = performance.now();
+      const w = c.node.querySelector('.jp-Cell-outputWrapper');
+      const tick = () => { window.__tops.push(Math.round(below.getBoundingClientRect().top)); window.__dbg = (window.__dbg || []); window.__dbg.push([Math.round(below.getBoundingClientRect().top), Math.round(w.getBoundingClientRect().height), w.style.minHeight, Math.round(c.node.getBoundingClientRect().height), c.model.executionState]); if (performance.now() - t0 < 2500) requestAnimationFrame(tick); };
+      tick(); c.model.sharedModel.setSource(c.model.sharedModel.getSource());
+      p.content.activeCellIndex = window.__rerun; window.jupyterapp.commands.execute('notebook:run-cell'); })()""")
+    pg.wait_for_timeout(2800)
+    tops = pg.evaluate("window.__tops")
+    dbg = pg.evaluate("(() => { const d = window.__dbg || []; return d.filter((x, i) => i === 0 || JSON.stringify(x) !== JSON.stringify(d[i-1])); })()")
+    check("running a cell again: the cell below doesn't jump while it runs", tops and max(tops) - min(tops) <= 2, dbg[:8])
 
     # ---- tap a name to see its type
     pt = pg.evaluate("""(() => {

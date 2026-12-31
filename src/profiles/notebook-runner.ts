@@ -1,7 +1,6 @@
 import { Cell, CodeCell } from '@jupyterlab/cells';
 import { NotebookPanel } from '@jupyterlab/notebook';
 import { ISignal, Signal } from '@lumino/signaling';
-import { IMobileLayout } from '../tokens';
 import { notify } from '../core/notify';
 
 export interface IRunOptions {
@@ -10,7 +9,6 @@ export interface IRunOptions {
    * screen) to the running cell. 'gentle' only scrolls when the user has
    * not scrolled in the last second (Autorun: don't fight their thumb).
    */
-  follow?: 'always' | 'gentle' | false;
   /** Pause before each cell (ms), so a run can be followed. */
   pace?: number;
   /** Toast shown when the run starts. */
@@ -41,10 +39,9 @@ export class CellRunner {
   private _queues = new WeakMap<NotebookPanel, Promise<unknown>>();
   private _generation = new WeakMap<NotebookPanel, number>();
   private _queued = new Set<CodeCell>();
-  private _userScrollAt = 0;
   private _ran = new Signal<CellRunner, IRanArgs>(this);
 
-  constructor(private _layout: IMobileLayout) {}
+  constructor() {}
 
   /** A cell finished (ok: no error, or an expected one). */
   get ran(): ISignal<CellRunner, IRanArgs> {
@@ -55,10 +52,6 @@ export class CellRunner {
     return this._queued.has(cell as CodeCell);
   }
 
-  /** The user scrolled the notebook (for 'gentle' following). */
-  noteUserScroll(): void {
-    this._userScrollAt = Date.now();
-  }
 
   /**
    * Queue cells after whatever this notebook is already running.
@@ -94,9 +87,6 @@ export class CellRunner {
             this._drop(todo.slice(i));
             return false;
           }
-        }
-        if (opts.follow) {
-          await this._follow(panel, cell, opts.follow);
         }
         let ok = true;
         try {
@@ -148,37 +138,7 @@ export class CellRunner {
     }
   }
 
-  private async _follow(
-    panel: NotebookPanel,
-    cell: CodeCell,
-    mode: 'always' | 'gentle'
-  ): Promise<void> {
-    const nb = panel.content;
-    const i = nb.widgets.indexOf(cell);
-    if (i < 0) {
-      return;
-    }
-    // Typing elsewhere in the notebook: don't move the selection away.
-    if (nb.mode === 'edit' && this._layout.isEditing) {
-      return;
-    }
-    const top = nb.outerNode.scrollTop;
-    nb.activeCellIndex = i;
-    nb.deselectAll();
-    nb.outerNode.scrollTop = top;
-    if (mode === 'gentle' && Date.now() - this._userScrollAt < 1000) {
-      return;
-    }
-    const r = cell.node.getBoundingClientRect();
-    const view = nb.outerNode.getBoundingClientRect();
-    if (!cell.node.isConnected || r.top < view.top || r.top > view.bottom - 80) {
-      try {
-        await nb.scrollToItem(i, 'smart');
-      } catch {
-        /* windowing hiccup: selection moved, scroll didn't */
-      }
-    }
-  }
+
 }
 
 export function tags(cell: Cell): string[] {

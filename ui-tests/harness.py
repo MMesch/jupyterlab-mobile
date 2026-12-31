@@ -133,5 +133,5 @@ def add_cell(pg):
     """Add a cell at the end, the editing way: Edit on, then JupyterLab's
     "Click to add a cell"."""
     set_edit(pg, True)
-    pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-Notebook-footer").click()
+    pg.locator(".jp-Notebook-footer:visible").first.click()
     pg.wait_for_timeout(500)

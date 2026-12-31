@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* **Running moves nothing:** Run all, Restart & run, Autorun and a cell's ▶
+  no longer move the selection or scroll; a cell running off screen shows
+  the chip at the edge instead. A cell that runs again keeps its height
+  until the run ends, so nothing below jumps when its outputs are cleared
+  (#15).
+* **The Variables drawer follows the finger** when dragged, then settles
+  at the nearest height, or closes when pulled or flicked down (#13).
+* **|▶ has the debugger's colour** (orange), so it isn't mistaken for Run
+  (#14).
 * **The Settings editor shows one column at a time:** the list of settings,
   then the chosen one's form full width with "‹ All settings" to go back.
 * **Breakpoints are a small dot** beside the line number, which keeps its

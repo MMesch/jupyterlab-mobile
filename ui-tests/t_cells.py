@@ -32,7 +32,7 @@ with phone() as pg:
     check("one tap runs a non-selected cell", nb("p.querySelectorAll('.jp-CodeCell')[1].querySelector('.jp-InputPrompt').textContent.match(/\\[\\d+\\]/) !== null"),
           nb("p.querySelectorAll('.jp-CodeCell')[1].querySelector('.jp-InputPrompt').textContent"))
     check("running a cell keeps the scroll position", abs(nb("p.querySelector('.jp-WindowedPanel-outer').scrollTop") - top0) <= 2, (top0, nb("p.querySelector('.jp-WindowedPanel-outer').scrollTop")))
-    check("that cell becomes active", nb("p.querySelectorAll('.jp-CodeCell')[1].classList.contains('jp-mod-active')"))
+    check("running it doesn't move the selection to it (#15)", not nb("p.querySelectorAll('.jp-CodeCell')[1].classList.contains('jp-mod-active')"))
     # Editing: Edit in the notebook bar; a tap opens a cell for typing.
     set_edit(pg, True)
     check("Edit shows as on", pg.locator('#jpm-cellbar button[data-action="edit"]').get_attribute("aria-pressed") == "true")

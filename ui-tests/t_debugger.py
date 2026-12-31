@@ -154,8 +154,9 @@ def debugger_scenario(pg, label, shots, full=True):
         shot(pg, f"debugger_{label}_breakpoint")
 
     run = pg.evaluate(f"""(() => {{ const b = {cell_node(1)}.querySelector('.jpm-cellbtn-run');
-        return [b.getAttribute('aria-label'), getComputedStyle(b.querySelector('.jpm-i-step')).display, getComputedStyle(b.querySelector('.jpm-i-run')).display]; }})()""")
-    check(f"{label}: with Debug on, Run shows |▶ (step through)", run[0] == "Step through this cell" and run[1] != "none" and run[2] == "none", run)
+        return [b.getAttribute('aria-label'), getComputedStyle(b.querySelector('.jpm-i-step')).display, getComputedStyle(b.querySelector('.jpm-i-run')).display,
+          getComputedStyle(b.querySelector('.jpm-i-step')).backgroundColor, getComputedStyle(b.querySelector('.jpm-i-run')).backgroundColor]; }})()""")
+    check(f"{label}: with Debug on, Run shows |▶ (step through)", run[0] == "Step through this cell" and run[1] != "none" and run[2] == "none" and run[3] != run[4], run)
     if not full:
         # xeus-python 0.19.0 deadlocks on a second stop (JupyterLab's own
         # debugger sends concurrent requests; fixed in 0.19.2): take the

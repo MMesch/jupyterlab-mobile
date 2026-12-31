@@ -370,9 +370,11 @@ export class NotebookMobile {
         [stepCellIcon, 'jpm-i-step'],
         [stopIcon, 'jpm-i-stop']
       ]).addEventListener('click', () => this._runCell(cell));
+      this._watchOutputHeight(cell);
       cell.model.stateChanged.connect((_, args) => {
         if (args.name === 'executionState') {
           this._scheduleChips();
+          this._holdOutputHeight(cell, (args.newValue as unknown) === 'running');
           head.classList.toggle(
             'jpm-mod-running',
             (args.newValue as unknown) === 'running'
@@ -435,6 +437,51 @@ export class NotebookMobile {
       e.preventDefault();
     }
   };
+
+  private _outputHeights = new WeakMap<Cell, number>();
+  private _held = new WeakSet<Cell>();
+  private _outputObserver = new ResizeObserver(entries => {
+    for (const e of entries) {
+      const cell = (e.target as any).__jpmCell as Cell | undefined;
+      if (cell && !this._held.has(cell) && e.contentRect.height > 0) {
+        this._outputHeights.set(cell, (e.target as HTMLElement).offsetHeight);
+      }
+    }
+  });
+
+  /** What keeps its height: the whole cell (JupyterLab also changes the
+   * cell's spacing when it has no outputs). */
+  private _outputBox(cell: CodeCell): HTMLElement {
+    return cell.node;
+  }
+
+  private _watchOutputHeight(cell: CodeCell): void {
+    const node = this._outputBox(cell) as any;
+    node.__jpmCell = cell;
+    this._outputObserver.observe(node);
+  }
+
+  /**
+   * A cell that runs again loses its outputs at once (JupyterLab clears
+   * them when the run starts), so it shrinks and everything below jumps,
+   * then grows back (#15). The cell keeps its last height while it runs;
+   * the new outputs fill it, and it settles once the run ends.
+   */
+  private _holdOutputHeight(cell: CodeCell, running: boolean): void {
+    const node = this._outputBox(cell);
+    if (running) {
+      const h = this._outputHeights.get(cell) ?? 0;
+      if (h > 0 && cell.model.outputs.length === 0) {
+        this._held.add(cell);
+        node.style.minHeight = `${h}px`;
+      }
+    } else if (this._held.has(cell)) {
+      requestAnimationFrame(() => {
+        node.style.minHeight = '';
+        this._held.delete(cell);
+      });
+    }
+  }
 
   private _tapsWatched = new WeakSet<Cell>();
   private _editableSlots = new WeakMap<EditorView, Compartment>();
@@ -538,21 +585,56 @@ export class NotebookMobile {
       void this._opts.commands.execute('notebook:interrupt-kernel');
       return;
     }
+    const nb = panel.content;
+    const before = nb.activeCellIndex;
+    const editing = nb.mode === 'edit';
     if (this._activate(cell)) {
-      const nb = panel.content;
       const top = nb.outerNode.scrollTop;
       // While the debugger is on, Run steps through the cell from its first
       // line (the debugger plugin's command).
       const step =
         panel.hasClass('jpm-mod-debugging') &&
         this._opts.commands.hasCommand('mobile-debugger:step-cell');
-      void this._opts.commands
-        .execute(step ? 'mobile-debugger:step-cell' : 'notebook:run-cell', step ? { panel: panel.id } : {})
-        .then(() => {
+      if (!step) {
+        // Running moves nothing (#15): once JupyterLab has scheduled this
+        // cell's run, the selection goes back where it was.
+        let restored = false;
+        const onScheduled = (_: unknown, args: { notebook: Notebook; cell: Cell }) => {
+          if (args.cell === cell) {
+            queueMicrotask(restore);
+          }
+        };
+        const restore = () => {
+          if (!restored) {
+            restored = true;
+            NotebookActions.executionScheduled.disconnect(onScheduled);
+            this._restoreActive(nb, before, editing, top);
+          }
+        };
+        NotebookActions.executionScheduled.connect(onScheduled);
+        window.setTimeout(restore, 1500);
+      }
+      const done = this._opts.commands.execute(
+        step ? 'mobile-debugger:step-cell' : 'notebook:run-cell',
+        step ? { panel: panel.id } : {}
+      );
+      void done.then(() => {
         // "Run" stays put: keep the cell where the user's thumb is.
         nb.outerNode.scrollTop = top;
       });
     }
+  }
+
+  private _restoreActive(nb: Notebook, index: number, editing: boolean, top: number): void {
+    if (index < 0 || index >= nb.widgets.length || index === nb.activeCellIndex) {
+      return;
+    }
+    nb.activeCellIndex = index;
+    nb.deselectAll();
+    if (editing) {
+      nb.mode = 'edit';
+    }
+    nb.outerNode.scrollTop = top;
   }
 
   // ------------------------------------------------------------ autorun
@@ -619,9 +701,6 @@ export class NotebookMobile {
   private _onScroll = (): void => {
     this._scheduleChips();
     const user = Date.now() - this._programmaticScroll > 300;
-    if (user) {
-      this._opts.runner.noteUserScroll();
-    }
     const panel = this._panel;
     if (!panel) {
       return;
@@ -777,7 +856,6 @@ export class NotebookMobile {
     }
     void this._opts.runner
       .run(panel, todo, {
-        follow: 'gentle',
         pace: this._opts.layout.setting<number>('autorunPace') ?? 350,
         failToast: c => `Autorun stopped: cell [${c.model.executionCount ?? '?'}] failed.`
       })
