@@ -282,8 +282,9 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
           return null;
         }
         // The step controls are on the paused cell, beside its ▶ (Next), and
-        // All variables is in the panel below it: the notebook bar stays.
-        if (c.pausedCellId) {
+        // All variables is in the panel below it: the notebook bar stays. Until
+        // the stop is resolved (which cell) the bar stays too, or it would blink.
+        if (c.pausedCellId || !c.stopShown) {
           return null;
         }
         const vars: IMobileAction = {

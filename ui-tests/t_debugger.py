@@ -340,6 +340,11 @@ with phone() as pg:
     still = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].model.executionState")
     pos = lambda: pg.evaluate(f"[{cell_node(1)}.querySelector('.jp-InputArea').getBoundingClientRect().top, {cell_node(1)}.querySelector('.jpm-cellbtn-run').getBoundingClientRect().top]")
     before_pos = pos()
+    # anything that hides the bars while stepping starts (a panel opening for a moment, #18)
+    pg.evaluate("""(() => { window.__bars = []; const t0 = performance.now(); const bar = document.querySelector('#jpm-cellbar');
+      new MutationObserver(() => window.__bars.push([Math.round(performance.now() - t0), document.body.classList.contains('jpm-mod-panel-open'), bar?.classList.contains('lm-mod-hidden')]))
+        .observe(document.body, {attributes: true, attributeFilter: ['class'], subtree: false});
+      if (bar) new MutationObserver(() => window.__bars.push([Math.round(performance.now() - t0), 'bar', bar.classList.contains('lm-mod-hidden')])).observe(bar, {attributes: true, attributeFilter: ['class']}); })()""")
     step_cell(pg, 1)
     first = wait_current(pg, "a = 1")
     check("step: Step through pauses on the first line (tapped while the cell above still ran)", first and still == "running", [current(pg), still])
@@ -350,6 +355,8 @@ with phone() as pg:
     out0 = pg.evaluate(f"{cell_node(0)}.querySelector('.jp-OutputArea')?.textContent.trim().split('\\n').length || 0")
     gutters = pg.evaluate("[...window.jupyterapp.shell.currentWidget.content.widgets].map(c => !!c.node.querySelector('.jpm-dbg-gutter'))")
     check("step: line numbers only in the stepped cell (other editors don't move)", gutters[1] and not any(g for i, g in enumerate(gutters) if i != 1), gutters)
+    hidden = [b for b in pg.evaluate("window.__bars") if b[-1] is True or b[1] is True]
+    check("step: the bars never hide while stepping starts (no panel blinks, #18)", not hidden, hidden[:4])
     check("step: neither pausing nor output growing above moves the cell or its button", out0 >= 8 and all(abs(a - b) < 1.5 for a, b in zip(before_pos, after_pos)), [before_pos, after_pos, out0])
     nb_ = next_button(pg)
     check("step: the paused cell's ▶ is Next", bool(nb_) and nb_[0] and nb_[2] == 1, nb_)

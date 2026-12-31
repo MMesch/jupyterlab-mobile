@@ -1091,17 +1091,29 @@ export class MobileLayout implements IMobileLayout {
       }
     }
 
-    const open = this._shell.openPanel();
-    const target = !open
-      ? 'doc'
-      : open.id === 'filebrowser'
-        ? 'files'
-        : open.id === this._slotId
-          ? 'slot'
-          : 'more';
-    document.body.classList.toggle('jpm-mod-panel-open', target !== 'doc');
-    this._refreshActions();
-    this.nav.setActive(target);
+    const targetNow = (): 'doc' | 'files' | 'slot' | 'more' => {
+      const open = this._shell.openPanel();
+      return !open ? 'doc' : open.id === 'filebrowser' ? 'files' : open.id === this._slotId ? 'slot' : 'more';
+    };
+    const apply = (target: string) => {
+      document.body.classList.toggle('jpm-mod-panel-open', target !== 'doc');
+      this._refreshActions();
+      this.nav.setActive(target);
+    };
+    const target = targetNow();
+    if (target === 'doc' || document.body.classList.contains('jpm-mod-panel-open')) {
+      apply(target);
+    } else {
+      // A panel that opens and closes at once (JupyterLab's debugger sidebar on
+      // a stop, closed again by the debugger plugin) mustn't blink the bars:
+      // it counts as open if it still is on the next frame.
+      requestAnimationFrame(() => {
+        const still = targetNow();
+        if (still !== 'doc') {
+          apply(still);
+        }
+      });
+    }
     const count = this._shell.mainWidgets().length;
     this._tabsBadge.textContent = count > 1 ? String(count) : '';
     this._tabsBadge.style.display = count > 1 ? '' : 'none';

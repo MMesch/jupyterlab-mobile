@@ -109,12 +109,17 @@ with phone() as pg:
       const below = cells[window.__rerun + 1].node; const t0 = performance.now();
       const w = c.node.querySelector('.jp-Cell-outputWrapper');
       const tick = () => { window.__tops.push(Math.round(below.getBoundingClientRect().top)); window.__dbg = (window.__dbg || []); window.__dbg.push([Math.round(below.getBoundingClientRect().top), Math.round(w.getBoundingClientRect().height), w.style.minHeight, Math.round(c.node.getBoundingClientRect().height), c.model.executionState]); if (performance.now() - t0 < 2500) requestAnimationFrame(tick); };
+      // every layout of the cell (a ResizeObserver catches a shrink shorter than a frame)
+      const h0 = c.node.getBoundingClientRect().height; window.__minH = h0; window.__h0 = h0;
+      new ResizeObserver(es => { for (const e of es) window.__minH = Math.min(window.__minH, e.target.getBoundingClientRect().height); }).observe(c.node);
       tick(); c.model.sharedModel.setSource(c.model.sharedModel.getSource());
       p.content.activeCellIndex = window.__rerun; window.jupyterapp.commands.execute('notebook:run-cell'); })()""")
     pg.wait_for_timeout(2800)
     tops = pg.evaluate("window.__tops")
     dbg = pg.evaluate("(() => { const d = window.__dbg || []; return d.filter((x, i) => i === 0 || JSON.stringify(x) !== JSON.stringify(d[i-1])); })()")
     check("running a cell again: the cell below doesn't jump while it runs", tops and max(tops) - min(tops) <= 2, dbg[:8])
+    shrink = pg.evaluate("[window.__h0, window.__minH]")
+    check("…not even for a moment: the cell never gets shorter (its outputs are cleared before it runs, #18)", shrink[1] >= shrink[0] - 2, shrink)
 
     # ---- tap a name to see its type
     pt = pg.evaluate("""(() => {

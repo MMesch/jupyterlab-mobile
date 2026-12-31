@@ -122,6 +122,13 @@ export class NotebookDebugger {
     return this._session;
   }
 
+  /** The stop is resolved (where it is, which cell): until then nothing changes on screen. */
+  get stopShown(): boolean {
+    return this.state === 'stopped' && this._stopShown;
+  }
+
+  private _stopShown = false;
+
   get state(): SessionState {
     return this._session?.state ?? 'off';
   }
@@ -505,12 +512,14 @@ export class NotebookDebugger {
       notify(`${where} Out goes back.`, { duration: 5000 });
     }
     this._showFrame();
+    this._stopShown = true;
     this._hooks.stopped(this, stop);
     this._changed();
     this._drawer?.refresh();
   }
 
   private _onContinued(): void {
+    this._stopShown = false;
     this._detachWhenIdle();
     this.outside = null;
     this._watchEdits(null);

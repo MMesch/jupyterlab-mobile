@@ -378,6 +378,19 @@ export class NotebookMobile {
         [stopIcon, 'jpm-i-stop']
       ]).addEventListener('click', () => this._runCell(cell));
       this._watchOutputHeight(cell);
+      // JupyterLab clears a cell's outputs before it marks the cell running:
+      // hold the height from the clearing on, or the cells below jump up and
+      // back (#18). No run following (Clear outputs): let go.
+      cell.model.outputs.changed.connect(() => {
+        if (cell.model.outputs.length === 0 && !this._held.has(cell)) {
+          this._holdOutputHeight(cell, true);
+          window.setTimeout(() => {
+            if (cell.model.executionState !== 'running') {
+              this._holdOutputHeight(cell, false);
+            }
+          }, 300);
+        }
+      });
       cell.model.stateChanged.connect((_, args) => {
         if (args.name === 'executionState') {
           this._scheduleChips();
