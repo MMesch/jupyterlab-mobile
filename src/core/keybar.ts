@@ -22,6 +22,14 @@ export function buildKeybar(kb: HTMLElement, onRun: () => void): void {
     bindKey(b, () => pressKey(k));
     scroller.appendChild(b);
   }
+  // the right edge fades while there are more keys that way
+  const atEnd = () =>
+    scroller.classList.toggle(
+      "jpm-mod-end",
+      scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2,
+    );
+  scroller.addEventListener("scroll", atEnd, { passive: true });
+  new ResizeObserver(atEnd).observe(scroller);
   const run = makeButton(runIcon, "Run", { className: "jpm-key jpm-key-run" });
   bindKey(run, onRun);
   kb.append(scroller, run);

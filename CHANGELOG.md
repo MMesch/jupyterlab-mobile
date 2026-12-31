@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+* **The code console works on phones:** its prompt stays above the key
+  bar while typing (it was covered), the key bar's Run runs it
+  (JupyterLab runs a console line with Shift+Enter, which a phone keyboard
+  can't type; Enter adds a line), and a tap anywhere on the prompt, its
+  "[ ]:" or the space around the code, types into it. The key bar's keys
+  fade at the right edge while more keys are that way.
+* Stepping: the "Variables so far" panel takes its room when Step through
+  is tapped, with a fixed height that scrolls inside; nothing below moves
+  when the stop comes or while stepping (#18). Inline values no longer
+  make a line 1px taller.
 * Step through no longer makes the notebook flash (#17): line numbers show
   only in the cell being stepped, the one paused in and cells with
   breakpoints; other editors don't move. While a tapped cell's run gets

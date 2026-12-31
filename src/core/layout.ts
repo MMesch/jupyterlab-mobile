@@ -651,6 +651,22 @@ export class MobileLayout implements IMobileLayout {
     ) {
       return; // on the input itself: the browser focuses it
     }
+    // A console's prompt: a tap anywhere on it (its frame, the "[ ]:", the
+    // padding around the code) types into it. Otherwise the input panel
+    // takes the focus and the keyboard and key bar go away.
+    const prompt = (e.target as Element | null)?.closest?.(
+      ".jp-CodeConsole-input",
+    );
+    if (prompt && !(e.target as Element).closest(".cm-content")) {
+      const editor = prompt.querySelector<HTMLElement>(
+        ".jp-CodeConsole-promptCell .cm-content",
+      );
+      if (editor) {
+        e.preventDefault();
+        editor.focus();
+        return;
+      }
+    }
     const host = path.find(
       (n): n is HTMLElement =>
         n instanceof HTMLElement &&

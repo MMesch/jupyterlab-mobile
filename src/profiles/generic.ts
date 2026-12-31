@@ -60,6 +60,15 @@ export class GenericProfile implements IMobileProfile {
     return true;
   }
 
+  /** A code console runs its prompt with the key bar's Run (JupyterLab's
+   * Shift+Enter, which a phone keyboard can't type; Enter adds a line). */
+  keyboardRun(w: Widget): (() => void) | null {
+    if (!w.node.querySelector(".jp-CodeConsole")) {
+      return null;
+    }
+    return () => void this._commands.execute("console:run-forced");
+  }
+
   setup(w: Widget): void {
     const toolbar = this._toolbar(w);
     if (!toolbar || toolbar.isHidden) {

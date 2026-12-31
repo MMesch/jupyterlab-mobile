@@ -364,6 +364,18 @@ body.jp-mod-mobile.jpm-mod-keyboard .jpm-keybar {
   padding: 5px 6px;
 }
 
+/* More keys to the right: the edge fades (a clipped key reads as "scrolls",
+   not as running off the screen); the Run key stays outside the fade. */
+.jpm-keybar-keys {
+  mask-image: linear-gradient(to left, transparent 0, #000 28px);
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 28px);
+}
+
+.jpm-keybar-keys.jpm-mod-end {
+  mask-image: none;
+  -webkit-mask-image: none;
+}
+
 .jpm-keybar-keys::-webkit-scrollbar {
   display: none;
 }
@@ -1157,6 +1169,13 @@ body.jp-mod-mobile .jp-ConsolePanel .jp-Toolbar {
 
 body.jp-mod-mobile .jp-CodeConsole-input {
   max-height: 40vh;
+}
+
+/* A console's prompt sits at its bottom: room above the keyboard bar while
+   typing, so the bar never covers it. */
+body.jp-mod-mobile.jpm-mod-keyboard .jp-CodeConsole {
+  padding-bottom: var(--jpm-keybar-h);
+  box-sizing: border-box;
 }
 
 /* Leave room for the keyboard bar while typing in a file. */
