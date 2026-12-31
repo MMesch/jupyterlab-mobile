@@ -53,7 +53,7 @@ for s in $SUITES; do
     grep -E "^FAIL|passed$" "$WORK/$s.log"
   else
     status=1
-    grep -E "^(PASS|FAIL)|passed$" "$WORK/$s.log"
+    grep -E "^(PASS|FAIL)|^   |passed$" "$WORK/$s.log"
     echo "--- last lines of $s output:"; tail -15 "$WORK/$s.log"
   fi
   # KEEP_LOGS=dir: keep each suite's whole output.
