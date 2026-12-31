@@ -9,7 +9,7 @@ with phone() as pg:
     pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent==='demo.ipynb'", timeout=30000); pg.wait_for_timeout(1500)
     nb = lambda js: pg.evaluate(f"(() => {{ const p={NB}; return {js}; }})()")
     check("Run button on every code cell", nb("p.querySelectorAll('.jp-CodeCell .jpm-cellbtn-run').length === p.querySelectorAll('.jp-CodeCell').length"), nb("p.querySelectorAll('.jp-CodeCell').length"))
-    check("bottom bar is notebook-wide actions (no Autorun unless the setting offers it)", pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')") in ("Run all|Restart & run|Stop|Edit", "Run all|Restart & run|Stop|Edit|Trace"),
+    check("bottom bar is notebook-wide actions (no Autorun unless the setting offers it)", pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')") in ("Run all|Restart & run|Stop|Edit", "Run all|Restart & run|Stop|Edit|Step"),
           pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')"))
     shot(pg, "cells_1")
     pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(500)

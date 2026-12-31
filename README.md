@@ -49,13 +49,13 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   Esc). A new or empty notebook opens in editing.
 * **▶ on every code cell:** on its `[n]:` line, so one tap runs that cell
   without selecting it and without scrolling. A running cell's button turns
-  into ■ to stop it. While Trace is on it shows |▶ instead: the cell
+  into ■ to stop it. While Step mode is on it shows |▶ instead: the cell
   starts paused on its first line, to follow it line by line.
 * **Cells running off screen** (a dependency another extension runs, Run
   all far below): a small chip at the notebook's top or bottom edge says
   "↑ Running 2 cells above"; tap it to go there. Nothing scrolls by itself.
 * **Notebook bar** (above the bottom bar) for notebook-wide actions: Run all
-  · Restart & run · Stop · Edit (and Autorun when set or on; Trace for kernels
+  · Restart & run · Stop · Edit (and Autorun when set or on; Step for kernels
   that can debug).
 * **Autorun** (off by default; turn it on from More, or set `autorun` to
   keep it in the notebook bar; while it's on it's in the bar): while it's on, code cells run in notebook
@@ -76,15 +76,16 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
 * **Run all and Restart & run** run cells one at a time, without moving the
   selection or scrolling, and carry on past cells tagged `raises-exception` (as
   nbconvert does), stopping at any other error with a short message.
-* **Trace: follow code line by line** (`DEBUGGER.md`), for any kernel with
-  the Jupyter Debug Protocol (ipykernel, xeus-python). **Trace** in the
+* **Step: go through code line by line** (`DEBUGGER.md`), for any kernel with
+  the Jupyter Debug Protocol (ipykernel, xeus-python). **Step** in the
   notebook bar turns it on:
   * |▶ on a cell starts it paused on its first line; tap a line number to
     set a breakpoint;
   * when the code stops, the current line is highlighted, **Variables so
     far** shows below the cell (what the lines before have set, changes
-    marked), and the bar becomes Next / Into / Out / Continue / Variables
-    (a drawer with the whole namespace and the call stack);
+    marked), and the cell's ▶ becomes **Next**, with Continue / Out / Into
+    beside it; **All variables ›** opens a drawer with the whole namespace
+    and the call stack;
   * edit the paused cell and tap **Again** to run the edited version up to
     the same line; Tab completes from what exists at the paused line;
   * values beside lines: at stops, and after every run for kernels that

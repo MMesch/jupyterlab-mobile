@@ -200,6 +200,17 @@ with phone() as pg:
           const input = h ? (h.shadowRoot?.querySelector('input') || h.querySelector('input')) : document.querySelector('.jp-FilterBox input');
           return [input?.value, window.__blurs]; })()""")
         check("settings search: a tap on the already-focused field focuses it anew, and typing works", val[0] == "autorun" and val[1] >= 1, val)
+        # A tap beside the inner input (the magnifier at the right end) focuses
+        # the input from the tap itself (#12).
+        edge = pg.evaluate("""(() => { const h = [...document.querySelectorAll('jp-search')].find(e => e.offsetParent);
+          const input = h.shadowRoot.querySelector('input'); input.value = ''; input.dispatchEvent(new Event('input'));
+          document.activeElement?.blur(); input.blur(); window.__inputFocus = 0; input.addEventListener('focus', () => window.__inputFocus++);
+          const r = h.getBoundingClientRect(), ir = input.getBoundingClientRect();
+          return [r.right - 8, r.y + r.height / 2, r.right - 8 > ir.right]; })()""")
+        pg.touchscreen.tap(edge[0], edge[1]); pg.wait_for_timeout(400)
+        on = pg.evaluate("""(() => { const h = [...document.querySelectorAll('jp-search')].find(e => e.offsetParent);
+          return [h.shadowRoot.activeElement?.tagName, window.__inputFocus]; })()""")
+        check("settings search: a tap beside the input (magnifier) focuses the input", edge[2] and on[0] == "INPUT" and on[1] >= 1, [edge, on])
     else:
         check("settings search field found", False, host)
     shot(pg, "screens_settings_search")

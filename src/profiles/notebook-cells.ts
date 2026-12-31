@@ -1,6 +1,6 @@
 import { Cell, CodeCell, ICellModel } from '@jupyterlab/cells';
 import { Notebook, NotebookActions, NotebookPanel } from '@jupyterlab/notebook';
-import { LabIcon, ellipsesIcon, runIcon, stopIcon } from '@jupyterlab/ui-components';
+import { LabIcon, ellipsesIcon, runIcon, stepOverIcon, stopIcon } from '@jupyterlab/ui-components';
 import { CodeMirrorEditor } from '@jupyterlab/codemirror';
 import { Compartment } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -370,6 +370,7 @@ export class NotebookMobile {
       btn('jpm-cellbtn-run', this._runLabel(), [
         [runIcon, 'jpm-i-run'],
         [stepCellIcon, 'jpm-i-step'],
+        [stepOverIcon, 'jpm-i-next'],
         [stopIcon, 'jpm-i-stop']
       ]).addEventListener('click', () => this._runCell(cell));
       this._watchOutputHeight(cell);
@@ -485,7 +486,7 @@ export class NotebookMobile {
     }
   }
 
-  /** The cell Trace is paused in: editable while reading, so it can be
+  /** The cell paused in (Step mode): editable while reading, so it can be
    * changed and run "Again" (event from the debugger, see controller.ts). */
   private _paused: Cell | null = null;
 
@@ -495,11 +496,35 @@ export class NotebookMobile {
     this._paused = cell;
     if (before && before !== cell) {
       this._applyEditable(before);
+      this._markPaused(before, false);
     }
     if (cell) {
       this._applyEditable(cell);
+      this._markPaused(cell, true);
     }
   };
+
+  /** The paused cell: its ▶ becomes Next (the step), and its head stays at
+   * the top while its lines scroll by, so Next stays under the thumb. */
+  private _markPaused(cell: Cell, on: boolean): void {
+    cell.toggleClass('jpm-mod-paused', on);
+    // A sticky row has to be in the flow: while paused the head is the
+    // cell's first child (a zero-height row), and goes back to the end after.
+    const head = cell.node.querySelector<HTMLElement>(':scope > .jpm-cellhead');
+    if (head) {
+      if (on && cell.node.firstElementChild !== head) {
+        cell.node.insertBefore(head, cell.node.firstChild);
+      } else if (!on && cell.node.lastElementChild !== head) {
+        cell.node.appendChild(head);
+      }
+    }
+    const b = cell.node.querySelector<HTMLElement>('.jpm-cellbtn-run');
+    if (b) {
+      const label = on ? 'Next line' : this._runLabel();
+      b.title = label;
+      b.setAttribute('aria-label', label);
+    }
+  }
 
   private _tapsWatched = new WeakSet<Cell>();
   private _editableSlots = new WeakMap<EditorView, Compartment>();
@@ -597,6 +622,12 @@ export class NotebookMobile {
   private _runCell(cell: CodeCell): void {
     const panel = this._panel;
     if (!panel) {
+      return;
+    }
+    if (cell === this._paused) {
+      // Paused here (Step mode): ▶ is Next.
+      void this._opts.commands.execute('mobile-debugger:step-cell', { panel: panel.id });
+      this._activate(cell);
       return;
     }
     if (cell.model.executionState === 'running' || this._opts.runner.isQueued(cell)) {

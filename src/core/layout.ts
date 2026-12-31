@@ -586,6 +586,7 @@ export class MobileLayout implements IMobileLayout {
     window.visualViewport?.addEventListener('resize', this._onViewport);
     window.visualViewport?.addEventListener('scroll', this._onViewport);
     window.addEventListener('touchstart', this._onTouchStart, { capture: true, passive: true });
+    window.addEventListener('touchend', this._onTouchEnd, { capture: true, passive: false });
     window.addEventListener('contextmenu', this._onContextMenu, true);
   }
 
@@ -598,6 +599,7 @@ export class MobileLayout implements IMobileLayout {
     window.visualViewport?.removeEventListener('resize', this._onViewport);
     window.visualViewport?.removeEventListener('scroll', this._onViewport);
     window.removeEventListener('touchstart', this._onTouchStart, true);
+    window.removeEventListener('touchend', this._onTouchEnd, true);
     window.removeEventListener('contextmenu', this._onContextMenu, true);
   }
 
@@ -619,6 +621,33 @@ export class MobileLayout implements IMobileLayout {
     if (field && deepActiveElement() === field && !this._keyboardUp()) {
       field.blur();
     }
+  };
+
+  /**
+   * A tap on a web-component field's box but beside its inner input (the
+   * Settings search's magnifier and end, its edges) moves focus by
+   * `delegatesFocus`, which iOS doesn't take as a reason to raise the
+   * keyboard. Focus the inner input from the tap itself (touchend is a user
+   * gesture), so the keyboard comes up wherever the box is tapped (#12).
+   */
+  private _onTouchEnd = (e: TouchEvent): void => {
+    const path = e.composedPath();
+    if (path.some(n => n instanceof HTMLElement && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA'))) {
+      return; // on the input itself: the browser focuses it
+    }
+    const host = path.find(
+      (n): n is HTMLElement =>
+        n instanceof HTMLElement && TEXT_HOSTS.has(n.tagName) && !!n.shadowRoot?.querySelector('input, textarea')
+    );
+    const input = host?.shadowRoot?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+    if (!input || input.disabled || (input as HTMLInputElement).type === 'checkbox') {
+      return;
+    }
+    e.preventDefault(); // no synthetic click moving focus again
+    if (deepActiveElement() === input && !this._keyboardUp()) {
+      input.blur();
+    }
+    input.focus();
   };
 
   /** Whether the on-screen keyboard is probably up (the visual viewport is
@@ -1411,6 +1440,9 @@ export class MobileLayout implements IMobileLayout {
 }
 
 /** The focused element, looking inside shadow roots (web-component fields). */
+/** Text fields that are web components (their input in a shadow root). */
+const TEXT_HOSTS = new Set(['JP-SEARCH', 'JP-TEXT-FIELD', 'JP-TEXT-AREA', 'JP-NUMBER-FIELD']);
+
 function deepActiveElement(): Element | null {
   let a: Element | null = document.activeElement;
   while (a?.shadowRoot?.activeElement) {

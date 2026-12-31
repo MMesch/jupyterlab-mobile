@@ -1442,7 +1442,73 @@ body.jp-mod-mobile .jpm-mod-debugging .jpm-cellhead:not(.jpm-mod-running) .jpm-i
   fill: white;
 }
 
-.jpm-cellbtn .jpm-i-stop {
+.jpm-cellbtn .jpm-i-stop,
+.jpm-cellbtn .jpm-i-next {
+  display: none;
+}
+
+/* Paused in this cell (Trace): ▶ is Next, in the debugger's colour, and the
+   head stays at the top of the notebook while the cell's lines scroll by. */
+body.jp-mod-mobile .jp-Cell.jpm-mod-paused .jpm-cellhead .jpm-i-run,
+body.jp-mod-mobile .jp-Cell.jpm-mod-paused .jpm-cellhead .jpm-i-step,
+body.jp-mod-mobile .jp-Cell.jpm-mod-paused .jpm-cellhead .jpm-i-stop {
+  display: none !important;
+}
+
+body.jp-mod-mobile .jp-Cell.jpm-mod-paused .jpm-cellhead .jpm-i-next {
+  display: inline-flex;
+  background: var(--jp-warn-color0, #e65100);
+}
+
+body.jp-mod-mobile .jp-Notebook .jp-Cell.jpm-mod-paused > .jpm-cellhead {
+  position: sticky;
+  top: 4px;
+  right: auto;
+  z-index: 5;
+  height: 0;
+  overflow: visible;
+  width: max-content;
+  margin: 0 6px 0 auto;
+  padding: 0;
+  display: flex;
+  align-items: flex-start;
+}
+
+body.jp-mod-mobile .jp-Notebook .jp-Cell.jpm-mod-paused > .jpm-cellhead > * {
+  flex: none;
+  margin-top: -2px;
+}
+
+/* The step controls beside the paused cell's ▶ (Next): Again, Continue,
+   Out, Into; quiet icons, the main one (Out, outside the notebook) in the
+   debugger's colour. */
+.jpm-dbg-steps {
+  display: inline-flex;
+  order: 98;
+  gap: 2px;
+}
+
+.jpm-dbg-step svg path,
+.jpm-dbg-step svg .jp-icon3 {
+  fill: var(--jp-warn-color0, #e65100);
+}
+
+.jpm-dbg-step.jpm-mod-primary > span {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  background: var(--jp-warn-color0, #e65100);
+}
+
+.jpm-dbg-step.jpm-mod-primary svg path,
+.jpm-dbg-step.jpm-mod-primary svg .jp-icon3 {
+  fill: white;
+}
+
+/* Stopped outside the notebook, called from this cell: Out is the step. */
+body.jp-mod-mobile .jp-Cell.jpm-mod-paused.jpm-mod-outside .jpm-cellbtn-run {
   display: none;
 }
 
@@ -2086,8 +2152,22 @@ body.jp-mod-mobile .jpm-settings-form > .lm-SplitPanel-child:not(.jp-PluginList)
 }
 
 .jpm-dbg-locals-title {
-  padding: 6px 10px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 0 10px;
   color: var(--jp-ui-font-color2);
+  font-size: 12px;
+}
+
+.jpm-dbg-locals-all {
+  appearance: none;
+  border: 0;
+  background: none;
+  min-height: 32px;
+  padding: 0 8px;
+  color: var(--jp-brand-color1);
+  font: inherit;
   font-size: 12px;
 }
 

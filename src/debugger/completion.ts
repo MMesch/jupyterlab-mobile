@@ -7,7 +7,7 @@ import { NotebookPanel } from '@jupyterlab/notebook';
 import { NotebookDebugger } from './controller';
 
 /**
- * Tab completion while Trace is paused: the kernel can't answer completion
+ * Tab completion while paused in Step mode: the kernel can't answer completion
  * requests while it runs the paused cell, so names come from the paused
  * frame (DAP `completions`): everything that exists at that line, in any
  * cell's editor.
@@ -20,7 +20,7 @@ export class PausedFrameCompletions implements ICompletionProvider {
 
   async isApplicable(context: ICompletionContext): Promise<boolean> {
     const w = context.widget;
-    return w instanceof NotebookPanel && this._controller(w)?.state === 'stopped';
+    return w instanceof NotebookPanel && !!this._controller(w)?.canComplete;
   }
 
   async fetch(

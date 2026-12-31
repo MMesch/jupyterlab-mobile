@@ -44,14 +44,14 @@ the control channel and `debug_event` on IOPub).
 
 ### What the user sees
 
-One mode, **Trace**, for following code line by line: the typical user is a
+One mode, **Step**, for going through code line by line: the typical user is a
 student or researcher working out what a cell does, changing it and trying
 again. There is no separate "step" feature beside a debugger.
 
-- **Trace** (an icon of lines with dots, one marked) in the notebook bar. It is shown only when
-  the kernel supports debugging. Tapping it turns Trace on for that
+- **Step** (an icon of lines with dots, one marked) in the notebook bar. It is shown only when
+  the kernel supports debugging. Tapping it turns Step mode on for that
   notebook, and tapping it again turns it off.
-- **Tracing a cell:** while Trace is on, each code cell's ▶ shows |▶
+- **Stepping through a cell:** while Step mode is on, each code cell's ▶ shows |▶
   ("Step through this cell"). Tapping it starts the cell paused on its
   first line that runs code (blank lines, comments and IPython magics are
   skipped). It's a one-off stop: sent with the cell's breakpoints
@@ -60,8 +60,8 @@ again. There is no separate "step" feature beside a debugger.
   cell ends, and never listed or saved as one of your breakpoints. Run all
   and Restart & run stop only at breakpoints.
 - **Breakpoints:** tap a line number in a code cell to set one, and tap it
-  again to remove it. Line numbers are shown in code cells while Trace is
-  on. Breakpoints are kept per notebook in this browser while Trace is
+  again to remove it. Line numbers are shown in code cells while Step mode is
+  on. Breakpoints are kept per notebook in this browser while it is
   off, and are sent again when it is turned back on.
 - **When execution stops:**
   - The current line is highlighted in its cell, and the cell scrolls into
@@ -72,20 +72,33 @@ again. There is no separate "step" feature beside a debugger.
     Names that changed with the last step are marked. Tapping a row opens
     the value in full. The panel dims while the code runs on and goes when
     the cell ends.
-  - The bottom bar becomes the step bar: **Next** (run this line, stop at
-    the next; the main action), **Into**, **Out** (the main action when
-    stopped outside the notebook), **Continue** and **Variables** (the
-    drawer, for the whole namespace), each 48 px high.
+  - **The step controls are on the paused cell**, at its top right, where
+    its ▶ was: **Again** (only once the cell is edited), **Continue**,
+    **Out**, **Into**, then the cell's own ▶, which is now **Next** (run
+    this line, stop at the next) in the debugger's colour. So the step a
+    reader takes most is the button they already tapped, and all controls
+    are together beside the code. While paused, the cell's head stays at
+    the top of the notebook as its lines scroll by. Pausing moves nothing.
+  - Stopped outside the notebook (in a library), the calling cell keeps
+    the controls; its ▶ is hidden and **Out** is the main one.
+  - Only the steps the kernel offers are shown (`supportedSteps`, below).
+  - The notebook bar doesn't change: **Step** there turns Step mode off
+    (the cell runs on). **All variables ›** in the panel below the cell
+    opens the drawer, for the whole namespace and the call stack. Only with
+    no cell to put the controls on (stopped outside, called from no cell)
+    does the bar become Into / Out / Continue / Variables.
 - **Changing the paused cell:** the paused cell can be edited without
   turning Edit on. The paused line follows the edits, and once the cell
-  differs from what is running, **Again** appears in the step bar: it
-  interrupts the run, then runs the edited cell again and pauses at the
+  differs from what is running, **Again** appears among the cell's
+  controls: it interrupts the run (if the kernel is still running it), then runs the edited cell again and pauses at the
   same line (variables from earlier cells are kept), so a fix can be tried
   without starting over.
 - **Tab completion while paused:** the kernel is busy running the paused
   cell and can't answer its usual completion requests, so Tab asks the
   paused frame instead (DAP `completions`): everything that exists at the
-  paused line, including what earlier lines and cells defined.
+  paused line, including what earlier lines and cells defined. Only when
+  the kernel announces `supportsCompletionsRequest`; otherwise the
+  kernel's own completion answers (a kernel idle while paused can).
 - **Variables** opens a bottom sheet, half-height and draggable to full,
   listing the stopped frame's local and global variables. Rows expand on
   tap, and children are fetched only when a row is opened. A long press on
@@ -232,6 +245,21 @@ pip, both driven over the control channel:
     commands it knows;
   - xeus-python 0.19.0 never answers `richInspectVariables`, whether
     stopped or not.
+
+### Which steps a kernel has: `supportedSteps`
+
+DAP has no way to say a kernel lacks Step Into or Step Out. A kernel can
+list its steps in the `initialize` response's capabilities (an extension,
+like `supportsInlineValues`):
+
+```json
+{ "supportedSteps": ["next", "stepOut"] }
+```
+
+Values are `next`, `stepIn`, `stepOut`. Missing: all three. Next is
+always offered; Continue always. A kernel that steps by whole items and
+has no calls to go into (quiri) can say `["next"]`; one that steps into an
+item line by line but not into calls, `["next", "stepOut"]`.
 
 ## 4. The optional `inlineValues` request
 

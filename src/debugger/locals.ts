@@ -12,7 +12,10 @@ export class LocalsPanel {
   private _list: HTMLElement;
   private _previous = new Map<string, string>();
 
-  constructor(private _open: (v: IVariable) => void) {
+  constructor(
+    private _open: (v: IVariable) => void,
+    private _all?: () => void
+  ) {
     this.node = document.createElement('div');
     this.node.className = 'jpm-dbg-locals';
     this.node.setAttribute('role', 'region');
@@ -27,7 +30,19 @@ export class LocalsPanel {
     this._list.textContent = '';
     const head = document.createElement('div');
     head.className = 'jpm-dbg-locals-title';
-    head.textContent = title;
+    const label = document.createElement('span');
+    label.textContent = title;
+    head.appendChild(label);
+    if (this._all) {
+      // The whole namespace and the call stack: the Variables drawer.
+      const all = document.createElement('button');
+      all.type = 'button';
+      all.className = 'jpm-dbg-locals-all';
+      all.textContent = 'All variables ›';
+      all.dataset.action = 'dbg-vars';
+      all.addEventListener('click', () => this._all?.());
+      head.appendChild(all);
+    }
     this._list.appendChild(head);
     if (!vars.length) {
       const none = document.createElement('div');

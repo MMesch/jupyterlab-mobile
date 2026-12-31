@@ -66,10 +66,25 @@ export interface IInlineValuesOptions {
 }
 
 /** Capabilities from `initialize` (DAP) plus inlineValues (section 4.1). */
+export type StepKind = 'next' | 'stepIn' | 'stepOut';
+
+/** The steps a kernel offers (all, unless it lists them). */
+export function supportedSteps(caps: ICapabilities | undefined): Set<StepKind> {
+  const all: StepKind[] = ['next', 'stepIn', 'stepOut'];
+  const listed = Array.isArray(caps?.supportedSteps) ? caps!.supportedSteps.filter(k => all.includes(k)) : all;
+  return new Set<StepKind>(listed.length ? ['next', ...listed] : all);
+}
+
 export interface ICapabilities {
   supportsInlineValues?: boolean;
   inlineValuesOptions?: IInlineValuesOptions;
   supportsDelayedStackTraceLoading?: boolean;
+  /**
+   * The steps the kernel has, of `next`, `stepIn`, `stepOut` (an extension,
+   * DEBUGGER.md section 4). Missing: all three. A kernel that steps by
+   * whole items with no calls to go into (quiri) can say `["next"]`.
+   */
+  supportedSteps?: StepKind[];
   exceptionBreakpointFilters?: { filter: string; label: string; default?: boolean }[];
   [key: string]: unknown;
 }

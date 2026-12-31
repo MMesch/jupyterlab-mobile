@@ -6,12 +6,10 @@ import { PausedFrameCompletions } from './completion';
 import {
   LabIcon,
   bugIcon,
-  refreshIcon,
   listIcon,
   runIcon,
   stepIntoIcon,
-  stepOutIcon,
-  stepOverIcon
+  stepOutIcon
 } from '@jupyterlab/ui-components';
 import { Signal } from '@lumino/signaling';
 import { Widget } from '@lumino/widgets';
@@ -26,9 +24,9 @@ import {
 } from '../tokens';
 import { IDebuggerSettings, NotebookDebugger } from './controller';
 
-/** Trace: a dotted path with a pointer, for stepping through code. */
-const traceIcon = new LabIcon({
-  name: 'jupyterlab-mobile:trace',
+/** Step mode: a dotted path with a pointer, for stepping through code. */
+const stepModeIcon = new LabIcon({
+  name: 'jupyterlab-mobile:step-mode',
   svgstr:
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g class="jp-icon3" fill="#616161"><circle cx="5" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><path d="M10 4h10v2H10zM10 11h10v2H10zM10 18h6v2h-6z"/><path d="M1.5 10.2 3.2 12l-1.7 1.8z"/></g></svg>'
 });
@@ -249,12 +247,12 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         execute: () => current()?.step(kind)
       });
     stepCmd(CMD.continue, 'continue', 'Continue');
-    stepCmd(CMD.next, 'next', 'Step over');
+    stepCmd(CMD.next, 'next', 'Next line');
     stepCmd(CMD.stepIn, 'stepIn', 'Step in');
     stepCmd(CMD.stepOut, 'stepOut', 'Step out');
     commands.addCommand(CMD.stepCell, {
       label: 'Step through this cell',
-      caption: 'Run the active cell, stopping on its first line',
+      caption: 'Run the active cell, stopping on its first line; paused in it: the next line',
       isEnabled: () => !!current()?.support?.debugger,
       execute: async args => {
         // The notebook whose ▶ was tapped (args.panel: its widget id); the
@@ -265,6 +263,12 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         const cell = panel?.content.activeCell;
         if (!c || !panel || !cell) {
           return false;
+        }
+        // Paused in this cell: its |▶ is the step (Next), so there is one
+        // button to keep tapping and none in the bar.
+        if (c.pausedCellId === cell.model.id) {
+          await c.step(c.outside ? 'stepOut' : 'next');
+          return true;
         }
         if (await c.prepareStep(cell)) {
           await NotebookActions.run(panel.content, panel.sessionContext);
@@ -291,13 +295,13 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         return [
           {
             id: 'debug',
-            // Trace: step through cells line by line, seeing values (the
+            // Step: go through cells line by line, seeing values (the
             // debugger, for learning and looking closely).
-            label: 'Trace',
-            icon: traceIcon,
+            label: 'Step',
+            icon: stepModeIcon,
             caption: c.enabled
-              ? 'Stop tracing'
-              : 'Trace: step through cells line by line and see the values',
+              ? 'Stop stepping'
+              : 'Step: go through cells line by line and see the values',
             isToggled: () => c.enabled,
             execute: () => void (c.enabled ? c.disable() : c.enable())
           }
@@ -311,34 +315,26 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         if (!c || c.state !== 'stopped') {
           return null;
         }
-        // Stopped outside the notebook: Out is the way back.
-        const outside = !!c.outside;
+        // The step controls are on the paused cell, beside its ▶ (Next), and
+        // All variables is in the panel below it: the notebook bar stays.
+        if (c.pausedCellId) {
+          return null;
+        }
+        const vars: IMobileAction = {
+          id: 'dbg-vars',
+          label: 'Variables',
+          icon: listIcon,
+          caption: 'All variables (the whole namespace)',
+          isToggled: () => !!c.drawer?.isOpen,
+          execute: () => c.drawer?.toggle()
+        };
+        // No cell to put them on (stopped outside, called from no cell).
+        const steps = c.steps;
         return [
-          // Next is the step a reader takes most; Out is the way back when
-          // stopped outside the notebook.
-          { id: 'dbg-over', label: 'Next', icon: stepOverIcon, caption: 'Run this line, stop at the next', primary: !outside, execute: () => void c.step('next') },
-          { id: 'dbg-in', label: 'Into', icon: stepIntoIcon, caption: 'Step into the call on this line', execute: () => void c.step('stepIn') },
-          { id: 'dbg-out', label: 'Out', icon: stepOutIcon, caption: 'Run to the end of this function', primary: outside, execute: () => void c.step('stepOut') },
-          ...(c.editedSinceStop
-            ? [
-                {
-                  id: 'dbg-again',
-                  label: 'Again',
-                  icon: refreshIcon,
-                  caption: 'Run the edited cell again, pausing here',
-                  execute: () => void c.againToHere()
-                }
-              ]
-            : []),
+          ...(steps.has('stepIn') ? [{ id: 'dbg-in', label: 'Into', icon: stepIntoIcon, caption: 'Step into the call on this line', execute: () => void c.step('stepIn') }] : []),
+          { id: 'dbg-out', label: 'Out', icon: stepOutIcon, caption: 'Run to the end of this function', primary: true, execute: () => void c.step('stepOut') },
           { id: 'dbg-continue', label: 'Continue', icon: runIcon, caption: 'Run on to the end or the next breakpoint', execute: () => void c.step('continue') },
-          {
-            id: 'dbg-vars',
-            label: 'Variables',
-            icon: listIcon,
-            caption: 'All variables (the whole namespace)',
-            isToggled: () => !!c.drawer?.isOpen,
-            execute: () => c.drawer?.toggle()
-          }
+          vars
         ];
       }
     });

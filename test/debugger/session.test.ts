@@ -370,3 +370,12 @@ test('a one-off stop asked for while the debugger starts is sent once it has sta
   await session.clearOneOff();
   assert.equal(kernel.breakpoints.size, 0);
 });
+
+test('supportedSteps: all steps unless the kernel lists them; Next always', async () => {
+  const { supportedSteps } = await import('../../src/debugger/protocol');
+  assert.deepEqual([...supportedSteps(undefined)].sort(), ['next', 'stepIn', 'stepOut']);
+  assert.deepEqual([...supportedSteps({})].sort(), ['next', 'stepIn', 'stepOut']);
+  assert.deepEqual([...supportedSteps({ supportedSteps: ['next'] })], ['next']);
+  assert.deepEqual([...supportedSteps({ supportedSteps: ['stepOut'] as any })].sort(), ['next', 'stepOut']);
+  assert.deepEqual([...supportedSteps({ supportedSteps: ['bogus'] as any })].sort(), ['next', 'stepIn', 'stepOut']);
+});

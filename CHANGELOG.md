@@ -2,7 +2,16 @@
 
 ## Unreleased
 
-* **Trace** replaces Debug and stepping as one mode for following code
+* Step mode: the step controls are on the paused cell, beside its ▶, which
+  is now **Next**; the cell's head stays at the top while its lines scroll.
+  The notebook bar doesn't change while paused; **All variables ›** is in
+  the panel below the cell. Kernels can list their steps with the
+  `supportedSteps` capability (DEBUGGER.md). Tab asks the paused frame
+  only when the kernel announces `supportsCompletionsRequest`; Again
+  interrupts only a kernel still running the cell.
+* Phone: a tap anywhere on a search box (beside its inner input too)
+  focuses the input from the tap, so the keyboard comes up (#12).
+* **Step** replaces Debug and the separate stepping as one mode for following code
   line by line: |▶ starts a cell paused on its first line; the bar is
   **Next** / Into / Out / Continue / Variables; **Variables so far** shows
   below the paused cell (changed names marked), while the drawer keeps the
