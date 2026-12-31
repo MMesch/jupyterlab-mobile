@@ -259,5 +259,20 @@ with phone() as pg:
     check("bars: the action bar's buttons stay put when Debug turns on", not m, m)
     check("no page errors (debugger)", not errors(pg), errors(pg)[:3])
 
+# ---- room for other extensions' marks on cells (jupyterlab-reactive's stale bar and "+2", say):
+# a note under the prompt shows beside "[3]:", a cell's own shadow stays while reading, and with no
+# prompt column, aligning to it means aligning to the code
+with phone() as pg:
+    open_nb(pg, "demo.ipynb", "screens-others")
+    pg.add_style_tag(content=".jp-InputPrompt[data-other]::after { content: attr(data-other); display: block; } .jp-Cell.other-mark { box-shadow: inset 4px 0 0 red; }")
+    got = pg.evaluate("""(() => { const p = window.jupyterapp.shell.currentWidget; const c = p.content.widgets.find(w => w.model.type === 'code');
+      const prompt = c.node.querySelector('.jp-InputPrompt'); prompt.setAttribute('data-other', 'stale +2'); c.addClass('other-mark');
+      const after = getComputedStyle(prompt, '::after');
+      return [after.display, after.content, Math.round(prompt.getBoundingClientRect().height), getComputedStyle(c.node).boxShadow,
+        getComputedStyle(p.content.node).getPropertyValue('--jp-cell-prompt-width').trim(), p.hasClass('jpm-mod-reading')]; })()""")
+    check("others: a note under the prompt shows beside it, in the same row", got[0] == "inline" and "stale +2" in got[1] and got[2] == 40, got)
+    check("others: a cell's own shadow stays while reading", got[5] and "inset" in got[3], got)
+    check("others: no prompt column (aligning to it lines up with the code)", got[4] == "0px", got)
+
 print(f"{sum(res)}/{len(res)} passed")
 sys.exit(0 if all(res) else 1)

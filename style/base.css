@@ -889,6 +889,12 @@ body.jp-mod-mobile .jp-Notebook .jp-Collapser-child {
 
 /* Compact prompts: "[3]:" moves above the code instead of eating ~70px of
    every line's width. */
+/* There is no prompt column then: other extensions that line up with it
+   (a line under the code, say) line up with the code instead. */
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook {
+  --jp-cell-prompt-width: 0px;
+}
+
 body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-InputArea,
 body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-OutputArea-child {
   flex-direction: column;
@@ -1305,6 +1311,14 @@ body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-CodeCell .jp-InputPr
   line-height: 40px;
 }
 
+/* A note other extensions put under the prompt (its ::after, such as
+   "stale +2") goes beside "[3]:" in that row instead of being cut off. */
+body.jp-mod-mobile.jpm-mod-compact-prompts .jp-Notebook .jp-CodeCell .jp-InputPrompt::after {
+  display: inline !important;
+  margin-left: 8px;
+  line-height: inherit !important;
+}
+
 /* Without compact prompts, reserve the row on every code cell (always, so
    nothing moves when a cell is selected). */
 body.jp-mod-mobile:not(.jpm-mod-compact-prompts) .jp-Notebook .jp-CodeCell.jpm-has-head {
@@ -1372,8 +1386,11 @@ body.jp-mod-mobile .jpm-mod-reading .jp-Notebook-footer {
   display: none !important;
 }
 
-body.jp-mod-mobile .jpm-mod-reading .jp-Notebook .jp-Cell {
+/* JupyterLab's focus ring on the active cell (its only shadow on cells);
+   other extensions' shadows (a stale bar, say) stay. */
+body.jp-mod-mobile .jpm-mod-reading .jp-Notebook .jp-Cell:focus-visible {
   box-shadow: none !important;
+  outline: none !important;
 }
 
 body.jp-mod-mobile .jpm-mod-reading .jp-Notebook .jp-Collapser,

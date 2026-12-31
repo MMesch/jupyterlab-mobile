@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+* Room for other extensions' marks on cells (seen with jupyterlab-reactive):
+  a note under the prompt (its `::after`, such as "stale +2") shows beside
+  "[3]:" instead of being cut off; reading mode hides only JupyterLab's
+  focus ring, so a cell's own shadow (a stale bar) stays; with compact
+  prompts `--jp-cell-prompt-width` is 0, so lines aligned to the prompt
+  column line up with the code.
 * Step mode: the step controls are on the paused cell, beside its ▶, which
   is now **Next**; the cell's head stays at the top while its lines scroll.
   The notebook bar doesn't change while paused; **All variables ›** is in
