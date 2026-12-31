@@ -73,8 +73,8 @@ Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
   in the notebook bar shows when it's on. Cells run at a readable pace
   (setting `autorunPace`, 350 ms). Running never moves the selection or
   scrolls.
-* **Run all and Restart & run** run cells one at a time with the selection
-  following along, and carry on past cells tagged `raises-exception` (as
+* **Run all and Restart & run** run cells one at a time, without moving the
+  selection or scrolling, and carry on past cells tagged `raises-exception` (as
   nbconvert does), stopping at any other error with a short message.
 * **A debugger on the phone** (`DEBUGGER.md`), for any kernel with the
   Jupyter Debug Protocol (ipykernel, xeus-python). **Debug** in the
