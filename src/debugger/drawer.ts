@@ -4,7 +4,7 @@
  * the step bar stays usable and the current line stays visible above it.
  */
 import { IStackFrame, IVariable } from './protocol';
-import { DebugSession } from './session';
+import { DebugSession, PAGE } from './session';
 
 export type DrawerTab = 'variables' | 'stack' | 'value';
 
@@ -26,7 +26,6 @@ export interface IDrawerHooks {
   richRendering(): boolean;
 }
 
-const PAGE = 100;
 
 export class DebugDrawer {
   readonly node: HTMLElement;

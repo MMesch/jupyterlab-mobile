@@ -1465,10 +1465,9 @@ body.jp-mod-mobile .jpm-mod-can-step .jp-CodeCell:not(.jpm-mod-paused) .jpm-cell
   display: none;
 }
 
-/* Paused in this cell (Trace): ▶ is Next, in the debugger's colour, and the
+/* Paused in this cell: ▶ is Next, in the debugger's colour, and the
    head stays at the top of the notebook while the cell's lines scroll by. */
 body.jp-mod-mobile .jp-Cell.jpm-mod-paused .jpm-cellhead .jpm-i-run,
-body.jp-mod-mobile .jp-Cell.jpm-mod-paused .jpm-cellhead .jpm-i-step,
 body.jp-mod-mobile .jp-Cell.jpm-mod-paused .jpm-cellhead .jpm-i-stop {
   display: none !important;
 }

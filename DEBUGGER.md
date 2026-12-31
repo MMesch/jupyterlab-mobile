@@ -474,17 +474,23 @@ and unit-tested in Node.
 
 ```
 src/debugger/
-  protocol.ts    DAP and Jupyter debug types (requests used, events, inlineValues)
+  protocol.ts    DAP and Jupyter debug types (requests used, events, inlineValues,
+                 supportedSteps)
   session.ts     debug session state machine, no JupyterLab imports:
-                 off → starting → running ⇄ stopped → off; breakpoints per cell;
-                 path ↔ cell map; request queue with timeouts
+                 off → starting → running ⇄ stopped → off; breakpoints per cell,
+                 one-off first-line stops; path ↔ cell map; request queue with timeouts
   hash.ts        Murmur2 (32-bit) for path → cell, written here, no imports
   values.ts      line → value mapping: inlineValues replies, stop fallback (section 5)
-  kernel.ts      the session's transport: IKernelConnection.requestDebug + IOPub debug_event
-  ui/            step bar, gutter (line numbers, breakpoints, current line,
-                 inline values as CodeMirror decorations), variables sheet
-  plugin.ts      jupyterlab-mobile:debugger (IMobileLayout, INotebookTracker)
   stops.ts       stops outside the notebook: which frame, where, when to step out
+  kernel.ts      the session's transport: IKernelConnection.requestDebug + IOPub debug_event
+  controller.ts  one notebook: attach on the first step, let go when idle; stops,
+                 values, Again, the paused cell
+  editor.ts      CodeMirror: line numbers, breakpoints, current line, values beside lines
+  steps.ts       the step controls on the paused cell (Again, Continue, Out, Into)
+  locals.ts      Variables so far, below the paused cell
+  drawer.ts      the Variables drawer (whole namespace, call stack, a value in full)
+  completion.ts  Tab while paused (DAP completions)
+  plugin.ts      jupyterlab-mobile:debugger (IMobileLayout, INotebookTracker)
 schema/debugger.json   settings: enabled, inlineValues, desktopValues, valueLanguages,
                        stepOutOfLibraries, stopOnErrors, maxTextLength, requestTimeout
 test/debugger/   Node unit tests (session, hash vs. Python's, values, stops)

@@ -35,7 +35,6 @@ const DEFAULTS: IDebuggerSettings & { enabled: boolean } = {
 };
 
 export const CMD = {
-  toggle: 'mobile-debugger:toggle',
   continue: 'mobile-debugger:continue',
   next: 'mobile-debugger:next',
   stepIn: 'mobile-debugger:step-in',
@@ -219,18 +218,6 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
     );
 
     const { commands } = app;
-    commands.addCommand(CMD.toggle, {
-      label: 'Turn the debugger on or off (mobile)',
-      isEnabled: () => !!current()?.support?.debugger,
-      isToggled: () => !!current()?.enabled,
-      execute: async () => {
-        const c = current();
-        if (!c) {
-          return false;
-        }
-        return c.enabled ? (await c.disable(), false) : c.enable();
-      }
-    });
     const stepCmd = (id: string, kind: 'continue' | 'next' | 'stepIn' | 'stepOut', label: string) =>
       commands.addCommand(id, {
         label,

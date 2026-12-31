@@ -21,10 +21,10 @@ import {
 import { cellPath } from './hash';
 import { KernelTransport } from './kernel';
 import { IInlineValue, IStackFrame, StepKind, kernelSupport, supportedSteps } from './protocol';
-import { LabIcon, refreshIcon, runIcon, stepIntoIcon, stepOutIcon } from '@jupyterlab/ui-components';
 import { DebugSession, IStop, SessionState } from './session';
 import { IVariableValue, boundNames, displayLines, stillValid, stopValues } from './values';
 import { LocalsPanel } from './locals';
+import { StepControls } from './steps';
 import { IVariable } from './protocol';
 import { cellFrameIndex, firstCodeLine, placeOf, shouldStepOut } from './stops';
 import { notify } from '../core/notify';
@@ -514,66 +514,18 @@ export class NotebookDebugger {
     this._hooks.changed(this);
   }
 
-  private _steps = document.createElement('div');
-  private _stepsCell: Cell | null = null;
+  private _stepControls = new StepControls();
 
-  /**
-   * The step controls, on the paused cell's head beside its ▶ (which is
-   * Next, notebook-cells.ts): Again (once edited), Continue, Out, Into, as
-   * the kernel offers them. Stopped outside the notebook, the calling cell
-   * shows them and Out is the main one (its ▶ is hidden).
-   */
+  /** The step controls on the paused cell (steps.ts). */
   private _renderSteps(): void {
     const id = this.pausedCellId;
-    const cell = id ? this._cellById(id) : null;
-    if (this._stepsCell && this._stepsCell !== cell) {
-      this._stepsCell.removeClass('jpm-mod-outside');
-    }
-    this._stepsCell = cell;
-    const head = cell?.node.querySelector<HTMLElement>(':scope > .jpm-cellhead');
-    if (!cell || !head) {
-      this._steps.remove();
-      return;
-    }
-    cell.toggleClass('jpm-mod-outside', !!this.outside);
-    const steps = this.steps;
-    const items: [string, string, LabIcon, () => void, boolean][] = [];
-    if (this.editedSinceStop) {
-      items.push(['dbg-again', 'Again: run the edited cell, pausing here', refreshIcon, () => void this.againToHere(), false]);
-    }
-    items.push(['dbg-continue', 'Continue: run on to the end or the next breakpoint', runIcon, () => void this.step('continue'), false]);
-    if (steps.has('stepOut') || this.outside) {
-      items.push(['dbg-out', 'Out: run to the end of this function', stepOutIcon, () => void this.step('stepOut'), !!this.outside]);
-    }
-    if (steps.has('stepIn')) {
-      items.push(['dbg-in', 'Into: step into the call on this line', stepIntoIcon, () => void this.step('stepIn'), false]);
-    }
-    const key = items.map(i => i[0] + (i[4] ? '!' : '')).join(' ');
-    if (this._steps.dataset.key !== key) {
-      this._steps.dataset.key = key;
-      this._steps.className = 'jpm-dbg-steps';
-      this._steps.textContent = '';
-      for (const [action, label, icon, run, primary] of items) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = `jpm-cellbtn jpm-dbg-step${primary ? ' jpm-mod-primary' : ''}`;
-        b.dataset.action = action;
-        b.title = label;
-        b.setAttribute('aria-label', label.split(':')[0]);
-        const span = document.createElement('span');
-        icon.element({ container: span });
-        b.appendChild(span);
-        b.addEventListener('click', e => {
-          e.stopPropagation();
-          run();
-        });
-        this._steps.appendChild(b);
-      }
-    }
-    const run = head.querySelector('.jpm-cellbtn-run');
-    if (this._steps.parentElement !== head || this._steps.nextElementSibling !== run) {
-      head.insertBefore(this._steps, run);
-    }
+    this._stepControls.render(id ? this._cellById(id) : null, {
+      steps: this.steps,
+      outside: this.outside,
+      edited: this.editedSinceStop,
+      step: kind => void this.step(kind),
+      again: () => void this.againToHere()
+    });
   }
 
   /** The id of the cell execution is paused in (null if none, or outside the notebook). */
