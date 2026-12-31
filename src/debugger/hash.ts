@@ -39,14 +39,19 @@ export function murmur2(text: string, seed: number): number {
 /** The path a kernel gives a cell's code (dumpCell), from debugInfo. */
 export function cellPath(
   code: string,
-  info: { hashSeed?: number; tmpFilePrefix?: string; tmpFileSuffix?: string; hashMethod?: string }
+  info: {
+    hashSeed?: number;
+    tmpFilePrefix?: string;
+    tmpFileSuffix?: string;
+    hashMethod?: string;
+  },
 ): string | null {
   if (
     info.hashSeed === undefined ||
     info.tmpFilePrefix === undefined ||
-    (info.hashMethod && info.hashMethod.toLowerCase() !== 'murmur2')
+    (info.hashMethod && info.hashMethod.toLowerCase() !== "murmur2")
   ) {
     return null;
   }
-  return `${info.tmpFilePrefix}${murmur2(code, info.hashSeed)}${info.tmpFileSuffix ?? ''}`;
+  return `${info.tmpFilePrefix}${murmur2(code, info.hashSeed)}${info.tmpFileSuffix ?? ""}`;
 }

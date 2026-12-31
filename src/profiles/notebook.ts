@@ -1,4 +1,4 @@
-import { NotebookPanel } from '@jupyterlab/notebook';
+import { NotebookPanel } from "@jupyterlab/notebook";
 import {
   addIcon,
   editIcon,
@@ -16,24 +16,23 @@ import {
   refreshIcon,
   stopIcon,
   tocIcon,
-  undoIcon
-} from '@jupyterlab/ui-components';
-import { ISettingRegistry } from '@jupyterlab/settingregistry';
-import { CommandRegistry } from '@lumino/commands';
-import { Widget } from '@lumino/widgets';
+  undoIcon,
+} from "@jupyterlab/ui-components";
+import { ISettingRegistry } from "@jupyterlab/settingregistry";
+import { CommandRegistry } from "@lumino/commands";
+import { Widget } from "@lumino/widgets";
 import {
   IMobileAction,
   IMobileDestination,
   IMobileLayout,
   IMobileMenuSection,
-  IMobileProfile
-} from '../tokens';
-import { CodeCell } from '@jupyterlab/cells';
-import { NotebookMobile, autorunIcon } from './notebook-cells';
-import { TapInspector } from './notebook-inspect';
-import { CellToolbarItems, notebookToolbarSection } from './notebook-toolbars';
-import { CellRunner } from './notebook-runner';
-
+  IMobileProfile,
+} from "../tokens";
+import { CodeCell } from "@jupyterlab/cells";
+import { NotebookMobile, autorunIcon } from "./notebook-cells";
+import { TapInspector } from "./notebook-inspect";
+import { CellToolbarItems, notebookToolbarSection } from "./notebook-toolbars";
+import { CellRunner } from "./notebook-runner";
 
 /**
  * Notebooks on a phone: cell actions on the cells, Autorun, a notebook bar
@@ -41,7 +40,7 @@ import { CellRunner } from './notebook-runner';
  * notebook toolbar hidden in favour of all of the above.
  */
 export class NotebookProfile implements IMobileProfile {
-  readonly id = 'notebook';
+  readonly id = "notebook";
   readonly rank = 100;
   private _cells: NotebookMobile;
   readonly cellActions: CellToolbarItems;
@@ -54,14 +53,14 @@ export class NotebookProfile implements IMobileProfile {
   constructor(
     private _commands: CommandRegistry,
     private _layout: IMobileLayout,
-    registry: ISettingRegistry | null = null
+    registry: ISettingRegistry | null = null,
   ) {
     this.runner = new CellRunner();
     this.cellActions = new CellToolbarItems(_commands, registry);
     this._inspector = new TapInspector(
-      () => _layout.setting<boolean>('tapToInspect') !== false,
-      () => _layout.setting<'auto' | 'cell' | 'name'>('inspectCode') ?? 'auto',
-      _commands
+      () => _layout.setting<boolean>("tapToInspect") !== false,
+      () => _layout.setting<"auto" | "cell" | "name">("inspectCode") ?? "auto",
+      _commands,
     );
     this._cells = new NotebookMobile({
       commands: _commands,
@@ -70,7 +69,7 @@ export class NotebookProfile implements IMobileProfile {
       actions: this.cellActions,
       openCellSheet: () => this.openCellSheet(),
       onAutorunChanged: () => _layout.refresh(),
-      onEditingChanged: () => _layout.refresh()
+      onEditingChanged: () => _layout.refresh(),
     });
     // Autorun waits while the user types; look again once they stop.
     _layout.editingChanged.connect((_, editing) => {
@@ -92,17 +91,22 @@ export class NotebookProfile implements IMobileProfile {
     // (seen as the notebook jumping up on the first tap): fit again once
     // shown, and whenever something shows the toolbar again.
     const again = () => this._hideToolbar(nb);
-    nb.revealed.then(() => {
-      again();
-      window.setTimeout(again, 400);
-      window.setTimeout(again, 1500);
-    }).catch(() => undefined);
+    nb.revealed
+      .then(() => {
+        again();
+        window.setTimeout(again, 400);
+        window.setTimeout(again, 1500);
+      })
+      .catch(() => undefined);
     if (!this._toolbarObservers.has(nb)) {
       const mo = new MutationObserver(again);
-      mo.observe(nb.toolbar.node, { attributes: true, attributeFilter: ['class', 'style'] });
+      mo.observe(nb.toolbar.node, {
+        attributes: true,
+        attributeFilter: ["class", "style"],
+      });
       this._toolbarObservers.set(nb, mo);
     }
-    if (this._layout.setting<boolean>('wrapCode')) {
+    if (this._layout.setting<boolean>("wrapCode")) {
       this._setWrap(nb, true);
     }
   }
@@ -144,10 +148,11 @@ export class NotebookProfile implements IMobileProfile {
     nb.fit();
   }
 
-
   /** Run every code cell, one at a time (see CellRunner). */
   runAll(nb: NotebookPanel): Promise<boolean> {
-    const cells = nb.content.widgets.filter((c): c is CodeCell => c instanceof CodeCell);
+    const cells = nb.content.widgets.filter(
+      (c): c is CodeCell => c instanceof CodeCell,
+    );
     return this.runner.run(nb, cells, {});
   }
 
@@ -155,59 +160,62 @@ export class NotebookProfile implements IMobileProfile {
     const nb = w as NotebookPanel;
     return [
       {
-        id: 'run-all',
-        label: 'Run all',
+        id: "run-all",
+        label: "Run all",
         icon: fastForwardIcon,
         primary: true,
-        execute: () => void this.runAll(nb)
+        execute: () => void this.runAll(nb),
       },
       {
-        id: 'restart-run-all',
-        label: 'Restart & run',
-        caption: 'Restart kernel and run all cells',
+        id: "restart-run-all",
+        label: "Restart & run",
+        caption: "Restart kernel and run all cells",
         icon: refreshIcon,
         execute: () =>
           void (async () => {
-            const restarted = await this._commands.execute('notebook:restart-kernel');
+            const restarted = await this._commands.execute(
+              "notebook:restart-kernel",
+            );
             if (restarted === false) {
               return;
             }
             await nb.sessionContext.ready;
             await this.runAll(nb);
-          })()
+          })(),
       },
       ...(this._autorunOffered(nb)
         ? [
             {
-              id: 'autorun',
-              label: 'Autorun',
-              caption: 'Run cells in order as you scroll past them',
+              id: "autorun",
+              label: "Autorun",
+              caption: "Run cells in order as you scroll past them",
               icon: autorunIcon,
               isToggled: () => this._cells.isAutorun(nb),
-              execute: () => this._cells.setAutorun(!this._cells.isAutorun(nb), nb)
-            }
+              execute: () =>
+                this._cells.setAutorun(!this._cells.isAutorun(nb), nb),
+            },
           ]
         : []),
       {
-        id: 'stop',
-        label: 'Stop',
-        caption: 'Stop running cells (interrupt the kernel)',
+        id: "stop",
+        label: "Stop",
+        caption: "Stop running cells (interrupt the kernel)",
         icon: stopIcon,
         execute: () => {
           this._cells.cancel(nb);
-          void this._commands.execute('notebook:interrupt-kernel');
-        }
+          void this._commands.execute("notebook:interrupt-kernel");
+        },
       },
       {
         // One switch for the whole notebook: reading (a tap opens nothing)
         // or editing (a tap opens a cell for typing). No Edit on each cell.
-        id: 'edit',
-        label: 'Edit',
-        caption: 'Edit the notebook: tap a cell to type in it',
+        id: "edit",
+        label: "Edit",
+        caption: "Edit the notebook: tap a cell to type in it",
         icon: editIcon,
         isToggled: () => this._cells.isEditing(nb),
-        execute: () => this._cells.setEditing(!this._cells.isEditing(nb), nb)
-      }
+        execute: () => this._cells.setEditing(!this._cells.isEditing(nb), nb),
+      },
     ];
   }
 
@@ -218,7 +226,7 @@ export class NotebookProfile implements IMobileProfile {
       // don't already offer (Run all, Restart & run, Stop, Autorun and
       // Change kernel are there).
       {
-        title: 'Notebook',
+        title: "Notebook",
         items: [
           // Autorun is always reachable: here, unless the notebook bar has it
           // (the autorun setting, or while it's on).
@@ -226,32 +234,40 @@ export class NotebookProfile implements IMobileProfile {
             ? []
             : [
                 {
-                  label: 'Turn Autorun on',
-                  detail: 'Run cells in order as you scroll past them',
+                  label: "Turn Autorun on",
+                  detail: "Run cells in order as you scroll past them",
                   icon: autorunIcon,
-                  action: () => this._cells.setAutorun(true, nb)
-                }
+                  action: () => this._cells.setAutorun(true, nb),
+                },
               ]),
-          { label: 'Clear all outputs', command: 'notebook:clear-all-cell-outputs' }
-        ]
+          {
+            label: "Clear all outputs",
+            command: "notebook:clear-all-cell-outputs",
+          },
+        ],
       },
       // Buttons other extensions put in the notebook's own toolbar.
-      ...[notebookToolbarSection(nb)].filter((x): x is IMobileMenuSection => !!x)
+      ...[notebookToolbarSection(nb)].filter(
+        (x): x is IMobileMenuSection => !!x,
+      ),
     ];
   }
 
   destinations(): IMobileDestination[] {
-    return [{ id: 'table-of-contents', label: 'Outline', icon: tocIcon }];
+    return [{ id: "table-of-contents", label: "Outline", icon: tocIcon }];
   }
 
   keyboardRun(): () => void {
-    return () => void this._commands.execute('notebook:run-cell-and-select-next');
+    return () =>
+      void this._commands.execute("notebook:run-cell-and-select-next");
   }
 
   /** Autorun is in the notebook bar when the setting puts it there, or while
    * it's on (so it shows as on and can be turned off); otherwise in More. */
   private _autorunOffered(nb: NotebookPanel): boolean {
-    return !!this._layout.setting<boolean>('autorun') || this._cells.isAutorun(nb);
+    return (
+      !!this._layout.setting<boolean>("autorun") || this._cells.isAutorun(nb)
+    );
   }
 
   openCellSheet(): void {
@@ -266,53 +282,104 @@ export class NotebookProfile implements IMobileProfile {
             }
           })
         : [];
-    this._layout.openSheet('Cell', [
+    this._layout.openSheet("Cell", [
       {
-        title: 'Run',
+        title: "Run",
         items: [
-          { label: 'Run all above', command: 'notebook:run-all-above' },
-          { label: 'Run this and below', command: 'notebook:run-all-below' }
-        ]
+          { label: "Run all above", command: "notebook:run-all-above" },
+          { label: "Run this and below", command: "notebook:run-all-below" },
+        ],
       },
       ...extra,
       {
-        title: 'Edit',
+        title: "Edit",
         items: [
-          { label: 'Move up', icon: moveUpIcon, command: 'notebook:move-cell-up' },
-          { label: 'Move down', icon: moveDownIcon, command: 'notebook:move-cell-down' },
-          { label: 'Insert above', icon: addIcon, command: 'notebook:insert-cell-above' },
-          { label: 'Insert below', icon: addIcon, command: 'notebook:insert-cell-below' },
-          { label: 'Duplicate', icon: duplicateIcon, command: 'notebook:duplicate-below' },
-          { label: 'Copy', icon: copyIcon, command: 'notebook:copy-cell' },
-          { label: 'Cut', icon: cutIcon, command: 'notebook:cut-cell' },
-          { label: 'Paste below', icon: pasteIcon, command: 'notebook:paste-cell-below' },
-          { label: 'Split at cursor', command: 'notebook:split-cell-at-cursor' },
-          { label: 'Merge with next cell', command: 'notebook:merge-cell-below' },
-          { label: 'Undo cell action', icon: undoIcon, command: 'notebook:undo-cell-action' },
-          { label: 'Redo cell action', icon: redoIcon, command: 'notebook:redo-cell-action' }
-        ]
+          {
+            label: "Move up",
+            icon: moveUpIcon,
+            command: "notebook:move-cell-up",
+          },
+          {
+            label: "Move down",
+            icon: moveDownIcon,
+            command: "notebook:move-cell-down",
+          },
+          {
+            label: "Insert above",
+            icon: addIcon,
+            command: "notebook:insert-cell-above",
+          },
+          {
+            label: "Insert below",
+            icon: addIcon,
+            command: "notebook:insert-cell-below",
+          },
+          {
+            label: "Duplicate",
+            icon: duplicateIcon,
+            command: "notebook:duplicate-below",
+          },
+          { label: "Copy", icon: copyIcon, command: "notebook:copy-cell" },
+          { label: "Cut", icon: cutIcon, command: "notebook:cut-cell" },
+          {
+            label: "Paste below",
+            icon: pasteIcon,
+            command: "notebook:paste-cell-below",
+          },
+          {
+            label: "Split at cursor",
+            command: "notebook:split-cell-at-cursor",
+          },
+          {
+            label: "Merge with next cell",
+            command: "notebook:merge-cell-below",
+          },
+          {
+            label: "Undo cell action",
+            icon: undoIcon,
+            command: "notebook:undo-cell-action",
+          },
+          {
+            label: "Redo cell action",
+            icon: redoIcon,
+            command: "notebook:redo-cell-action",
+          },
+        ],
       },
       {
-        title: 'Output',
+        title: "Output",
         items: [
-          { label: 'Clear output', command: 'notebook:clear-cell-output' },
-          { label: 'Collapse output', command: 'notebook:hide-cell-outputs' },
-          { label: 'Expand output', command: 'notebook:show-cell-outputs' }
-        ]
+          { label: "Clear output", command: "notebook:clear-cell-output" },
+          { label: "Collapse output", command: "notebook:hide-cell-outputs" },
+          { label: "Expand output", command: "notebook:show-cell-outputs" },
+        ],
       },
       {
-        title: 'Type',
+        title: "Type",
         items: [
-          { label: 'Code', icon: codeIcon, command: 'notebook:change-cell-to-code' },
-          { label: 'Markdown', icon: markdownIcon, command: 'notebook:change-cell-to-markdown' },
-          { label: 'Raw', command: 'notebook:change-cell-to-raw' }
-        ]
+          {
+            label: "Code",
+            icon: codeIcon,
+            command: "notebook:change-cell-to-code",
+          },
+          {
+            label: "Markdown",
+            icon: markdownIcon,
+            command: "notebook:change-cell-to-markdown",
+          },
+          { label: "Raw", command: "notebook:change-cell-to-raw" },
+        ],
       },
       {
         items: [
-          { label: 'Delete cell', icon: deleteIcon, command: 'notebook:delete-cell', danger: true }
-        ]
-      }
+          {
+            label: "Delete cell",
+            icon: deleteIcon,
+            command: "notebook:delete-cell",
+            danger: true,
+          },
+        ],
+      },
     ]);
   }
 
@@ -332,7 +399,7 @@ export class NotebookProfile implements IMobileProfile {
       content.editorConfig = {
         ...original,
         code: { ...original.code, lineWrap: true },
-        raw: { ...original.raw, lineWrap: true }
+        raw: { ...original.raw, lineWrap: true },
       };
       nb.disposed.connect(() => this._wrapped.delete(nb));
     } else if (!on && this._wrapped.has(nb)) {

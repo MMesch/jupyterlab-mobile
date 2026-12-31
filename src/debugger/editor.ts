@@ -4,17 +4,23 @@
  * values at the ends of lines. Each editor gets a compartment once; turning
  * the debugger off empties it.
  */
-import { Compartment, Extension, RangeSet, StateEffect, StateField } from '@codemirror/state';
+import {
+  Compartment,
+  Extension,
+  RangeSet,
+  StateEffect,
+  StateField,
+} from "@codemirror/state";
 import {
   Decoration,
   DecorationSet,
   EditorView,
   GutterMarker,
   WidgetType,
-  gutter
-} from '@codemirror/view';
+  gutter,
+} from "@codemirror/view";
 
-import { ILineDisplay } from './values';
+import { ILineDisplay } from "./values";
 
 export const setBreakpoints = StateEffect.define<number[]>();
 export const setCurrentLine = StateEffect.define<number | null>();
@@ -22,8 +28,8 @@ export const setValues = StateEffect.define<ILineDisplay[]>();
 
 class BreakpointMarker extends GutterMarker {
   toDOM(): Node {
-    const el = document.createElement('span');
-    el.className = 'jpm-dbg-bp';
+    const el = document.createElement("span");
+    el.className = "jpm-dbg-bp";
     return el;
   }
 }
@@ -37,12 +43,16 @@ const breakpointField = StateField.define<RangeSet<GutterMarker>>({
     for (const e of tr.effects) {
       if (e.is(setBreakpoints)) {
         const doc = tr.state.doc;
-        const lines = e.value.filter(n => n >= 1 && n <= doc.lines).sort((a, b) => a - b);
-        next = RangeSet.of(lines.map(n => BREAKPOINT.range(doc.line(n).from)));
+        const lines = e.value
+          .filter((n) => n >= 1 && n <= doc.lines)
+          .sort((a, b) => a - b);
+        next = RangeSet.of(
+          lines.map((n) => BREAKPOINT.range(doc.line(n).from)),
+        );
       }
     }
     return next;
-  }
+  },
 });
 
 const currentField = StateField.define<number | null>({
@@ -64,7 +74,7 @@ const currentField = StateField.define<number | null>({
       return tr.state.doc.lineAt(pos).number;
     }
     return value;
-  }
+  },
 });
 
 /** The marked (paused) line, after edits moved it; null if none. */
@@ -73,20 +83,26 @@ export function readCurrentLine(view: EditorView): number | null {
 }
 
 class ValueWidget extends WidgetType {
-  constructor(readonly display: ILineDisplay, readonly onOpen: (d: ILineDisplay) => void) {
+  constructor(
+    readonly display: ILineDisplay,
+    readonly onOpen: (d: ILineDisplay) => void,
+  ) {
     super();
   }
   eq(other: ValueWidget): boolean {
-    return other.display.text === this.display.text && other.display.line === this.display.line;
+    return (
+      other.display.text === this.display.text &&
+      other.display.line === this.display.line
+    );
   }
   toDOM(): HTMLElement {
-    const el = document.createElement('span');
-    el.className = 'jpm-dbg-value';
+    const el = document.createElement("span");
+    el.className = "jpm-dbg-value";
     el.textContent = this.display.text;
-    el.setAttribute('role', 'button');
-    el.title = 'Show the full value';
-    el.addEventListener('mousedown', e => e.preventDefault());
-    el.addEventListener('click', e => {
+    el.setAttribute("role", "button");
+    el.title = "Show the full value";
+    el.addEventListener("mousedown", (e) => e.preventDefault());
+    el.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       this.onOpen(this.display);
@@ -106,28 +122,40 @@ export interface IEditorHooks {
 }
 
 function decorations(
-  state: { doc: { lines: number; line(n: number): { from: number; to: number } } },
+  state: {
+    doc: { lines: number; line(n: number): { from: number; to: number } };
+  },
   current: number | null,
   values: ILineDisplay[],
-  hooks: IEditorHooks
+  hooks: IEditorHooks,
 ): DecorationSet {
   const ranges = [];
   for (const d of values) {
     if (d.line >= 1 && d.line <= state.doc.lines) {
       const l = state.doc.line(d.line);
       ranges.push(
-        Decoration.widget({ widget: new ValueWidget(d, hooks.open), side: 1 }).range(l.to)
+        Decoration.widget({
+          widget: new ValueWidget(d, hooks.open),
+          side: 1,
+        }).range(l.to),
       );
     }
   }
   if (current !== null && current >= 1 && current <= state.doc.lines) {
-    ranges.push(Decoration.line({ class: 'jpm-dbg-current' }).range(state.doc.line(current).from));
+    ranges.push(
+      Decoration.line({ class: "jpm-dbg-current" }).range(
+        state.doc.line(current).from,
+      ),
+    );
   }
   return Decoration.set(ranges, true);
 }
 
 /** The extension for one editor (hooks are that cell's). */
-export function debuggerExtension(hooks: IEditorHooks, withGutter = true): Extension {
+export function debuggerExtension(
+  hooks: IEditorHooks,
+  withGutter = true,
+): Extension {
   const valuesField = StateField.define<ILineDisplay[]>({
     create: () => [],
     update(value, tr) {
@@ -138,14 +166,20 @@ export function debuggerExtension(hooks: IEditorHooks, withGutter = true): Exten
       }
       // Editing hides values until the cell runs again.
       return tr.docChanged ? [] : value;
-    }
+    },
   });
   const decoField = StateField.define<DecorationSet>({
-    create: s => decorations(s, s.field(currentField, false) ?? null, [], hooks),
+    create: (s) =>
+      decorations(s, s.field(currentField, false) ?? null, [], hooks),
     update(_, tr) {
-      return decorations(tr.state, tr.state.field(currentField), tr.state.field(valuesField), hooks);
+      return decorations(
+        tr.state,
+        tr.state.field(currentField),
+        tr.state.field(valuesField),
+        hooks,
+      );
     },
-    provide: f => EditorView.decorations.from(f)
+    provide: (f) => EditorView.decorations.from(f),
   });
   const fields = [breakpointField, currentField, valuesField, decoField];
   return [...fields, gutterSlot.of(withGutter ? lineGutter(hooks) : [])];
@@ -158,14 +192,20 @@ export function debuggerExtension(hooks: IEditorHooks, withGutter = true): Exten
  */
 export const gutterSlot = new Compartment();
 
-export function showGutter(view: EditorView, hooks: IEditorHooks, on: boolean): void {
-  view.dispatch({ effects: gutterSlot.reconfigure(on ? lineGutter(hooks) : []) });
+export function showGutter(
+  view: EditorView,
+  hooks: IEditorHooks,
+  on: boolean,
+): void {
+  view.dispatch({
+    effects: gutterSlot.reconfigure(on ? lineGutter(hooks) : []),
+  });
 }
 
 function lineGutter(hooks: IEditorHooks): Extension {
   return gutter({
-    class: 'jpm-dbg-gutter',
-    markers: v => v.state.field(breakpointField),
+    class: "jpm-dbg-gutter",
+    markers: (v) => v.state.field(breakpointField),
     lineMarker(view, line) {
       return new LineNumber(view.state.doc.lineAt(line.from).number);
     },
@@ -180,8 +220,8 @@ function lineGutter(hooks: IEditorHooks): Extension {
         // Keep the tap from moving the cursor or opening the keyboard.
         e.preventDefault();
         return true;
-      }
-    }
+      },
+    },
   });
 }
 
@@ -193,8 +233,8 @@ class LineNumber extends GutterMarker {
     return other.n === this.n;
   }
   toDOM(): Node {
-    const el = document.createElement('span');
-    el.className = 'jpm-dbg-lineno';
+    const el = document.createElement("span");
+    el.className = "jpm-dbg-lineno";
     el.textContent = String(this.n);
     return el;
   }
@@ -207,7 +247,7 @@ export function readBreakpoints(view: EditorView): number[] {
   if (!set) {
     return out;
   }
-  set.between(0, view.state.doc.length, from => {
+  set.between(0, view.state.doc.length, (from) => {
     out.push(view.state.doc.lineAt(from).number);
   });
   return [...new Set(out)];
@@ -217,7 +257,11 @@ export function readBreakpoints(view: EditorView): number[] {
 export class EditorSlot {
   private static _compartments = new WeakMap<EditorView, Compartment>();
 
-  static attach(view: EditorView, ext: Extension | null, inject: (e: Extension) => void): void {
+  static attach(
+    view: EditorView,
+    ext: Extension | null,
+    inject: (e: Extension) => void,
+  ): void {
     let c = EditorSlot._compartments.get(view);
     if (!c) {
       if (!ext) {

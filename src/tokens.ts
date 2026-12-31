@@ -1,8 +1,8 @@
-import { LabIcon } from '@jupyterlab/ui-components';
-import { Token } from '@lumino/coreutils';
-import { IDisposable } from '@lumino/disposable';
-import { ISignal } from '@lumino/signaling';
-import { Widget } from '@lumino/widgets';
+import { LabIcon } from "@jupyterlab/ui-components";
+import { Token } from "@lumino/coreutils";
+import { IDisposable } from "@lumino/disposable";
+import { ISignal } from "@lumino/signaling";
+import { Widget } from "@lumino/widgets";
 
 /**
  * Public API of the mobile layout.
@@ -137,8 +137,8 @@ export interface IMobileLayout {
 }
 
 export const IMobileLayout = new Token<IMobileLayout>(
-  'jupyterlab-mobile:IMobileLayout',
-  'The mobile layout: register how your document type behaves on phones.'
+  "jupyterlab-mobile:IMobileLayout",
+  "The mobile layout: register how your document type behaves on phones.",
 );
 
 /** Extra actions for the bottom bar, see IMobileLayout.addActionProvider. */
@@ -166,11 +166,17 @@ export interface IMobileInlineValue {
 export interface IMobileDebuggerStop {
   threadId: number;
   reason: string;
-  frames: { id: number; name: string; line: number; column: number; source?: { path?: string } }[];
+  frames: {
+    id: number;
+    name: string;
+    line: number;
+    column: number;
+    source?: { path?: string };
+  }[];
   description?: string;
 }
 
-export type MobileDebuggerState = 'off' | 'starting' | 'running' | 'stopped';
+export type MobileDebuggerState = "off" | "starting" | "running" | "stopped";
 
 /**
  * The mobile debugger (plugin jupyterlab-mobile:debugger). `panel` is a
@@ -178,8 +184,14 @@ export type MobileDebuggerState = 'off' | 'starting' | 'running' | 'stopped';
  * between `stopped` and `continued`, and ask for values after own runs.
  */
 export interface IMobileDebugger {
-  readonly stateChanged: ISignal<IMobileDebugger, { panel: any; state: MobileDebuggerState }>;
-  readonly stopped: ISignal<IMobileDebugger, { panel: any; stop: IMobileDebuggerStop }>;
+  readonly stateChanged: ISignal<
+    IMobileDebugger,
+    { panel: any; state: MobileDebuggerState }
+  >;
+  readonly stopped: ISignal<
+    IMobileDebugger,
+    { panel: any; stop: IMobileDebuggerStop }
+  >;
   readonly continued: ISignal<IMobileDebugger, { panel: any }>;
   state(panel: any): MobileDebuggerState;
   /** Values beside the cell's lines from the kernel (inlineValues), also
@@ -190,10 +202,13 @@ export interface IMobileDebugger {
    * (layout, settings, kernel, debugger state). A kernel's own extension
    * that draws values can step aside while this is true. */
   showsValues(panel: any): boolean;
-  readonly showsValuesChanged: ISignal<IMobileDebugger, { panel: any; shows: boolean }>;
+  readonly showsValuesChanged: ISignal<
+    IMobileDebugger,
+    { panel: any; shows: boolean }
+  >;
 }
 
 export const IMobileDebugger = new Token<IMobileDebugger>(
-  'jupyterlab-mobile:IMobileDebugger',
-  'The mobile debugger: its state per notebook, stops, and values beside lines.'
+  "jupyterlab-mobile:IMobileDebugger",
+  "The mobile debugger: its state per notebook, stops, and values beside lines.",
 );

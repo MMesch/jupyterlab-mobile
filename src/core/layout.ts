@@ -1,5 +1,5 @@
-import { JupyterFrontEnd } from '@jupyterlab/application';
-import { ISessionContext } from '@jupyterlab/apputils';
+import { JupyterFrontEnd } from "@jupyterlab/application";
+import { ISessionContext } from "@jupyterlab/apputils";
 import {
   LabIcon,
   closeIcon,
@@ -25,41 +25,45 @@ import {
   stopIcon,
   tabIcon,
   terminalIcon,
-  tocIcon
-} from '@jupyterlab/ui-components';
-import { DisposableDelegate, IDisposable } from '@lumino/disposable';
-import { MessageLoop } from '@lumino/messaging';
-import { ISignal, Signal } from '@lumino/signaling';
-import { Widget } from '@lumino/widgets';
+  tocIcon,
+} from "@jupyterlab/ui-components";
+import { DisposableDelegate, IDisposable } from "@lumino/disposable";
+import { MessageLoop } from "@lumino/messaging";
+import { ISignal, Signal } from "@lumino/signaling";
+import { Widget } from "@lumino/widgets";
 import {
   IMobileAction,
   IMobileActionProvider,
   IMobileDestination,
   IMobileLayout,
   IMobileMenuSection,
-  IMobileProfile
-} from '../tokens';
-import { IShellAdapter } from './adapter';
-import { EdgeFades } from './fades';
-import { BottomSheet } from './sheet';
-import { SettingsEditorAdapter } from './settings';
-import { ImageViewer, imageForTap } from './viewer';
-import { ButtonBar, bellIcon, MobileHeader, makeButton } from './widgets';
-import { buildKeybar } from './keybar';
-import { Notification } from '@jupyterlab/apputils';
-import { hideKeptToasts, keptNotifications, notificationSection } from './notifications';
+  IMobileProfile,
+} from "../tokens";
+import { IShellAdapter } from "./adapter";
+import { EdgeFades } from "./fades";
+import { BottomSheet } from "./sheet";
+import { SettingsEditorAdapter } from "./settings";
+import { ImageViewer, imageForTap } from "./viewer";
+import { ButtonBar, bellIcon, MobileHeader, makeButton } from "./widgets";
+import { buildKeybar } from "./keybar";
+import { Notification } from "@jupyterlab/apputils";
+import {
+  hideKeptToasts,
+  keptNotifications,
+  notificationSection,
+} from "./notifications";
 
 /** Per-device override kept in localStorage: 'mobile' | 'desktop'. */
-const OVERRIDE_KEY = 'jupyterlab-mobile:override';
+const OVERRIDE_KEY = "jupyterlab-mobile:override";
 /** Per-device wrap choice kept in localStorage: 'wrap' | 'scroll'. */
-const WRAP_KEY = 'jupyterlab-mobile:wrap';
+const WRAP_KEY = "jupyterlab-mobile:wrap";
 /** Per-device text scale kept in localStorage (the user's A-/A+ choice). */
-const SCALE_KEY = 'jupyterlab-mobile:text-scale';
+const SCALE_KEY = "jupyterlab-mobile:text-scale";
 const SCALES = [0.85, 1, 1.15, 1.3, 1.5];
-const BODY_CLASS = 'jp-mod-mobile';
+const BODY_CLASS = "jp-mod-mobile";
 
 export interface ISettings {
-  mode: 'auto' | 'always' | 'never';
+  mode: "auto" | "always" | "never";
   breakpoint: number;
   touchBreakpoint: number;
   keyboardBar: boolean;
@@ -85,14 +89,14 @@ export interface ISettings {
   /** What tap-to-inspect sends: the whole cell with the cursor (like
    * Shift+Tab), just the name, or auto (name for IPython, whose answer
    * inside a call's parentheses describes the call; cell for others). */
-  inspectCode: 'auto' | 'cell' | 'name';
+  inspectCode: "auto" | "cell" | "name";
   /** Where a selected markdown cell's buttons go: over its top-right
    * corner, or floating at the bottom of the notebook. */
-  markdownButtons: 'corner' | 'bottom';
+  markdownButtons: "corner" | "bottom";
 }
 
 export const DEFAULTS: ISettings = {
-  mode: 'auto',
+  mode: "auto",
   breakpoint: 768,
   touchBreakpoint: 900,
   keyboardBar: true,
@@ -101,19 +105,19 @@ export const DEFAULTS: ISettings = {
   singleTapOpen: true,
   wrapCode: false,
   pinned: {},
-  startupDocument: '',
-  startupKernel: '',
+  startupDocument: "",
+  startupKernel: "",
   autorun: false,
   autorunResistance: 96,
   autorunPace: 350,
   tapToInspect: true,
-  inspectCode: 'auto',
-  markdownButtons: 'corner'
+  inspectCode: "auto",
+  markdownButtons: "corner",
 };
 
 const isIOS =
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 function store(key: string, value: string | null): void {
   try {
@@ -137,14 +141,14 @@ function load(key: string): string | null {
 
 function sessionOf(w: Widget | null): ISessionContext | null {
   const sc = w && (w as any).sessionContext;
-  return sc && typeof sc.kernelDisplayName === 'string' ? sc : null;
+  return sc && typeof sc.kernelDisplayName === "string" ? sc : null;
 }
 
 /** File extension of a document widget, e.g. ".jgis"; '' if none. */
 export function extensionOf(w: Widget | null): string {
   const path: string | undefined = (w as any)?.context?.path;
   const m = path ? /\.[^./]+$/.exec(path) : null;
-  return m ? m[0].toLowerCase() : '';
+  return m ? m[0].toLowerCase() : "";
 }
 
 /** Global destinations: chat panels (Jupyter AI 3 / jupyterlab-chat, AI 2). */
@@ -157,10 +161,10 @@ const CHAT_PATTERN = /chat/i;
  */
 /** Commands that open documents (their result is the opened widget). */
 const OPENING_COMMANDS = new Set([
-  'filebrowser:open-path',
-  'docmanager:open',
-  'filebrowser:open',
-  'docmanager:open-browser-tab'
+  "filebrowser:open-path",
+  "docmanager:open",
+  "filebrowser:open",
+  "docmanager:open-browser-tab",
 ]);
 
 export class MobileLayout implements IMobileLayout {
@@ -169,44 +173,45 @@ export class MobileLayout implements IMobileLayout {
   private _active = false;
   private _queue: Promise<void> = Promise.resolve();
   private _scale = (() => {
-    const v = parseFloat(load(SCALE_KEY) ?? '1');
+    const v = parseFloat(load(SCALE_KEY) ?? "1");
     return SCALES.includes(v) ? v : 1;
   })();
   private _override = ((v: string | null) =>
-    v === 'mobile' || v === 'desktop' ? v : null)(load(OVERRIDE_KEY));
+    v === "mobile" || v === "desktop" ? v : null)(load(OVERRIDE_KEY));
   private _bound: Widget | null = null;
   private _boundProfile: IMobileProfile | null = null;
   private _setUp = new Map<Widget, IMobileProfile>();
   private _profiles: IMobileProfile[] = [];
   private _originalViewport: string | null = null;
   private _pill: HTMLButtonElement | null = null;
-  private _coarse = window.matchMedia('(pointer: coarse)');
+  private _coarse = window.matchMedia("(pointer: coarse)");
   private _blurTimer = 0;
   private _editing = false;
   private _activeChanged = new Signal<IMobileLayout, boolean>(this);
   private _editingChanged = new Signal<IMobileLayout, boolean>(this);
   private _slotId: string | null = null;
   private _fades = new EdgeFades();
-  private _wrap = ((v: string | null) => (v === 'wrap' ? true : v === 'scroll' ? false : null))(
-    load(WRAP_KEY)
-  );
+  private _wrap = ((v: string | null) =>
+    v === "wrap" ? true : v === "scroll" ? false : null)(load(WRAP_KEY));
 
   readonly header = new MobileHeader();
-  readonly nav = new ButtonBar('jpm-nav', 'jpm-nav', 'navigation');
-  readonly actionbar = new ButtonBar('jpm-cellbar', 'jpm-cellbar');
-  readonly keybar = document.createElement('div');
+  readonly nav = new ButtonBar("jpm-nav", "jpm-nav", "navigation");
+  readonly actionbar = new ButtonBar("jpm-cellbar", "jpm-cellbar");
+  readonly keybar = document.createElement("div");
   readonly viewer = new ImageViewer();
   private _settingsEditors = new SettingsEditorAdapter();
-  private _tabsBadge = document.createElement('span');
+  private _tabsBadge = document.createElement("span");
 
   constructor(
     private _app: JupyterFrontEnd,
-    private _shell: IShellAdapter
+    private _shell: IShellAdapter,
   ) {
     this._buildHeader();
     this._buildKeybar();
     // Tapping the action bar must not steal focus from an editor.
-    this.actionbar.node.addEventListener('mousedown', e => e.preventDefault());
+    this.actionbar.node.addEventListener("mousedown", (e) =>
+      e.preventDefault(),
+    );
 
     // Our bars live in the shell's own areas so it sizes the document
     // around them; they stay hidden on desktop.
@@ -223,8 +228,12 @@ export class MobileLayout implements IMobileLayout {
         return;
       }
       void Promise.resolve(args.result)
-        .then(result => {
-          if (!this._active || !(result instanceof Widget) || !this._shell.isMainWidget(result)) {
+        .then((result) => {
+          if (
+            !this._active ||
+            !(result instanceof Widget) ||
+            !this._shell.isMainWidget(result)
+          ) {
             return;
           }
           this._shell.closePanels();
@@ -271,7 +280,7 @@ export class MobileLayout implements IMobileLayout {
   }
 
   setting<T = unknown>(name: string): T {
-    if (name === 'wrapCode' && this._wrap !== null) {
+    if (name === "wrapCode" && this._wrap !== null) {
       return this._wrap as unknown as T;
     }
     return (this._settings as any)[name] as T;
@@ -279,10 +288,10 @@ export class MobileLayout implements IMobileLayout {
 
   /** Code lines: wrap, or scroll sideways with edge fades (per device). */
   private _applyWrap(): void {
-    const wrap = this.setting<boolean>('wrapCode');
-    document.body.classList.toggle('jpm-mod-nowrap', !wrap);
+    const wrap = this.setting<boolean>("wrapCode");
+    document.body.classList.toggle("jpm-mod-nowrap", !wrap);
     if (this._active && !wrap) {
-      this._fades.start(document.getElementById('main') ?? document.body);
+      this._fades.start(document.getElementById("main") ?? document.body);
     } else {
       this._fades.stop();
     }
@@ -290,7 +299,7 @@ export class MobileLayout implements IMobileLayout {
 
   private _setWrap(wrap: boolean): void {
     this._wrap = wrap;
-    store(WRAP_KEY, wrap ? 'wrap' : 'scroll');
+    store(WRAP_KEY, wrap ? "wrap" : "scroll");
     this._teardownAll();
     this._bindCurrent(true);
     this._applyWrap();
@@ -309,7 +318,7 @@ export class MobileLayout implements IMobileLayout {
           this._setUp.delete(w);
         }
       }
-      this._profiles = this._profiles.filter(p => p !== profile);
+      this._profiles = this._profiles.filter((p) => p !== profile);
       if (this._active) {
         this._bindCurrent(true);
       }
@@ -337,18 +346,18 @@ export class MobileLayout implements IMobileLayout {
 
   get wantsMobile(): boolean {
     if (this._override) {
-      return this._override === 'mobile';
+      return this._override === "mobile";
     }
-    if (this._settings.mode === 'always') {
+    if (this._settings.mode === "always") {
       return true;
     }
-    if (this._settings.mode === 'never') {
+    if (this._settings.mode === "never") {
       return false;
     }
     return this.screenIsSmall;
   }
 
-  setOverride(v: 'mobile' | 'desktop' | null): void {
+  setOverride(v: "mobile" | "desktop" | null): void {
     this._override = v;
     store(OVERRIDE_KEY, v);
     this.update();
@@ -362,25 +371,25 @@ export class MobileLayout implements IMobileLayout {
     const query = [
       `(max-width: ${breakpoint - 0.02}px)`,
       `(pointer: coarse) and (max-width: ${touchBreakpoint - 0.02}px)`,
-      '(pointer: coarse) and (max-height: 500px)'
-    ].join(', ');
-    this._mql?.removeEventListener('change', this._onMedia);
+      "(pointer: coarse) and (max-height: 500px)",
+    ].join(", ");
+    this._mql?.removeEventListener("change", this._onMedia);
     this._mql = window.matchMedia(query);
-    this._mql.addEventListener('change', this._onMedia);
+    this._mql.addEventListener("change", this._onMedia);
 
     document.body.style.setProperty(
-      '--jpm-code-font-size',
-      `${this._settings.codeFontSize}px`
+      "--jpm-code-font-size",
+      `${this._settings.codeFontSize}px`,
     );
     this._applyScale();
     this._applyWrap();
     document.body.classList.toggle(
-      'jpm-mod-compact-prompts',
-      this._settings.compactPrompts
+      "jpm-mod-compact-prompts",
+      this._settings.compactPrompts,
     );
     document.body.classList.toggle(
-      'jpm-mod-md-buttons-bottom',
-      this._settings.markdownButtons === 'bottom'
+      "jpm-mod-md-buttons-bottom",
+      this._settings.markdownButtons === "bottom",
     );
     if (this._active) {
       // Settings such as wrapCode or pinned commands may have changed.
@@ -404,7 +413,7 @@ export class MobileLayout implements IMobileLayout {
         }
         this._refreshPill();
       })
-      .catch(err => console.error('jupyterlab-mobile:', err));
+      .catch((err) => console.error("jupyterlab-mobile:", err));
   }
 
   /**
@@ -414,19 +423,19 @@ export class MobileLayout implements IMobileLayout {
   async openStartupDocument(): Promise<void> {
     await this._queue;
     const path = this._settings.startupDocument;
-    if (!path || !this.commands.hasCommand('docmanager:open')) {
+    if (!path || !this.commands.hasCommand("docmanager:open")) {
       return;
     }
-    const isLauncher = (w: Widget) => !!w.node.querySelector('.jp-Launcher');
+    const isLauncher = (w: Widget) => !!w.node.querySelector(".jp-Launcher");
     const main = this._shell.mainWidgets();
-    if (main.some(w => !isLauncher(w))) {
+    if (main.some((w) => !isLauncher(w))) {
       return;
     }
     try {
       const kernel = this._settings.startupKernel;
-      const widget = (await this.commands.execute('docmanager:open', {
+      const widget = (await this.commands.execute("docmanager:open", {
         path,
-        ...(kernel ? { kernel: { name: kernel } } : {})
+        ...(kernel ? { kernel: { name: kernel } } : {}),
       })) as Widget | undefined;
       if (widget) {
         this._shell.activate(widget.id);
@@ -438,7 +447,7 @@ export class MobileLayout implements IMobileLayout {
       }
       this._bindCurrent(true);
     } catch (err) {
-      console.warn('jupyterlab-mobile: could not open', path, err);
+      console.warn("jupyterlab-mobile: could not open", path, err);
     }
   }
 
@@ -448,7 +457,7 @@ export class MobileLayout implements IMobileLayout {
     await this._shell.enter();
     this._active = true;
     document.body.classList.add(BODY_CLASS);
-    document.body.dataset.jpmPlatform = isIOS ? 'ios' : 'other';
+    document.body.dataset.jpmPlatform = isIOS ? "ios" : "other";
     this._setViewport(true);
     this._buildNav();
     this.header.show();
@@ -459,9 +468,9 @@ export class MobileLayout implements IMobileLayout {
     if (
       this._shell.mainWidgets().length === 0 &&
       !this._settings.startupDocument &&
-      this.commands.hasCommand('launcher:create')
+      this.commands.hasCommand("launcher:create")
     ) {
-      void this.commands.execute('launcher:create');
+      void this.commands.execute("launcher:create");
     }
     this._activeChanged.emit(true);
   }
@@ -481,7 +490,7 @@ export class MobileLayout implements IMobileLayout {
     this.header.hide();
     this.nav.hide();
     this.actionbar.hide();
-    document.body.classList.remove(BODY_CLASS, 'jpm-mod-panel-open');
+    document.body.classList.remove(BODY_CLASS, "jpm-mod-panel-open");
     this._setViewport(false);
     this._active = false;
     await this._shell.exit();
@@ -514,7 +523,7 @@ export class MobileLayout implements IMobileLayout {
     if (!w) {
       return null;
     }
-    return this._profiles.find(p => p.matches(w)) ?? null;
+    return this._profiles.find((p) => p.matches(w)) ?? null;
   }
 
   private _bindCurrent(force = false): void {
@@ -572,29 +581,35 @@ export class MobileLayout implements IMobileLayout {
   // ------------------------------------------------------------ listeners
 
   private _installListeners(): void {
-    window.addEventListener('resize', this._onResize);
-    document.addEventListener('focusin', this._onFocusIn);
-    document.addEventListener('focusout', this._onFocusOut);
-    document.addEventListener('click', this._onClickCapture, true);
-    document.addEventListener('dblclick', this._onDblClickCapture, true);
-    window.visualViewport?.addEventListener('resize', this._onViewport);
-    window.visualViewport?.addEventListener('scroll', this._onViewport);
-    window.addEventListener('touchstart', this._onTouchStart, { capture: true, passive: true });
-    window.addEventListener('touchend', this._onTouchEnd, { capture: true, passive: false });
-    window.addEventListener('contextmenu', this._onContextMenu, true);
+    window.addEventListener("resize", this._onResize);
+    document.addEventListener("focusin", this._onFocusIn);
+    document.addEventListener("focusout", this._onFocusOut);
+    document.addEventListener("click", this._onClickCapture, true);
+    document.addEventListener("dblclick", this._onDblClickCapture, true);
+    window.visualViewport?.addEventListener("resize", this._onViewport);
+    window.visualViewport?.addEventListener("scroll", this._onViewport);
+    window.addEventListener("touchstart", this._onTouchStart, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("touchend", this._onTouchEnd, {
+      capture: true,
+      passive: false,
+    });
+    window.addEventListener("contextmenu", this._onContextMenu, true);
   }
 
   private _removeListeners(): void {
-    window.removeEventListener('resize', this._onResize);
-    document.removeEventListener('focusin', this._onFocusIn);
-    document.removeEventListener('focusout', this._onFocusOut);
-    document.removeEventListener('click', this._onClickCapture, true);
-    document.removeEventListener('dblclick', this._onDblClickCapture, true);
-    window.visualViewport?.removeEventListener('resize', this._onViewport);
-    window.visualViewport?.removeEventListener('scroll', this._onViewport);
-    window.removeEventListener('touchstart', this._onTouchStart, true);
-    window.removeEventListener('touchend', this._onTouchEnd, true);
-    window.removeEventListener('contextmenu', this._onContextMenu, true);
+    window.removeEventListener("resize", this._onResize);
+    document.removeEventListener("focusin", this._onFocusIn);
+    document.removeEventListener("focusout", this._onFocusOut);
+    document.removeEventListener("click", this._onClickCapture, true);
+    document.removeEventListener("dblclick", this._onDblClickCapture, true);
+    window.visualViewport?.removeEventListener("resize", this._onViewport);
+    window.visualViewport?.removeEventListener("scroll", this._onViewport);
+    window.removeEventListener("touchstart", this._onTouchStart, true);
+    window.removeEventListener("touchend", this._onTouchEnd, true);
+    window.removeEventListener("contextmenu", this._onContextMenu, true);
   }
 
   private _lastTouch = 0;
@@ -610,7 +625,8 @@ export class MobileLayout implements IMobileLayout {
       .composedPath()
       .find(
         (n): n is HTMLElement =>
-          n instanceof HTMLElement && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA')
+          n instanceof HTMLElement &&
+          (n.tagName === "INPUT" || n.tagName === "TEXTAREA"),
       );
     if (field && deepActiveElement() === field && !this._keyboardUp()) {
       field.blur();
@@ -626,15 +642,29 @@ export class MobileLayout implements IMobileLayout {
    */
   private _onTouchEnd = (e: TouchEvent): void => {
     const path = e.composedPath();
-    if (path.some(n => n instanceof HTMLElement && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA'))) {
+    if (
+      path.some(
+        (n) =>
+          n instanceof HTMLElement &&
+          (n.tagName === "INPUT" || n.tagName === "TEXTAREA"),
+      )
+    ) {
       return; // on the input itself: the browser focuses it
     }
     const host = path.find(
       (n): n is HTMLElement =>
-        n instanceof HTMLElement && TEXT_HOSTS.has(n.tagName) && !!n.shadowRoot?.querySelector('input, textarea')
+        n instanceof HTMLElement &&
+        TEXT_HOSTS.has(n.tagName) &&
+        !!n.shadowRoot?.querySelector("input, textarea"),
     );
-    const input = host?.shadowRoot?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
-    if (!input || input.disabled || (input as HTMLInputElement).type === 'checkbox') {
+    const input = host?.shadowRoot?.querySelector<
+      HTMLInputElement | HTMLTextAreaElement
+    >("input, textarea");
+    if (
+      !input ||
+      input.disabled ||
+      (input as HTMLInputElement).type === "checkbox"
+    ) {
       return;
     }
     e.preventDefault(); // no synthetic click moving focus again
@@ -660,8 +690,8 @@ export class MobileLayout implements IMobileLayout {
   private _onContextMenu = (e: MouseEvent): void => {
     const pt = (e as PointerEvent).pointerType;
     const touch =
-      pt === 'touch' ||
-      pt === 'pen' ||
+      pt === "touch" ||
+      pt === "pen" ||
       !!(e as any).sourceCapabilities?.firesTouchEvents ||
       Date.now() - this._lastTouch < 2000;
     if (!touch || e.shiftKey) {
@@ -670,7 +700,7 @@ export class MobileLayout implements IMobileLayout {
     const target = e.target as Element | null;
     if (
       target?.closest?.(
-        '.jp-Notebook, .jp-FileEditor, .jp-CodeConsole, .jp-OutputArea, .jp-RenderedHTMLCommon, .jp-RenderedText, .cm-editor'
+        ".jp-Notebook, .jp-FileEditor, .jp-CodeConsole, .jp-OutputArea, .jp-RenderedHTMLCommon, .jp-RenderedText, .cm-editor",
       )
     ) {
       e.stopImmediatePropagation();
@@ -699,21 +729,21 @@ export class MobileLayout implements IMobileLayout {
       return;
     }
     const t = e.target as HTMLElement;
-    const item = t.closest?.('.jp-DirListing-item');
-    if (!item || t.closest('input, .jp-DirListing-checkboxWrapper')) {
+    const item = t.closest?.(".jp-DirListing-item");
+    if (!item || t.closest("input, .jp-DirListing-checkboxWrapper")) {
       return;
     }
     const { clientX, clientY } = e;
-    const isDir = item.getAttribute('data-isdir') === 'true';
+    const isDir = item.getAttribute("data-isdir") === "true";
     window.setTimeout(() => {
       item.dispatchEvent(
-        new MouseEvent('dblclick', {
+        new MouseEvent("dblclick", {
           bubbles: true,
           cancelable: true,
           clientX,
           clientY,
-          button: 0
-        })
+          button: 0,
+        }),
       );
       if (!isDir) {
         // Covers re-opening the document that is already current, where
@@ -729,7 +759,7 @@ export class MobileLayout implements IMobileLayout {
     if (
       this._settings.singleTapOpen &&
       e.isTrusted &&
-      (e.target as HTMLElement).closest?.('.jp-DirListing-item')
+      (e.target as HTMLElement).closest?.(".jp-DirListing-item")
     ) {
       e.stopPropagation();
       e.preventDefault();
@@ -743,22 +773,22 @@ export class MobileLayout implements IMobileLayout {
     }
     const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
     document.documentElement.style.setProperty(
-      '--jpm-kb-offset',
-      `${Math.round(offset)}px`
+      "--jpm-kb-offset",
+      `${Math.round(offset)}px`,
     );
   };
 
   private _onFocusIn = (e: FocusEvent): void => {
     window.clearTimeout(this._blurTimer);
     const t = e.target as HTMLElement;
-    this._setEditing(!!t.closest?.('#main .cm-editor'));
+    this._setEditing(!!t.closest?.("#main .cm-editor"));
   };
 
   private _onFocusOut = (): void => {
     window.clearTimeout(this._blurTimer);
     this._blurTimer = window.setTimeout(() => {
       const a = document.activeElement as HTMLElement | null;
-      if (!a?.closest?.('#main .cm-editor') && !a?.closest?.('.jpm-keybar')) {
+      if (!a?.closest?.("#main .cm-editor") && !a?.closest?.(".jpm-keybar")) {
         this._setEditing(false);
       }
     }, 120);
@@ -767,8 +797,8 @@ export class MobileLayout implements IMobileLayout {
   private _setViewport(mobile: boolean): void {
     let meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     if (!meta) {
-      meta = document.createElement('meta');
-      meta.name = 'viewport';
+      meta = document.createElement("meta");
+      meta.name = "viewport";
       document.head.appendChild(meta);
     }
     if (mobile) {
@@ -780,8 +810,8 @@ export class MobileLayout implements IMobileLayout {
       // maximum-scale on iOS only: stops the zoom-on-focus jump while iOS
       // still allows pinch zoom (Android would block pinch, so not there).
       meta.content =
-        'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content' +
-        (isIOS ? ', maximum-scale=1' : '');
+        "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" +
+        (isIOS ? ", maximum-scale=1" : "");
     } else if (this._originalViewport !== null) {
       meta.content = this._originalViewport;
       this._originalViewport = null;
@@ -791,35 +821,37 @@ export class MobileLayout implements IMobileLayout {
   // ------------------------------------------------------------ header
 
   private _buildHeader(): void {
-    this.header.titleButton.addEventListener('click', () => this.openDocumentSheet());
-    this.header.badgeButton.addEventListener('click', () => {
+    this.header.titleButton.addEventListener("click", () =>
+      this.openDocumentSheet(),
+    );
+    this.header.badgeButton.addEventListener("click", () => {
       const w = this._bound;
       const badge = w && this._boundProfile?.badge?.(w);
       badge?.onClick?.();
     });
-    this.header.kernelButton.addEventListener('click', () =>
-      this.openKernelSheet()
+    this.header.kernelButton.addEventListener("click", () =>
+      this.openKernelSheet(),
     );
-    this.header.saveButton.addEventListener('click', () => {
-      void this.commands.execute('docmanager:save');
+    this.header.saveButton.addEventListener("click", () => {
+      void this.commands.execute("docmanager:save");
     });
   }
 
   private _refreshHeader(): void {
     const w = this._shell.currentWidget;
     const dirty = !!w && /\bjp-mod-dirty\b/.test(w.title.className);
-    this.header.setTitle(w?.title.label ?? '', dirty);
+    this.header.setTitle(w?.title.label ?? "", dirty);
     const sc = sessionOf(w);
     if (sc) {
       this.header.setKernel(
-        sc.kernelDisplayName || 'No kernel',
-        sc.kernelDisplayStatus
+        sc.kernelDisplayName || "No kernel",
+        sc.kernelDisplayStatus,
       );
     } else {
-      this.header.setKernel(null, '');
+      this.header.setKernel(null, "");
     }
     this.header.setSaveVisible(
-      !!w && this.commands.isEnabled('docmanager:save')
+      !!w && this.commands.isEnabled("docmanager:save"),
     );
     const badge =
       w && this._boundProfile?.badge ? this._boundProfile.badge(w) : null;
@@ -835,8 +867,8 @@ export class MobileLayout implements IMobileLayout {
       return null;
     }
     return ids
-      .filter(id => this.commands.hasCommand(id))
-      .map(id => {
+      .filter((id) => this.commands.hasCommand(id))
+      .map((id) => {
         const icon = this.commands.icon(id);
         return {
           id,
@@ -845,7 +877,7 @@ export class MobileLayout implements IMobileLayout {
           icon: icon instanceof LabIcon ? icon : runIcon,
           execute: () => void this.commands.execute(id),
           isToggled: () => this.commands.isToggled(id),
-          isEnabled: () => this.commands.isEnabled(id)
+          isEnabled: () => this.commands.isEnabled(id),
         };
       });
   }
@@ -856,7 +888,7 @@ export class MobileLayout implements IMobileLayout {
       return [];
     }
     const providers = [...this._actionProviders].sort(
-      (a, b) => (b.rank ?? 0) - (a.rank ?? 0)
+      (a, b) => (b.rank ?? 0) - (a.rank ?? 0),
     );
     for (const p of providers) {
       const over = p.override?.(w);
@@ -864,8 +896,9 @@ export class MobileLayout implements IMobileLayout {
         return over;
       }
     }
-    const base = this._pinnedActions(w) ?? this._boundProfile.actions?.(w) ?? [];
-    const extra = providers.flatMap(p => p.actions?.(w) ?? []);
+    const base =
+      this._pinnedActions(w) ?? this._boundProfile.actions?.(w) ?? [];
+    const extra = providers.flatMap((p) => p.actions?.(w) ?? []);
     return [...base, ...extra];
   }
 
@@ -882,9 +915,11 @@ export class MobileLayout implements IMobileLayout {
 
   get barsTop(): number {
     const bars = [this.actionbar.node, this.nav.node].filter(
-      n => n.isConnected && n.offsetParent !== null
+      (n) => n.isConnected && n.offsetParent !== null,
     );
-    const tops = bars.map(n => n.getBoundingClientRect().top).filter(t => t > 0);
+    const tops = bars
+      .map((n) => n.getBoundingClientRect().top)
+      .filter((t) => t > 0);
     return tops.length ? Math.min(...tops) : window.innerHeight;
   }
 
@@ -894,34 +929,34 @@ export class MobileLayout implements IMobileLayout {
     }
     const actions = this._actions();
     const bar = this.actionbar;
-    bar.node.textContent = '';
+    bar.node.textContent = "";
     for (const a of actions) {
       const btn = bar.add(
         makeButton(a.icon, a.label, {
           showLabel: true,
-          className: `${a.primary ? 'jpm-primary' : ''} ${a.isToggled ? 'jpm-toggle' : ''}`
-        })
+          className: `${a.primary ? "jpm-primary" : ""} ${a.isToggled ? "jpm-toggle" : ""}`,
+        }),
       );
       if (a.caption) {
-        btn.setAttribute('aria-label', a.caption);
+        btn.setAttribute("aria-label", a.caption);
         btn.title = a.caption;
       }
       btn.dataset.action = a.id;
       if (a.isToggled) {
         const on = a.isToggled();
-        btn.classList.toggle('jpm-mod-on', on);
-        btn.setAttribute('aria-pressed', String(on));
+        btn.classList.toggle("jpm-mod-on", on);
+        btn.setAttribute("aria-pressed", String(on));
       }
       if (a.isEnabled && !a.isEnabled()) {
         btn.disabled = true;
       }
-      btn.addEventListener('click', () => {
+      btn.addEventListener("click", () => {
         a.execute();
         // Toggles and enablement may have changed.
         this._refreshActions();
       });
     }
-    const panelOpen = document.body.classList.contains('jpm-mod-panel-open');
+    const panelOpen = document.body.classList.contains("jpm-mod-panel-open");
     bar.setHidden(!actions.length || this._editing || panelOpen);
     this.nav.setHidden(this._editing);
   }
@@ -931,12 +966,12 @@ export class MobileLayout implements IMobileLayout {
   private _globalDestinations(): IMobileDestination[] {
     return this._shell
       .sideWidgets()
-      .filter(w => CHAT_PATTERN.test(w.id))
+      .filter((w) => CHAT_PATTERN.test(w.id))
       .slice(0, 1)
-      .map(w => ({
+      .map((w) => ({
         id: w.id,
-        label: 'Chat',
-        icon: w.title.icon instanceof LabIcon ? w.title.icon : listIcon
+        label: "Chat",
+        icon: w.title.icon instanceof LabIcon ? w.title.icon : listIcon,
       }));
   }
 
@@ -946,8 +981,8 @@ export class MobileLayout implements IMobileLayout {
       w && this._boundProfile?.destinations
         ? this._boundProfile.destinations(w)
         : [];
-    const exists = new Set(this._shell.sideWidgets().map(x => x.id));
-    return fromProfile.filter(d => exists.has(d.id));
+    const exists = new Set(this._shell.sideWidgets().map((x) => x.id));
+    return fromProfile.filter((d) => exists.has(d.id));
   }
 
   /**
@@ -957,105 +992,115 @@ export class MobileLayout implements IMobileLayout {
   private _slot(): IMobileDestination | null {
     const doc = this._docDestinations();
     const global = this._globalDestinations();
-    const outline = this._shell.sideWidgets().some(w => w.id === 'table-of-contents')
-      ? [{ id: 'table-of-contents', label: 'Outline', icon: tocIcon }]
+    const outline = this._shell
+      .sideWidgets()
+      .some((w) => w.id === "table-of-contents")
+      ? [{ id: "table-of-contents", label: "Outline", icon: tocIcon }]
       : [];
     return (
-      doc.find(d => d.preferred) ?? global[0] ?? doc[0] ?? outline[0] ?? null
+      doc.find((d) => d.preferred) ?? global[0] ?? doc[0] ?? outline[0] ?? null
     );
   }
 
   private _buildNav(): void {
     const n = this.nav;
-    n.node.textContent = '';
+    n.node.textContent = "";
     n.add(
-      makeButton(notebookIcon, 'Document', { showLabel: true, target: 'doc' })
-    ).addEventListener('click', () => {
+      makeButton(notebookIcon, "Document", { showLabel: true, target: "doc" }),
+    ).addEventListener("click", () => {
       BottomSheet.closeAll();
       this._shell.closePanels();
       this._shell.currentWidget?.activate();
       this._refreshNav();
     });
     n.add(
-      makeButton(folderIcon, 'Files', { showLabel: true, target: 'files' })
-    ).addEventListener('click', () => this._toggleSide('filebrowser'));
+      makeButton(folderIcon, "Files", { showLabel: true, target: "files" }),
+    ).addEventListener("click", () => this._toggleSide("filebrowser"));
     const slot = n.add(
-      makeButton(tocIcon, 'Outline', { showLabel: true, target: 'slot' })
+      makeButton(tocIcon, "Outline", { showLabel: true, target: "slot" }),
     );
-    slot.classList.add('jpm-slot');
-    slot.addEventListener('click', () => {
+    slot.classList.add("jpm-slot");
+    slot.addEventListener("click", () => {
       if (this._slotId) {
         this._toggleSide(this._slotId);
       }
     });
     const tabs = n.add(
-      makeButton(tabIcon, 'Tabs', { showLabel: true, target: 'tabs' })
+      makeButton(tabIcon, "Tabs", { showLabel: true, target: "tabs" }),
     );
-    this._tabsBadge.className = 'jpm-badge';
-    tabs.querySelector('.jpm-btn-icon')?.appendChild(this._tabsBadge);
-    tabs.addEventListener('click', () => this.openTabs());
+    this._tabsBadge.className = "jpm-badge";
+    tabs.querySelector(".jpm-btn-icon")?.appendChild(this._tabsBadge);
+    tabs.addEventListener("click", () => this.openTabs());
     // JupyterLab's notifications that wait for an answer: an app-wide
     // Inbox with a quiet count (see notifications.ts).
-    const inbox = n.add(makeButton(bellIcon, 'Inbox', { showLabel: true, target: 'inbox' }));
-    const inboxCount = document.createElement('span');
-    inboxCount.className = 'jpm-badge jpm-badge-quiet';
+    const inbox = n.add(
+      makeButton(bellIcon, "Inbox", { showLabel: true, target: "inbox" }),
+    );
+    const inboxCount = document.createElement("span");
+    inboxCount.className = "jpm-badge jpm-badge-quiet";
     inboxCount.hidden = true;
-    inbox.querySelector('.jpm-btn-icon')?.appendChild(inboxCount);
-    inbox.addEventListener('click', () => this.openNotifications());
+    inbox.querySelector(".jpm-btn-icon")?.appendChild(inboxCount);
+    inbox.addEventListener("click", () => this.openNotifications());
     const count = () => {
       hideKeptToasts();
       const k = keptNotifications().length;
-      inboxCount.textContent = k ? String(k) : '';
+      inboxCount.textContent = k ? String(k) : "";
       inboxCount.hidden = !k;
-      const label = k ? `Inbox, ${k} notification${k > 1 ? 's' : ''} waiting` : 'Inbox: notifications';
-      inbox.setAttribute('aria-label', label);
+      const label = k
+        ? `Inbox, ${k} notification${k > 1 ? "s" : ""} waiting`
+        : "Inbox: notifications";
+      inbox.setAttribute("aria-label", label);
       inbox.title = label;
     };
     Notification.manager.changed.connect(count);
     count();
     n.add(
-      makeButton(ellipsesIcon, 'More', { showLabel: true, target: 'more' })
-    ).addEventListener('click', () => this.openMore());
+      makeButton(ellipsesIcon, "More", { showLabel: true, target: "more" }),
+    ).addEventListener("click", () => this.openMore());
   }
 
   /** The Inbox: JupyterLab's notifications waiting for an answer. */
   openNotifications(): void {
     const section = notificationSection();
-    this.openSheet('Inbox', [
+    this.openSheet("Inbox", [
       section
         ? { items: section.items }
         : {
             items: [
               {
-                label: 'Nothing waiting',
+                label: "Nothing waiting",
                 render: () => {
-                  const p = document.createElement('div');
-                  p.className = 'jpm-sheet-empty';
-                  p.textContent = 'Nothing waiting. Short messages appear under the header and go away by themselves.';
+                  const p = document.createElement("div");
+                  p.className = "jpm-sheet-empty";
+                  p.textContent =
+                    "Nothing waiting. Short messages appear under the header and go away by themselves.";
                   return p;
-                }
-              }
-            ]
+                },
+              },
+            ],
           },
       ...(section
         ? [
             {
               items: [
                 {
-                  label: 'Dismiss all',
+                  label: "Dismiss all",
                   icon: closeIcon,
-                  action: () => keptNotifications().forEach(n => Notification.dismiss(n.id))
-                }
-              ]
-            }
+                  action: () =>
+                    keptNotifications().forEach((n) =>
+                      Notification.dismiss(n.id),
+                    ),
+                },
+              ],
+            },
           ]
-        : [])
+        : []),
     ]);
   }
 
   private _toggleSide(id: string): void {
     BottomSheet.closeAll();
-    const w = this._shell.sideWidgets().find(x => x.id === id);
+    const w = this._shell.sideWidgets().find((x) => x.id === id);
     if (!w) {
       return;
     }
@@ -1075,33 +1120,42 @@ export class MobileLayout implements IMobileLayout {
     // Contextual slot (Outline, Chat, Layers, ...)
     const slot = this._slot();
     this._slotId = slot?.id ?? null;
-    const slotBtn = this.nav.node.querySelector<HTMLButtonElement>('.jpm-slot');
+    const slotBtn = this.nav.node.querySelector<HTMLButtonElement>(".jpm-slot");
     if (slotBtn) {
-      slotBtn.style.display = slot ? '' : 'none';
+      slotBtn.style.display = slot ? "" : "none";
       if (slot && slotBtn.dataset.for !== slot.id) {
         slotBtn.dataset.for = slot.id;
-        const host = slotBtn.querySelector('.jpm-btn-icon') as HTMLElement;
-        host.textContent = '';
+        const host = slotBtn.querySelector(".jpm-btn-icon") as HTMLElement;
+        host.textContent = "";
         (slot.icon ?? listIcon).element({ container: host });
-        const label = slotBtn.querySelector('.jpm-btn-label') as HTMLElement;
+        const label = slotBtn.querySelector(".jpm-btn-label") as HTMLElement;
         label.textContent = slot.label;
         label.dataset.text = slot.label;
-        slotBtn.setAttribute('aria-label', slot.label);
+        slotBtn.setAttribute("aria-label", slot.label);
         slotBtn.title = slot.label;
       }
     }
 
-    const targetNow = (): 'doc' | 'files' | 'slot' | 'more' => {
+    const targetNow = (): "doc" | "files" | "slot" | "more" => {
       const open = this._shell.openPanel();
-      return !open ? 'doc' : open.id === 'filebrowser' ? 'files' : open.id === this._slotId ? 'slot' : 'more';
+      return !open
+        ? "doc"
+        : open.id === "filebrowser"
+          ? "files"
+          : open.id === this._slotId
+            ? "slot"
+            : "more";
     };
     const apply = (target: string) => {
-      document.body.classList.toggle('jpm-mod-panel-open', target !== 'doc');
+      document.body.classList.toggle("jpm-mod-panel-open", target !== "doc");
       this._refreshActions();
       this.nav.setActive(target);
     };
     const target = targetNow();
-    if (target === 'doc' || document.body.classList.contains('jpm-mod-panel-open')) {
+    if (
+      target === "doc" ||
+      document.body.classList.contains("jpm-mod-panel-open")
+    ) {
       apply(target);
     } else {
       // A panel that opens and closes at once (JupyterLab's debugger sidebar on
@@ -1109,21 +1163,21 @@ export class MobileLayout implements IMobileLayout {
       // it counts as open if it still is on the next frame.
       requestAnimationFrame(() => {
         const still = targetNow();
-        if (still !== 'doc') {
+        if (still !== "doc") {
           apply(still);
         }
       });
     }
     const count = this._shell.mainWidgets().length;
-    this._tabsBadge.textContent = count > 1 ? String(count) : '';
-    this._tabsBadge.style.display = count > 1 ? '' : 'none';
+    this._tabsBadge.textContent = count > 1 ? String(count) : "";
+    this._tabsBadge.style.display = count > 1 ? "" : "none";
     // The "Document" item mirrors the current document's icon.
     const docIcon = this.nav.node.querySelector(
-      '[data-target="doc"] .jpm-btn-icon'
+      '[data-target="doc"] .jpm-btn-icon',
     );
     const icon = this._shell.currentWidget?.title.icon;
     if (docIcon && icon instanceof LabIcon) {
-      docIcon.textContent = '';
+      docIcon.textContent = "";
       icon.element({ container: docIcon as HTMLElement });
     }
   }
@@ -1141,12 +1195,12 @@ export class MobileLayout implements IMobileLayout {
   private _setEditing(on: boolean): void {
     const show =
       on && this._active && this._settings.keyboardBar && this._coarse.matches;
-    document.body.classList.toggle('jpm-mod-keyboard', show);
+    document.body.classList.toggle("jpm-mod-keyboard", show);
     const w = this._bound;
     const run = w && this._boundProfile?.keyboardRun?.(w);
-    this.keybar.querySelector<HTMLElement>('.jpm-key-run')!.style.display = run
-      ? ''
-      : 'none';
+    this.keybar.querySelector<HTMLElement>(".jpm-key-run")!.style.display = run
+      ? ""
+      : "none";
     if (show) {
       this._onViewport();
     }
@@ -1160,7 +1214,7 @@ export class MobileLayout implements IMobileLayout {
   // ------------------------------------------------------------ text size
 
   private _applyScale(): void {
-    document.body.style.setProperty('--jpm-scale', String(this._scale));
+    document.body.style.setProperty("--jpm-scale", String(this._scale));
   }
 
   private _stepScale(dir: number): number {
@@ -1170,34 +1224,34 @@ export class MobileLayout implements IMobileLayout {
     store(SCALE_KEY, String(next));
     this._applyScale();
     // Editors cache line heights; nudge them to re-measure.
-    window.dispatchEvent(new Event('resize'));
+    window.dispatchEvent(new Event("resize"));
     return next;
   }
 
   private _renderScaleRow(): HTMLElement {
-    const row = document.createElement('div');
-    row.className = 'jpm-sheet-row jpm-stepper';
-    const label = document.createElement('span');
-    label.className = 'jpm-stepper-label';
-    label.textContent = 'Text size';
-    const minus = document.createElement('button');
-    minus.className = 'jpm-stepper-btn';
-    minus.setAttribute('aria-label', 'Smaller text');
+    const row = document.createElement("div");
+    row.className = "jpm-sheet-row jpm-stepper";
+    const label = document.createElement("span");
+    label.className = "jpm-stepper-label";
+    label.textContent = "Text size";
+    const minus = document.createElement("button");
+    minus.className = "jpm-stepper-btn";
+    minus.setAttribute("aria-label", "Smaller text");
     minus.innerHTML = '<span style="font-size:13px">A</span>−';
-    const value = document.createElement('span');
-    value.className = 'jpm-stepper-value';
-    value.setAttribute('aria-live', 'polite');
-    const plus = document.createElement('button');
-    plus.className = 'jpm-stepper-btn';
-    plus.setAttribute('aria-label', 'Larger text');
+    const value = document.createElement("span");
+    value.className = "jpm-stepper-value";
+    value.setAttribute("aria-live", "polite");
+    const plus = document.createElement("button");
+    plus.className = "jpm-stepper-btn";
+    plus.setAttribute("aria-label", "Larger text");
     plus.innerHTML = '<span style="font-size:19px">A</span>+';
     const show = (v: number) => {
       value.textContent = `${Math.round(v * 100)}%`;
       minus.disabled = v <= SCALES[0];
       plus.disabled = v >= SCALES[SCALES.length - 1];
     };
-    minus.addEventListener('click', () => show(this._stepScale(-1)));
-    plus.addEventListener('click', () => show(this._stepScale(1)));
+    minus.addEventListener("click", () => show(this._stepScale(-1)));
+    plus.addEventListener("click", () => show(this._stepScale(1)));
     show(this._scale);
     row.append(label, minus, value, plus);
     return row;
@@ -1209,11 +1263,11 @@ export class MobileLayout implements IMobileLayout {
   private _refreshPill(): void {
     const show = !this._active && this.screenIsSmall;
     if (show && !this._pill) {
-      const pill = document.createElement('button');
-      pill.className = 'jpm-pill';
-      pill.textContent = 'Mobile layout';
-      pill.addEventListener('click', () =>
-        this.setOverride(this._settings.mode === 'auto' ? null : 'mobile')
+      const pill = document.createElement("button");
+      pill.className = "jpm-pill";
+      pill.textContent = "Mobile layout";
+      pill.addEventListener("click", () =>
+        this.setOverride(this._settings.mode === "auto" ? null : "mobile"),
       );
       document.body.appendChild(pill);
       this._pill = pill;
@@ -1227,9 +1281,11 @@ export class MobileLayout implements IMobileLayout {
 
   openTabs(): void {
     const current = this._shell.currentWidget;
-    const items = this._shell.mainWidgets().map(w => ({
+    const items = this._shell.mainWidgets().map((w) => ({
       label: w.title.label || w.id,
-      detail: /\bjp-mod-dirty\b/.test(w.title.className) ? 'Unsaved' : undefined,
+      detail: /\bjp-mod-dirty\b/.test(w.title.className)
+        ? "Unsaved"
+        : undefined,
       icon: w.title.icon instanceof LabIcon ? w.title.icon : fileIcon,
       active: w === current,
       action: () => {
@@ -1240,41 +1296,65 @@ export class MobileLayout implements IMobileLayout {
         ? {
             icon: closeIcon,
             label: `Close ${w.title.label}`,
-            action: () => w.close()
+            action: () => w.close(),
           }
-        : undefined
+        : undefined,
     }));
-    this.openSheet('Open documents', [
+    this.openSheet("Open documents", [
       { items },
       {
-        title: 'New',
+        title: "New",
         items: [
-          { label: 'New notebook', icon: notebookIcon, command: 'notebook:create-new' },
-          { label: 'New terminal', icon: terminalIcon, command: 'terminal:create-new' },
+          {
+            label: "New notebook",
+            icon: notebookIcon,
+            command: "notebook:create-new",
+          },
+          {
+            label: "New terminal",
+            icon: terminalIcon,
+            command: "terminal:create-new",
+          },
           // An open Launcher is listed above already.
-          ...(this._shell.mainWidgets().some(w => !!w.node.querySelector('.jp-Launcher'))
+          ...(this._shell
+            .mainWidgets()
+            .some((w) => !!w.node.querySelector(".jp-Launcher"))
             ? []
-            : [{ label: 'Launcher', icon: launcherIcon, command: 'launcher:create' }])
-        ]
-      }
+            : [
+                {
+                  label: "Launcher",
+                  icon: launcherIcon,
+                  command: "launcher:create",
+                },
+              ]),
+        ],
+      },
     ]);
   }
 
   /** The title's sheet: this document (switching documents is Tabs). */
   openDocumentSheet(): void {
     const w = this._shell.currentWidget;
-    this.openSheet(w?.title.label || 'Document', [
+    this.openSheet(w?.title.label || "Document", [
       {
         items: [
-          { label: 'Rename', icon: editIcon, command: 'docmanager:rename' },
-          { label: 'Save as…', icon: saveIcon, command: 'docmanager:save-as' },
-          { label: 'Download', icon: downloadIcon, command: 'docmanager:download' },
-          { label: 'Show in file browser', icon: folderIcon, command: 'docmanager:show-in-file-browser' },
+          { label: "Rename", icon: editIcon, command: "docmanager:rename" },
+          { label: "Save as…", icon: saveIcon, command: "docmanager:save-as" },
+          {
+            label: "Download",
+            icon: downloadIcon,
+            command: "docmanager:download",
+          },
+          {
+            label: "Show in file browser",
+            icon: folderIcon,
+            command: "docmanager:show-in-file-browser",
+          },
           ...(w?.title.closable
-            ? [{ label: 'Close', icon: closeIcon, action: () => w.close() }]
-            : [])
-        ]
-      }
+            ? [{ label: "Close", icon: closeIcon, action: () => w.close() }]
+            : []),
+        ],
+      },
     ]);
   }
 
@@ -1283,94 +1363,150 @@ export class MobileLayout implements IMobileLayout {
     const sc = sessionOf(this._shell.currentWidget);
     // Interrupt and Restart & run are left out where the action bar has
     // them (Stop, Restart & run in a notebook).
-    const bar = new Set(this._actions().map(a => a.id));
-    this.openSheet(sc?.kernelDisplayName ?? 'Kernel', [
+    const bar = new Set(this._actions().map((a) => a.id));
+    this.openSheet(sc?.kernelDisplayName ?? "Kernel", [
       {
         items: [
-          ...(bar.has('stop') ? [] : [{ label: 'Interrupt', icon: stopIcon, command: 'kernelmenu:interrupt' }]),
-          { label: 'Restart', icon: refreshIcon, command: 'kernelmenu:restart' },
-          ...(bar.has('restart-run-all')
+          ...(bar.has("stop")
             ? []
-            : [{ label: 'Restart and run all', icon: fastForwardIcon, command: 'runmenu:restart-and-run-all' }]),
-          { label: 'Change kernel', icon: kernelIcon, command: 'kernelmenu:change' },
-          { label: 'Shut down kernel', icon: closeIcon, command: 'kernelmenu:shutdown', danger: true }
-        ]
-      }
+            : [
+                {
+                  label: "Interrupt",
+                  icon: stopIcon,
+                  command: "kernelmenu:interrupt",
+                },
+              ]),
+          {
+            label: "Restart",
+            icon: refreshIcon,
+            command: "kernelmenu:restart",
+          },
+          ...(bar.has("restart-run-all")
+            ? []
+            : [
+                {
+                  label: "Restart and run all",
+                  icon: fastForwardIcon,
+                  command: "runmenu:restart-and-run-all",
+                },
+              ]),
+          {
+            label: "Change kernel",
+            icon: kernelIcon,
+            command: "kernelmenu:change",
+          },
+          {
+            label: "Shut down kernel",
+            icon: closeIcon,
+            command: "kernelmenu:shutdown",
+            danger: true,
+          },
+        ],
+      },
     ]);
   }
 
   openPanels(): void {
-    const items = this._shell.sideWidgets().map(w => ({
+    const items = this._shell.sideWidgets().map((w) => ({
       label: w.title.caption || w.title.label || w.id,
       icon: w.title.icon instanceof LabIcon ? w.title.icon : listIcon,
       action: () => {
         this._shell.showPanel(w.id);
         this._refreshNav();
-      }
+      },
     }));
-    this.openSheet('Panels', [{ items }]);
+    this.openSheet("Panels", [{ items }]);
   }
 
   openMore(): void {
     const w = this._bound;
     const sections: IMobileMenuSection[] = [
-      ...(w && this._boundProfile?.menu ? this._boundProfile.menu(w) : [])
+      ...(w && this._boundProfile?.menu ? this._boundProfile.menu(w) : []),
     ];
-    const side = new Set(this._shell.sideWidgets().map(x => x.id));
+    const side = new Set(this._shell.sideWidgets().map((x) => x.id));
     // Destinations that didn't get the bar slot.
     const extraPanels = [
       ...this._docDestinations(),
       ...this._globalDestinations(),
-      { id: 'table-of-contents', label: 'Outline', icon: tocIcon },
-      { id: 'jp-running-sessions', label: 'Running sessions', icon: runningIcon },
-      { id: 'jp-property-inspector', label: 'Property inspector', icon: inspectorIcon }
+      { id: "table-of-contents", label: "Outline", icon: tocIcon },
+      {
+        id: "jp-running-sessions",
+        label: "Running sessions",
+        icon: runningIcon,
+      },
+      {
+        id: "jp-property-inspector",
+        label: "Property inspector",
+        icon: inspectorIcon,
+      },
     ].filter(
       (d, i, all) =>
         side.has(d.id) &&
         d.id !== this._slotId &&
-        all.findIndex(x => x.id === d.id) === i
+        all.findIndex((x) => x.id === d.id) === i,
     );
     sections.push(
       {
-        title: 'Tools',
+        title: "Tools",
         items: [
-          ...extraPanels.map(d => ({
+          ...extraPanels.map((d) => ({
             label: d.label,
             icon: d.icon,
-            action: () => this._toggleSide(d.id)
+            action: () => this._toggleSide(d.id),
           })),
-          { label: 'Find in document', icon: searchIcon, command: 'documentsearch:start' },
-          { label: 'Command palette', icon: paletteIcon, command: 'apputils:activate-command-palette' },
-          { label: 'All panels…', icon: extensionIcon, action: () => this.openPanels() },
-          { label: 'Settings', icon: settingsIcon, command: 'settingeditor:open' }
-        ]
-      },
-      {
-        title: 'Display',
-        items: [
-          { label: 'Text size', render: () => this._renderScaleRow() },
           {
-            label: this.setting<boolean>('wrapCode')
-              ? 'Scroll long code lines sideways'
-              : 'Wrap long code lines',
-            detail: 'On this device',
-            action: () => this._setWrap(!this.setting<boolean>('wrapCode'))
+            label: "Find in document",
+            icon: searchIcon,
+            command: "documentsearch:start",
           },
           {
-            label: 'Switch to desktop layout',
+            label: "Command palette",
+            icon: paletteIcon,
+            command: "apputils:activate-command-palette",
+          },
+          {
+            label: "All panels…",
+            icon: extensionIcon,
+            action: () => this.openPanels(),
+          },
+          {
+            label: "Settings",
+            icon: settingsIcon,
+            command: "settingeditor:open",
+          },
+        ],
+      },
+      {
+        title: "Display",
+        items: [
+          { label: "Text size", render: () => this._renderScaleRow() },
+          {
+            label: this.setting<boolean>("wrapCode")
+              ? "Scroll long code lines sideways"
+              : "Wrap long code lines",
+            detail: "On this device",
+            action: () => this._setWrap(!this.setting<boolean>("wrapCode")),
+          },
+          {
+            label: "Switch to desktop layout",
             detail: 'On this device. Use the "Mobile layout" button to return.',
-            action: () => this.setOverride('desktop')
-          }
-        ]
-      }
+            action: () => this.setOverride("desktop"),
+          },
+        ],
+      },
     );
-    this.openSheet('More', sections);
+    this.openSheet("More", sections);
   }
 }
 
 /** The focused element, looking inside shadow roots (web-component fields). */
 /** Text fields that are web components (their input in a shadow root). */
-const TEXT_HOSTS = new Set(['JP-SEARCH', 'JP-TEXT-FIELD', 'JP-TEXT-AREA', 'JP-NUMBER-FIELD']);
+const TEXT_HOSTS = new Set([
+  "JP-SEARCH",
+  "JP-TEXT-FIELD",
+  "JP-TEXT-AREA",
+  "JP-NUMBER-FIELD",
+]);
 
 function deepActiveElement(): Element | null {
   let a: Element | null = document.activeElement;

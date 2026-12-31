@@ -2,17 +2,17 @@ import {
   LabIcon,
   ellipsesIcon,
   listIcon,
-  buildIcon
-} from '@jupyterlab/ui-components';
-import { CommandRegistry } from '@lumino/commands';
-import { Widget } from '@lumino/widgets';
+  buildIcon,
+} from "@jupyterlab/ui-components";
+import { CommandRegistry } from "@lumino/commands";
+import { Widget } from "@lumino/widgets";
 import {
   IMobileAction,
   IMobileLayout,
   IMobileMenuItem,
   IMobileMenuSection,
-  IMobileProfile
-} from '../tokens';
+  IMobileProfile,
+} from "../tokens";
 
 /** Visible buttons in the action bar before the rest go to "Tools". */
 const MAX_ACTIONS = 4;
@@ -32,7 +32,7 @@ interface IToolbarEntry {
  * More sheet.
  */
 export class GenericProfile implements IMobileProfile {
-  readonly id = 'generic';
+  readonly id = "generic";
   readonly rank = -1000;
   private _hidden = new Set<Widget>();
   /** Re-hide toolbars that their app shows again (JupyterGIS does). */
@@ -43,7 +43,7 @@ export class GenericProfile implements IMobileProfile {
 
   constructor(
     private _commands: CommandRegistry,
-    private _layout: IMobileLayout
+    private _layout: IMobileLayout,
   ) {
     // Toolbar buttons enable and toggle with their commands.
     _commands.commandChanged.connect(() => {
@@ -66,8 +66,8 @@ export class GenericProfile implements IMobileProfile {
       return;
     }
     const entries = this._entries(w);
-    const actions = entries.filter(e => e.action).length;
-    const custom = entries.some(e => e.custom);
+    const actions = entries.filter((e) => e.action).length;
+    const custom = entries.some((e) => e.custom);
     // Replace the toolbar only when every item has a mobile equivalent.
     if (actions && !custom && !this._forced.has(w)) {
       this._hide(w, toolbar);
@@ -83,7 +83,10 @@ export class GenericProfile implements IMobileProfile {
           toolbar.hide();
         }
       });
-      obs.observe(toolbar.node, { attributes: true, attributeFilter: ['class'] });
+      obs.observe(toolbar.node, {
+        attributes: true,
+        attributeFilter: ["class"],
+      });
       this._watchers.set(w, obs);
     }
   }
@@ -102,7 +105,7 @@ export class GenericProfile implements IMobileProfile {
       return [];
     }
     const actions = this._entries(w)
-      .map(e => e.action)
+      .map((e) => e.action)
       .filter((a): a is IMobileAction => !!a);
     if (actions.length <= MAX_ACTIONS + 1) {
       return actions;
@@ -110,15 +113,15 @@ export class GenericProfile implements IMobileProfile {
     return [
       ...actions.slice(0, MAX_ACTIONS),
       {
-        id: 'generic-tools',
-        label: 'Tools',
-        caption: 'More tools for this document',
+        id: "generic-tools",
+        label: "Tools",
+        caption: "More tools for this document",
         icon: ellipsesIcon,
         execute: () =>
-          this._layout.openSheet('Tools', [
-            { items: actions.slice(MAX_ACTIONS).map(a => this._asItem(a)) }
-          ])
-      }
+          this._layout.openSheet("Tools", [
+            { items: actions.slice(MAX_ACTIONS).map((a) => this._asItem(a)) },
+          ]),
+      },
     ];
   }
 
@@ -128,9 +131,9 @@ export class GenericProfile implements IMobileProfile {
       return [];
     }
     const actions = this._entries(w)
-      .map(e => e.action)
+      .map((e) => e.action)
       .filter((a): a is IMobileAction => !!a);
-    if (!actions.length && !this._entries(w).some(e => e.custom)) {
+    if (!actions.length && !this._entries(w).some((e) => e.custom)) {
       return [];
     }
     const hidden = this._hidden.has(w);
@@ -138,7 +141,7 @@ export class GenericProfile implements IMobileProfile {
     // toolbar on screen; More only switches between the two.
     const items: IMobileMenuItem[] = [];
     items.push({
-      label: hidden ? 'Show document toolbar' : 'Hide document toolbar',
+      label: hidden ? "Show document toolbar" : "Hide document toolbar",
       icon: buildIcon,
       action: () => {
         if (hidden) {
@@ -149,9 +152,9 @@ export class GenericProfile implements IMobileProfile {
           this._hide(w, toolbar);
         }
         this._layout.refresh();
-      }
+      },
     });
-    return [{ title: 'Document tools', items }];
+    return [{ title: "Document tools", items }];
   }
 
   private _asItem(a: IMobileAction): IMobileMenuItem {
@@ -159,7 +162,7 @@ export class GenericProfile implements IMobileProfile {
       label: a.longLabel ?? a.label,
       icon: a.icon,
       active: a.isToggled?.(),
-      action: a.execute
+      action: a.execute,
     };
   }
 
@@ -179,23 +182,23 @@ export class GenericProfile implements IMobileProfile {
     const popup: Widget | undefined = (toolbar as any).popupOpener?.popup;
     const items = [
       ...Array.from(toolbar.children()),
-      ...(popup ? Array.from(popup.children()) : [])
+      ...(popup ? Array.from(popup.children()) : []),
     ];
     let i = 0;
     for (const item of items) {
       i++;
       const node = item.node;
       if (
-        node.classList.contains('jp-Toolbar-spacer') ||
-        node.classList.contains('jp-Toolbar-kernelStatus') ||
-        node.classList.contains('jp-Toolbar-responsive-opener') ||
+        node.classList.contains("jp-Toolbar-spacer") ||
+        node.classList.contains("jp-Toolbar-kernelStatus") ||
+        node.classList.contains("jp-Toolbar-responsive-opener") ||
         (item.isHidden && !this._hidden.has(w))
       ) {
         continue;
       }
       const commandId: string | undefined =
         (item as any).commandId ||
-        node.querySelector('[data-command]')?.getAttribute('data-command') ||
+        node.querySelector("[data-command]")?.getAttribute("data-command") ||
         undefined;
       if (commandId && this._commands.hasCommand(commandId)) {
         if (!this._commands.isVisible(commandId)) {
@@ -211,31 +214,31 @@ export class GenericProfile implements IMobileProfile {
           action: {
             id: `cmd:${commandId}`,
             label: shortLabel(label),
-            longLabel: label.replace(/\.$/, ''),
+            longLabel: label.replace(/\.$/, ""),
             caption: this._commands.caption(commandId) || label,
             icon: icon instanceof LabIcon ? icon : listIcon,
             execute: () => void this._commands.execute(commandId),
             isToggled: this._commands.isToggleable(commandId)
               ? () => this._commands.isToggled(commandId)
               : undefined,
-            isEnabled: () => this._commands.isEnabled(commandId)
-          }
+            isEnabled: () => this._commands.isEnabled(commandId),
+          },
         });
         continue;
       }
-      const button = node.matches('button, jp-button')
+      const button = node.matches("button, jp-button")
         ? node
-        : (node.querySelector('button, jp-button') as HTMLElement | null);
+        : (node.querySelector("button, jp-button") as HTMLElement | null);
       const text =
-        button?.getAttribute('aria-label') ||
-        button?.getAttribute('title') ||
-        node.getAttribute('title') ||
+        button?.getAttribute("aria-label") ||
+        button?.getAttribute("title") ||
+        node.getAttribute("title") ||
         button?.textContent?.trim() ||
-        '';
+        "";
       const onlyButton =
         !!button &&
-        node.querySelectorAll('button, jp-button, select, input').length <= 1 &&
-        !node.querySelector('select, input');
+        node.querySelectorAll("button, jp-button, select, input").length <= 1 &&
+        !node.querySelector("select, input");
       if (button && text && onlyButton) {
         const icon = (item as any).props?.icon;
         out.push({
@@ -243,21 +246,21 @@ export class GenericProfile implements IMobileProfile {
           action: {
             id: `btn:${i}:${text}`,
             label: shortLabel(text),
-            longLabel: text.replace(/\.$/, ''),
+            longLabel: text.replace(/\.$/, ""),
             caption: text,
             icon: icon instanceof LabIcon ? icon : listIcon,
             // The original button still works while its toolbar is hidden.
             execute: () => pressHidden(button),
             isToggled:
-              button.getAttribute('aria-pressed') !== null
-                ? () => button.getAttribute('aria-pressed') === 'true'
-                : undefined
-          }
+              button.getAttribute("aria-pressed") !== null
+                ? () => button.getAttribute("aria-pressed") === "true"
+                : undefined,
+          },
         });
         continue;
       }
       // Something that isn't a single button: keep the real toolbar.
-      if (node.textContent?.trim() || node.querySelector('select, input')) {
+      if (node.textContent?.trim() || node.querySelector("select, input")) {
         out.push({ action: null, custom: true });
       }
     }
@@ -267,9 +270,9 @@ export class GenericProfile implements IMobileProfile {
 
 /** Toolbar labels are often long tooltips; keep the first words. */
 function shortLabel(text: string): string {
-  const clean = text.replace(/\s*\(.*?\)\s*$/, '').trim();
+  const clean = text.replace(/\s*\(.*?\)\s*$/, "").trim();
   const words = clean.split(/\s+/);
-  return words.length > 2 ? words.slice(0, 2).join(' ') : clean;
+  return words.length > 2 ? words.slice(0, 2).join(" ") : clean;
 }
 
 /**
@@ -278,19 +281,24 @@ function shortLabel(text: string): string {
  * tapped instead.
  */
 function pressHidden(button: HTMLElement): void {
-  const tapped = document.activeElement?.closest?.('#jpm-cellbar .jpm-btn');
-  const anchor = (tapped ?? document.getElementById('jpm-cellbar'))?.getBoundingClientRect();
-  const before = new Set(document.querySelectorAll('.lm-Menu'));
+  const tapped = document.activeElement?.closest?.("#jpm-cellbar .jpm-btn");
+  const anchor = (
+    tapped ?? document.getElementById("jpm-cellbar")
+  )?.getBoundingClientRect();
+  const before = new Set(document.querySelectorAll(".lm-Menu"));
   button.click();
   requestAnimationFrame(() => {
-    const menu = [...document.querySelectorAll<HTMLElement>('.lm-Menu')].find(
-      m => !before.has(m)
+    const menu = [...document.querySelectorAll<HTMLElement>(".lm-Menu")].find(
+      (m) => !before.has(m),
     );
     if (!menu || !anchor) {
       return;
     }
     const r = menu.getBoundingClientRect();
-    const left = Math.max(8, Math.min(anchor.left, window.innerWidth - r.width - 8));
+    const left = Math.max(
+      8,
+      Math.min(anchor.left, window.innerWidth - r.width - 8),
+    );
     const top = Math.max(8, anchor.top - r.height - 8);
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;

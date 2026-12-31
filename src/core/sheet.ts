@@ -1,6 +1,6 @@
-import { CommandRegistry } from '@lumino/commands';
+import { CommandRegistry } from "@lumino/commands";
 
-import { IMobileMenuItem, IMobileMenuSection } from '../tokens';
+import { IMobileMenuItem, IMobileMenuSection } from "../tokens";
 
 /** One row in a bottom sheet. */
 export type ISheetItem = IMobileMenuItem;
@@ -20,7 +20,7 @@ export class BottomSheet {
   constructor(
     private _commands: CommandRegistry,
     private _title: string,
-    private _sections: ISheetSection[]
+    private _sections: ISheetSection[],
   ) {}
 
   static closeAll(): void {
@@ -36,43 +36,43 @@ export class BottomSheet {
     BottomSheet._current = this;
     this._previousFocus = document.activeElement;
 
-    const backdrop = document.createElement('div');
-    backdrop.className = 'jpm-sheet-backdrop';
-    backdrop.addEventListener('click', e => {
+    const backdrop = document.createElement("div");
+    backdrop.className = "jpm-sheet-backdrop";
+    backdrop.addEventListener("click", (e) => {
       if (e.target === backdrop) {
         this.close();
       }
     });
 
-    const sheet = document.createElement('div');
-    sheet.className = 'jpm-sheet';
-    sheet.setAttribute('role', 'dialog');
-    sheet.setAttribute('aria-modal', 'true');
-    sheet.setAttribute('aria-label', this._title);
+    const sheet = document.createElement("div");
+    sheet.className = "jpm-sheet";
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    sheet.setAttribute("aria-label", this._title);
     sheet.tabIndex = -1;
 
-    const handle = document.createElement('div');
-    handle.className = 'jpm-sheet-handle';
+    const handle = document.createElement("div");
+    handle.className = "jpm-sheet-handle";
     sheet.appendChild(handle);
     this._enableSwipeToClose(handle, sheet);
 
-    const header = document.createElement('div');
-    header.className = 'jpm-sheet-title';
+    const header = document.createElement("div");
+    header.className = "jpm-sheet-title";
     header.textContent = this._title;
     sheet.appendChild(header);
 
-    const body = document.createElement('div');
-    body.className = 'jpm-sheet-body';
+    const body = document.createElement("div");
+    body.className = "jpm-sheet-body";
     for (const section of this._sections) {
       const items = section.items.filter(
-        i => !i.command || this._commands.hasCommand(i.command)
+        (i) => !i.command || this._commands.hasCommand(i.command),
       );
       if (!items.length) {
         continue;
       }
       if (section.title) {
-        const h = document.createElement('div');
-        h.className = 'jpm-sheet-section';
+        const h = document.createElement("div");
+        h.className = "jpm-sheet-section";
         h.textContent = section.title;
         body.appendChild(h);
       }
@@ -87,10 +87,10 @@ export class BottomSheet {
 
     // On the document, not the sheet: focus can land on <body> (e.g. after
     // a row is removed) and Escape must still close the sheet.
-    document.addEventListener('keydown', this._onKeydown, true);
+    document.addEventListener("keydown", this._onKeydown, true);
     this._sheet = sheet;
     requestAnimationFrame(() => {
-      backdrop.classList.add('jpm-mod-open');
+      backdrop.classList.add("jpm-mod-open");
       // Focus the sheet itself so screen readers and keyboards land inside
       // it, without drawing a focus ring on the first row for touch users.
       sheet.focus({ preventScroll: true });
@@ -106,8 +106,8 @@ export class BottomSheet {
     if (BottomSheet._current === this) {
       BottomSheet._current = null;
     }
-    document.removeEventListener('keydown', this._onKeydown, true);
-    el.classList.remove('jpm-mod-open');
+    document.removeEventListener("keydown", this._onKeydown, true);
+    el.classList.remove("jpm-mod-open");
     window.setTimeout(() => el.remove(), 180);
     if (this._previousFocus instanceof HTMLElement) {
       this._previousFocus.focus({ preventScroll: true });
@@ -118,40 +118,40 @@ export class BottomSheet {
     if (item.render) {
       return item.render();
     }
-    const row = document.createElement('div');
-    row.className = 'jpm-sheet-row';
+    const row = document.createElement("div");
+    row.className = "jpm-sheet-row";
 
-    const btn = document.createElement('button');
-    btn.className = 'jpm-sheet-item';
+    const btn = document.createElement("button");
+    btn.className = "jpm-sheet-item";
     if (item.active) {
-      btn.classList.add('jpm-mod-active');
+      btn.classList.add("jpm-mod-active");
     }
     if (item.danger) {
-      btn.classList.add('jpm-mod-danger');
+      btn.classList.add("jpm-mod-danger");
     }
     const enabled =
       !item.command || this._commands.isEnabled(item.command, item.args ?? {});
     btn.disabled = !enabled;
 
-    const iconHost = document.createElement('span');
-    iconHost.className = 'jpm-sheet-icon';
+    const iconHost = document.createElement("span");
+    iconHost.className = "jpm-sheet-icon";
     if (item.icon) {
       item.icon.element({ container: iconHost });
     }
     btn.appendChild(iconHost);
 
-    const text = document.createElement('span');
-    text.className = 'jpm-sheet-label';
+    const text = document.createElement("span");
+    text.className = "jpm-sheet-label";
     text.textContent = item.label;
     if (item.detail) {
-      const d = document.createElement('span');
-      d.className = 'jpm-sheet-detail';
+      const d = document.createElement("span");
+      d.className = "jpm-sheet-detail";
       d.textContent = item.detail;
       text.appendChild(d);
     }
     btn.appendChild(text);
 
-    btn.addEventListener('click', () => {
+    btn.addEventListener("click", () => {
       this.close();
       if (item.action) {
         item.action();
@@ -163,12 +163,12 @@ export class BottomSheet {
 
     if (item.trailing) {
       const t = item.trailing;
-      const tb = document.createElement('button');
-      tb.className = 'jpm-sheet-trailing';
-      tb.setAttribute('aria-label', t.label);
+      const tb = document.createElement("button");
+      tb.className = "jpm-sheet-trailing";
+      tb.setAttribute("aria-label", t.label);
       tb.title = t.label;
       t.icon.element({ container: tb });
-      tb.addEventListener('click', e => {
+      tb.addEventListener("click", (e) => {
         e.stopPropagation();
         t.action();
         row.remove();
@@ -180,7 +180,7 @@ export class BottomSheet {
   }
 
   private _onKeydown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') {
+    if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
       this.close();
@@ -189,11 +189,11 @@ export class BottomSheet {
 
   private _enableSwipeToClose(handle: HTMLElement, sheet: HTMLElement): void {
     let startY: number | null = null;
-    handle.addEventListener('pointerdown', e => {
+    handle.addEventListener("pointerdown", (e) => {
       startY = e.clientY;
       handle.setPointerCapture(e.pointerId);
     });
-    handle.addEventListener('pointermove', e => {
+    handle.addEventListener("pointermove", (e) => {
       if (startY !== null) {
         const dy = Math.max(0, e.clientY - startY);
         sheet.style.transform = `translateY(${dy}px)`;
@@ -205,12 +205,12 @@ export class BottomSheet {
       }
       const dy = e.clientY - startY;
       startY = null;
-      sheet.style.transform = '';
+      sheet.style.transform = "";
       if (dy > 80) {
         this.close();
       }
     };
-    handle.addEventListener('pointerup', end);
-    handle.addEventListener('pointercancel', end);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
   }
 }

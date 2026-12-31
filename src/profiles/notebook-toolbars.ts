@@ -1,12 +1,12 @@
-import { Cell } from '@jupyterlab/cells';
-import { NotebookPanel } from '@jupyterlab/notebook';
-import { ISettingRegistry } from '@jupyterlab/settingregistry';
-import { LabIcon, extensionIcon } from '@jupyterlab/ui-components';
-import { ReadonlyJSONObject } from '@lumino/coreutils';
-import { CommandRegistry } from '@lumino/commands';
-import { ISignal, Signal } from '@lumino/signaling';
-import { Widget } from '@lumino/widgets';
-import { IMobileMenuItem, IMobileMenuSection } from '../tokens';
+import { Cell } from "@jupyterlab/cells";
+import { NotebookPanel } from "@jupyterlab/notebook";
+import { ISettingRegistry } from "@jupyterlab/settingregistry";
+import { LabIcon, extensionIcon } from "@jupyterlab/ui-components";
+import { ReadonlyJSONObject } from "@lumino/coreutils";
+import { CommandRegistry } from "@lumino/commands";
+import { ISignal, Signal } from "@lumino/signaling";
+import { Widget } from "@lumino/widgets";
+import { IMobileMenuItem, IMobileMenuSection } from "../tokens";
 
 /**
  * JupyterLab's own toolbars, brought to the phone layout. Other extensions
@@ -22,37 +22,37 @@ import { IMobileMenuItem, IMobileMenuSection } from '../tokens';
  * run, kernel…) are left out.
  */
 
-const CELL_TOOLBAR_PLUGIN = '@jupyterlab/cell-toolbar-extension:plugin';
+const CELL_TOOLBAR_PLUGIN = "@jupyterlab/cell-toolbar-extension:plugin";
 
 /** Cell toolbar commands the cell's ⋯ sheet already has. */
 const CELL_BUILTIN = new Set([
-  'notebook:duplicate-below',
-  'notebook:move-cell-up',
-  'notebook:move-cell-down',
-  'notebook:insert-cell-above',
-  'notebook:insert-cell-below',
-  'notebook:delete-cell',
-  'cell-toolbar:delete'
+  "notebook:duplicate-below",
+  "notebook:move-cell-up",
+  "notebook:move-cell-down",
+  "notebook:insert-cell-above",
+  "notebook:insert-cell-below",
+  "notebook:delete-cell",
+  "cell-toolbar:delete",
 ]);
 
 /** Notebook toolbar items the header, the bars and More already cover. */
 const NOTEBOOK_BUILTIN = new Set([
-  'save',
-  'insert',
-  'cut',
-  'copy',
-  'paste',
-  'run',
-  'interrupt',
-  'restart',
-  'restart-and-run',
-  'cellType',
-  'spacer',
-  'kernelName',
-  'kernelStatus',
-  'executionProgress',
+  "save",
+  "insert",
+  "cut",
+  "copy",
+  "paste",
+  "run",
+  "interrupt",
+  "restart",
+  "restart-and-run",
+  "cellType",
+  "spacer",
+  "kernelName",
+  "kernelStatus",
+  "executionProgress",
   // JupyterLab's debugger toggle: the phone layout has its own Debug.
-  'debugger-icon'
+  "debugger-icon",
 ]);
 
 /** An item of a toolbar definition (ToolbarRegistry.IWidget). */
@@ -88,7 +88,7 @@ export class CellToolbarItems {
 
   constructor(
     private _commands: CommandRegistry,
-    registry: ISettingRegistry | null
+    registry: ISettingRegistry | null,
   ) {
     // Command state (enabled, toggled, visible) may change any time.
     _commands.commandChanged.connect(() => this._changed.emit());
@@ -97,7 +97,7 @@ export class CellToolbarItems {
       // schema with the user's settings into this setting.
       void registry
         .load(CELL_TOOLBAR_PLUGIN)
-        .then(s => {
+        .then((s) => {
           const read = () => this._read(s.composite.toolbar);
           read();
           s.changed.connect(read);
@@ -119,21 +119,21 @@ export class CellToolbarItems {
     const list = (Array.isArray(items) ? items : []) as IToolbarItem[];
     this._buttons = list
       .filter(
-        i =>
+        (i) =>
           i &&
           !i.disabled &&
-          i.type !== 'spacer' &&
-          typeof i.command === 'string' &&
+          i.type !== "spacer" &&
+          typeof i.command === "string" &&
           i.command &&
-          !CELL_BUILTIN.has(i.command)
+          !CELL_BUILTIN.has(i.command),
       )
-      .map(i => ({
+      .map((i) => ({
         id: i.name,
         command: i.command!,
         args: i.args ?? {},
         label: i.label,
         icon: i.icon,
-        rank: typeof i.rank === 'number' ? i.rank : 50
+        rank: typeof i.rank === "number" ? i.rank : 50,
       }))
       .sort(byRank);
     this._changed.emit();
@@ -208,11 +208,14 @@ export class CellToolbarItems {
   /** Buttons for the active cell (JupyterLab shows its cell toolbar on the
    * active cell only): those in its row, and those moved to ⋯. Commands act
    * on the active cell, so the row's cell is made active before one runs. */
-  buttonsFor(active: boolean): { shown: ICellButton[]; overflow: ICellButton[] } {
+  buttonsFor(active: boolean): {
+    shown: ICellButton[];
+    overflow: ICellButton[];
+  } {
     if (!active) {
       return { shown: [], overflow: [] };
     }
-    const all = this._buttons.filter(b => this._visible(b));
+    const all = this._buttons.filter((b) => this._visible(b));
     const max = CellToolbarItems.maxShown;
     return { shown: all.slice(0, max), overflow: all.slice(max) };
   }
@@ -222,23 +225,27 @@ export class CellToolbarItems {
   }
 
   /** The ⋯ sheet's section for buttons that didn't fit. */
-  menuFor(cell: Cell, panel: NotebookPanel, activate: () => void): IMobileMenuSection[] {
+  menuFor(
+    cell: Cell,
+    panel: NotebookPanel,
+    activate: () => void,
+  ): IMobileMenuSection[] {
     const overflow = this.buttonsFor(true).overflow;
     if (!overflow.length) {
       return [];
     }
     return [
       {
-        title: 'Actions',
-        items: overflow.map(b => ({
+        title: "Actions",
+        items: overflow.map((b) => ({
           label: this.label(b),
           icon: this.icon(b),
           action: () => {
             activate();
             this.run(b);
-          }
-        }))
-      }
+          },
+        })),
+      },
     ];
   }
 }
@@ -249,7 +256,10 @@ const svgIcons = new Map<string, LabIcon>();
 function iconFromSvg(svg: string): LabIcon {
   let icon = svgIcons.get(svg);
   if (!icon) {
-    icon = new LabIcon({ name: `jupyterlab-mobile:toolbar-${svgIcons.size}`, svgstr: svg });
+    icon = new LabIcon({
+      name: `jupyterlab-mobile:toolbar-${svgIcons.size}`,
+      svgstr: svg,
+    });
     svgIcons.set(svg, icon);
   }
   return icon;
@@ -259,9 +269,9 @@ function iconFromSvg(svg: string): LabIcon {
  * buttons act on mousedown, unless they ask for click (`actualOnClick`). */
 function press(button: HTMLElement): void {
   const opts = { bubbles: true, cancelable: true, button: 0, view: window };
-  button.dispatchEvent(new MouseEvent('mousedown', opts));
-  button.dispatchEvent(new MouseEvent('mouseup', opts));
-  button.dispatchEvent(new MouseEvent('click', opts));
+  button.dispatchEvent(new MouseEvent("mousedown", opts));
+  button.dispatchEvent(new MouseEvent("mouseup", opts));
+  button.dispatchEvent(new MouseEvent("click", opts));
 }
 
 /**
@@ -274,7 +284,7 @@ function toolbarWidgets(panel: NotebookPanel): Widget[] {
   const toolbar = panel.toolbar as any;
   const out: Widget[] = [...toolbar.children()];
   const opener = toolbar.popupOpener;
-  if (opener && typeof opener.widgetCount === 'function') {
+  if (opener && typeof opener.widgetCount === "function") {
     for (let i = 0; i < opener.widgetCount(); i++) {
       const w = opener.widgetAt(i);
       if (w) {
@@ -291,43 +301,45 @@ function toolbarWidgets(panel: NotebookPanel): Widget[] {
  * `insertItem`. Each entry presses the toolbar's own button, so it does
  * exactly what it does on desktop. Widgets that aren't buttons are left out.
  */
-export function notebookToolbarSection(panel: NotebookPanel): IMobileMenuSection | null {
+export function notebookToolbarSection(
+  panel: NotebookPanel,
+): IMobileMenuSection | null {
   const items: IMobileMenuItem[] = [];
   for (const w of toolbarWidgets(panel)) {
-    const name = w.node.dataset.jpItemName ?? '';
+    const name = w.node.dataset.jpItemName ?? "";
     if (
       !name ||
       NOTEBOOK_BUILTIN.has(name) ||
       w.isHidden ||
       w.node.hidden ||
-      w.hasClass('jp-Toolbar-spacer') ||
-      w.hasClass('jp-Toolbar-responsive-opener')
+      w.hasClass("jp-Toolbar-spacer") ||
+      w.hasClass("jp-Toolbar-responsive-opener")
     ) {
       continue;
     }
     // JupyterLab 4 toolbar buttons are <jp-button> elements; others may be
     // plain <button>s.
-    const button = w.node.matches('jp-button, button')
+    const button = w.node.matches("jp-button, button")
       ? w.node
-      : w.node.querySelector<HTMLElement>('jp-button, button');
+      : w.node.querySelector<HTMLElement>("jp-button, button");
     if (
       !button ||
       (button as HTMLButtonElement).disabled ||
-      button.getAttribute('aria-disabled') === 'true'
+      button.getAttribute("aria-disabled") === "true"
     ) {
       continue;
     }
-    const text = button.textContent?.trim() ?? '';
-    const tip = button.getAttribute('aria-label') || button.title || '';
-    const svg = button.querySelector('svg');
-    const pressed = button.getAttribute('aria-pressed');
+    const text = button.textContent?.trim() ?? "";
+    const tip = button.getAttribute("aria-label") || button.title || "";
+    const svg = button.querySelector("svg");
+    const pressed = button.getAttribute("aria-pressed");
     items.push({
       label: text || tip || name,
       detail: text && tip && tip !== text ? tip : undefined,
       icon: svg ? iconFromSvg(svg.outerHTML) : extensionIcon,
-      active: pressed === 'true' || button.classList.contains('lm-mod-toggled'),
-      action: () => press(button)
+      active: pressed === "true" || button.classList.contains("lm-mod-toggled"),
+      action: () => press(button),
     });
   }
-  return items.length ? { title: 'Toolbar', items } : null;
+  return items.length ? { title: "Toolbar", items } : null;
 }

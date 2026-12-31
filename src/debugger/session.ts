@@ -6,7 +6,7 @@
  *
  * States: off → starting → running ⇄ stopped → off.
  */
-import { cellPath } from './hash';
+import { cellPath } from "./hash";
 import {
   ICapabilities,
   IDebugInfo,
@@ -16,8 +16,8 @@ import {
   IResponse,
   IScope,
   IStackFrame,
-  IVariable
-} from './protocol';
+  IVariable,
+} from "./protocol";
 
 export interface ITransport {
   /** Send a DAP request; resolves with the response content. Rejects on
@@ -32,7 +32,7 @@ export interface ICellSource {
   code: string;
 }
 
-export type SessionState = 'off' | 'starting' | 'running' | 'stopped';
+export type SessionState = "off" | "starting" | "running" | "stopped";
 
 export interface IStop {
   threadId: number;
@@ -81,7 +81,7 @@ export class DebugSession {
   readonly continued = new Emitter<void>();
   readonly breakpointsChanged = new Emitter<string>();
 
-  private _state: SessionState = 'off';
+  private _state: SessionState = "off";
   private _info: IDebugInfo | null = null;
   private _caps: ICapabilities = {};
   private _unsubscribe: (() => void) | null = null;
@@ -99,7 +99,10 @@ export class DebugSession {
   /** Counts `stopped` events as they arrive (before their stackTrace). */
   private _stopEvents = 0;
 
-  constructor(private _transport: ITransport, private _opts: ISessionOptions) {}
+  constructor(
+    private _transport: ITransport,
+    private _opts: ISessionOptions,
+  ) {}
 
   get state(): SessionState {
     return this._state;
@@ -124,11 +127,14 @@ export class DebugSession {
   }
 
   get supportsInlineValues(): boolean {
-    return !!(this._caps.supportsInlineValues || this._info?.supportsInlineValues);
+    return !!(
+      this._caps.supportsInlineValues || this._info?.supportsInlineValues
+    );
   }
 
   get inlineValuesOptions(): { afterRun: boolean; atStop: boolean } {
-    const o = this._caps.inlineValuesOptions ?? this._info?.inlineValuesOptions ?? {};
+    const o =
+      this._caps.inlineValuesOptions ?? this._info?.inlineValuesOptions ?? {};
     return { afterRun: o.afterRun !== false, atStop: o.atStop !== false };
   }
 
@@ -144,16 +150,16 @@ export class DebugSession {
 
   /** Look at the kernel's debugger without starting it (debugInfo only). */
   async probe(): Promise<IDebugInfo | null> {
-    const r = await this._send('debugInfo', {});
+    const r = await this._send("debugInfo", {});
     return r.success ? (r.body as IDebugInfo) : null;
   }
 
   /** Start the kernel's debugger (once; a call while starting waits for it). */
   start(): Promise<boolean> {
-    if (this._state === 'starting' && this._starting) {
+    if (this._state === "starting" && this._starting) {
       return this._starting;
     }
-    if (this._state !== 'off') {
+    if (this._state !== "off") {
       return Promise.resolve(true);
     }
     const p = this._start().finally(() => {
@@ -170,18 +176,18 @@ export class DebugSession {
   /** Breakpoints changed while starting: send them once started (start's own
    * pass may already be past them). */
   private async _syncWhenStarted(cellId: string): Promise<void> {
-    if (this._state === 'starting' && this._starting) {
+    if (this._state === "starting" && this._starting) {
       await this._starting;
     }
-    if (this._state !== 'off' && this._state !== 'starting') {
+    if (this._state !== "off" && this._state !== "starting") {
       await this._sync(cellId);
     }
   }
 
   private async _start(): Promise<boolean> {
-    this._setState('starting');
-    this._unsubscribe = this._transport.onEvent(e => this._onEvent(e));
-    const info = await this._send('debugInfo', {});
+    this._setState("starting");
+    this._unsubscribe = this._transport.onEvent((e) => this._onEvent(e));
+    const info = await this._send("debugInfo", {});
     if (!info.success) {
       this._teardown();
       return false;
@@ -189,31 +195,31 @@ export class DebugSession {
     this._info = info.body as IDebugInfo;
     let initialized = false;
     if (!this._info.isStarted) {
-      const init = await this._send('initialize', {
-        clientID: this._opts.clientID ?? 'jupyterlab-mobile',
-        clientName: this._opts.clientName ?? 'JupyterLab mobile',
-        adapterID: this._opts.adapterID ?? 'python',
-        pathFormat: 'path',
+      const init = await this._send("initialize", {
+        clientID: this._opts.clientID ?? "jupyterlab-mobile",
+        clientName: this._opts.clientName ?? "JupyterLab mobile",
+        adapterID: this._opts.adapterID ?? "python",
+        pathFormat: "path",
         linesStartAt1: true,
         columnsStartAt1: true,
         supportsVariableType: true,
         supportsVariablePaging: true,
         supportsRunInTerminalRequest: false,
-        locale: 'en-us'
+        locale: "en-us",
       });
       if (!init.success) {
         this._teardown();
         return false;
       }
       this._caps = (init.body as ICapabilities) ?? {};
-      const attach = await this._send('attach', {});
+      const attach = await this._send("attach", {});
       if (!attach.success) {
         this._teardown();
         return false;
       }
       initialized = true;
       // Paths may change once started (debugInfo before attach can lack them).
-      const again = await this._send('debugInfo', {});
+      const again = await this._send("debugInfo", {});
       if (again.success) {
         this._info = again.body as IDebugInfo;
       }
@@ -221,20 +227,23 @@ export class DebugSession {
     this._restoreFromInfo();
     const filters = this._opts.exceptionFilters?.() ?? [];
     if (filters.length) {
-      await this._send('setExceptionBreakpoints', { filters });
+      await this._send("setExceptionBreakpoints", { filters });
     }
-    for (const id of new Set([...this._breakpoints.keys(), ...this._oneOff.keys()])) {
+    for (const id of new Set([
+      ...this._breakpoints.keys(),
+      ...this._oneOff.keys(),
+    ])) {
       await this._sync(id);
     }
     if (initialized) {
-      await this._send('configurationDone', {});
+      await this._send("configurationDone", {});
     }
-    if ((this._state as SessionState) === 'starting') {
-      this._setState('running');
+    if ((this._state as SessionState) === "starting") {
+      this._setState("running");
     }
     const stoppedThreads = this._info.stoppedThreads ?? [];
     if (stoppedThreads.length && !this._stop) {
-      await this._enterStop(stoppedThreads[0], 'breakpoint');
+      await this._enterStop(stoppedThreads[0], "breakpoint");
     }
     return true;
   }
@@ -242,11 +251,14 @@ export class DebugSession {
   /** Turn the debugger off in the kernel (it drops its breakpoints too);
    * this client keeps them for the next start. */
   async stopSession(): Promise<void> {
-    if (this._state === 'off') {
+    if (this._state === "off") {
       return;
     }
     // terminateDebuggee: false, or debugpy ends the kernel process.
-    await this._send('disconnect', { restart: false, terminateDebuggee: false });
+    await this._send("disconnect", {
+      restart: false,
+      terminateDebuggee: false,
+    });
     this._teardown();
   }
 
@@ -267,7 +279,7 @@ export class DebugSession {
     const wasStopped = this._stop !== null;
     this._stop = null;
     this._stopGeneration++;
-    this._setState('off');
+    this._setState("off");
     if (wasStopped) {
       this.continued.emit();
     }
@@ -285,7 +297,9 @@ export class DebugSession {
     this._foreignBreakpoints = false;
     for (const entry of this._info?.breakpoints ?? []) {
       const id = this.cellForPath(entry.source);
-      const lines = (entry.breakpoints ?? []).map(b => b.line).filter(n => n > 0);
+      const lines = (entry.breakpoints ?? [])
+        .map((b) => b.line)
+        .filter((n) => n > 0);
       if (!id) {
         if (lines.length) {
           this._foreignBreakpoints = true;
@@ -294,7 +308,10 @@ export class DebugSession {
       }
       this._setPaths.set(id, entry.source);
       if (!this._breakpoints.has(id) && lines.length) {
-        this._breakpoints.set(id, [...new Set(lines)].sort((a, b) => a - b));
+        this._breakpoints.set(
+          id,
+          [...new Set(lines)].sort((a, b) => a - b),
+        );
         this.breakpointsChanged.emit(id);
       }
     }
@@ -315,7 +332,12 @@ export class DebugSession {
   /** Remove the one-off stops (after the stop), or only one cell's (when
    * that cell ended: another cell's stop, asked for meanwhile, stays). */
   async clearOneOff(cellId?: string): Promise<void> {
-    const ids = cellId === undefined ? [...this._oneOff.keys()] : this._oneOff.has(cellId) ? [cellId] : [];
+    const ids =
+      cellId === undefined
+        ? [...this._oneOff.keys()]
+        : this._oneOff.has(cellId)
+          ? [cellId]
+          : [];
     for (const id of ids) {
       this._oneOff.delete(id);
     }
@@ -326,7 +348,7 @@ export class DebugSession {
 
   /** Any breakpoint of the user's (in any cell). */
   get hasBreakpoints(): boolean {
-    return [...this._breakpoints.values()].some(l => l.length > 0);
+    return [...this._breakpoints.values()].some((l) => l.length > 0);
   }
 
   get hasOneOff(): boolean {
@@ -335,14 +357,16 @@ export class DebugSession {
 
   /** Set a cell's breakpoints (1-based lines); sent if the session is on. */
   async setBreakpoints(cellId: string, lines: number[]): Promise<void> {
-    const clean = [...new Set(lines.filter(n => n > 0))].sort((a, b) => a - b);
+    const clean = [...new Set(lines.filter((n) => n > 0))].sort(
+      (a, b) => a - b,
+    );
     if (clean.length) {
       this._breakpoints.set(cellId, clean);
     } else {
       this._breakpoints.delete(cellId);
     }
     this.breakpointsChanged.emit(cellId);
-    if (this._state !== 'off') {
+    if (this._state !== "off") {
       await this._syncWhenStarted(cellId);
     }
   }
@@ -351,14 +375,14 @@ export class DebugSession {
     const lines = this.breakpoints(cellId);
     await this.setBreakpoints(
       cellId,
-      lines.includes(line) ? lines.filter(n => n !== line) : [...lines, line]
+      lines.includes(line) ? lines.filter((n) => n !== line) : [...lines, line],
     );
   }
 
   /** The cell's code changed (its path too): re-send its breakpoints. */
   async sourceChanged(cellId: string): Promise<void> {
     this._pathOf.delete(cellId);
-    if (this._state === 'running' || this._state === 'stopped') {
+    if (this._state === "running" || this._state === "stopped") {
       if (this._breakpoints.has(cellId) || this._setPaths.has(cellId)) {
         await this._sync(cellId);
       }
@@ -368,7 +392,9 @@ export class DebugSession {
   /** The cell's code was edited: its breakpoints (moved with the edit)
    * and code are sent again under the new path. */
   async updateCell(cellId: string, lines: number[]): Promise<void> {
-    const clean = [...new Set(lines.filter(n => n > 0))].sort((a, b) => a - b);
+    const clean = [...new Set(lines.filter((n) => n > 0))].sort(
+      (a, b) => a - b,
+    );
     const before = this.breakpoints(cellId);
     if (clean.length) {
       this._breakpoints.set(cellId, clean);
@@ -387,27 +413,28 @@ export class DebugSession {
     const old = this._setPaths.get(cellId);
     this._setPaths.delete(cellId);
     this._pathOf.delete(cellId);
-    if (old && this._state !== 'off') {
-      await this._send('setBreakpoints', {
+    if (old && this._state !== "off") {
+      await this._send("setBreakpoints", {
         source: { path: old },
         breakpoints: [],
-        sourceModified: false
+        sourceModified: false,
       });
     }
   }
 
   private async _sync(cellId: string): Promise<void> {
-    const cell = this._opts.cells().find(c => c.id === cellId);
+    const cell = this._opts.cells().find((c) => c.id === cellId);
     const own = this._breakpoints.get(cellId) ?? [];
     const once = this._oneOff.get(cellId);
-    const lines = once && !own.includes(once) ? [...own, once].sort((a, b) => a - b) : own;
+    const lines =
+      once && !own.includes(once) ? [...own, once].sort((a, b) => a - b) : own;
     const old = this._setPaths.get(cellId);
     if (!cell) {
       return;
     }
     let path = this._pathOf.get(cellId);
     if (!path) {
-      const dump = await this._send('dumpCell', { code: cell.code });
+      const dump = await this._send("dumpCell", { code: cell.code });
       if (!dump.success || !dump.body?.sourcePath) {
         return;
       }
@@ -416,16 +443,16 @@ export class DebugSession {
       this._cellAt.set(path, cellId);
     }
     if (old && old !== path) {
-      await this._send('setBreakpoints', {
+      await this._send("setBreakpoints", {
         source: { path: old },
         breakpoints: [],
-        sourceModified: false
+        sourceModified: false,
       });
     }
-    await this._send('setBreakpoints', {
+    await this._send("setBreakpoints", {
       source: { path },
-      breakpoints: lines.map(line => ({ line })),
-      sourceModified: false
+      breakpoints: lines.map((line) => ({ line })),
+      sourceModified: false,
     });
     if (lines.length) {
       this._setPaths.set(cellId, path);
@@ -442,7 +469,7 @@ export class DebugSession {
       return null;
     }
     const known = this._cellAt.get(path);
-    if (known && this._opts.cells().some(c => c.id === known)) {
+    if (known && this._opts.cells().some((c) => c.id === known)) {
       return known;
     }
     if (!this._info) {
@@ -464,15 +491,15 @@ export class DebugSession {
 
   private _onEvent(e: IEvent): void {
     switch (e.event) {
-      case 'stopped':
+      case "stopped":
         this._stopEvents++;
-        void this._enterStop(e.body?.threadId ?? 1, e.body?.reason ?? 'pause');
+        void this._enterStop(e.body?.threadId ?? 1, e.body?.reason ?? "pause");
         break;
-      case 'continued':
+      case "continued":
         this._leaveStop();
         break;
-      case 'terminated':
-      case 'exited':
+      case "terminated":
+      case "exited":
         this._teardown();
         break;
       default:
@@ -483,23 +510,37 @@ export class DebugSession {
   private async _enterStop(threadId: number, reason: string): Promise<void> {
     const generation = ++this._stopGeneration;
     this._cache.clear();
-    const st = await this._send('stackTrace', { threadId, startFrame: 0, levels: STACK_LEVELS });
-    if (generation !== this._stopGeneration || (this._state as SessionState) === 'off') {
+    const st = await this._send("stackTrace", {
+      threadId,
+      startFrame: 0,
+      levels: STACK_LEVELS,
+    });
+    if (
+      generation !== this._stopGeneration ||
+      (this._state as SessionState) === "off"
+    ) {
       return;
     }
-    const frames: IStackFrame[] = st.success ? st.body?.stackFrames ?? [] : [];
+    const frames: IStackFrame[] = st.success
+      ? (st.body?.stackFrames ?? [])
+      : [];
     let description: string | undefined;
-    if (reason === 'exception') {
-      const ex = await this._send('exceptionInfo', { threadId });
+    if (reason === "exception") {
+      const ex = await this._send("exceptionInfo", { threadId });
       if (ex.success) {
-        description = [ex.body?.exceptionId, ex.body?.description].filter(Boolean).join(': ');
+        description = [ex.body?.exceptionId, ex.body?.description]
+          .filter(Boolean)
+          .join(": ");
       }
     }
-    if (generation !== this._stopGeneration || (this._state as SessionState) === 'off') {
+    if (
+      generation !== this._stopGeneration ||
+      (this._state as SessionState) === "off"
+    ) {
       return;
     }
     this._stop = { threadId, reason, frames, description };
-    this._setState('stopped');
+    this._setState("stopped");
     this.stopped.emit(this._stop);
   }
 
@@ -508,15 +549,17 @@ export class DebugSession {
     this._cache.clear();
     const was = this._stop !== null;
     this._stop = null;
-    if (this._state === 'stopped') {
-      this._setState('running');
+    if (this._state === "stopped") {
+      this._setState("running");
     }
     if (was) {
       this.continued.emit();
     }
   }
 
-  async step(kind: 'continue' | 'next' | 'stepIn' | 'stepOut'): Promise<boolean> {
+  async step(
+    kind: "continue" | "next" | "stepIn" | "stepOut",
+  ): Promise<boolean> {
     const stop = this._stop;
     if (!stop) {
       return false;
@@ -535,8 +578,8 @@ export class DebugSession {
 
   scopes(frameId: number): Promise<IScope[]> {
     return this._cached(`s${frameId}`, async () => {
-      const r = await this._send('scopes', { frameId });
-      return r.success ? (r.body?.scopes as IScope[]) ?? [] : [];
+      const r = await this._send("scopes", { frameId });
+      return r.success ? ((r.body?.scopes as IScope[]) ?? []) : [];
     });
   }
 
@@ -546,20 +589,33 @@ export class DebugSession {
    * page only variables whose indexedVariables/namedVariables say they
    * are large.
    */
-  variables(variablesReference: number, start?: number, count?: number): Promise<IVariable[]> {
+  variables(
+    variablesReference: number,
+    start?: number,
+    count?: number,
+  ): Promise<IVariable[]> {
     const paged = start !== undefined && count !== undefined;
-    return this._cached(`v${variablesReference}:${paged ? `${start}:${count}` : 'all'}`, async () => {
-      const r = await this._send(
-        'variables',
-        paged ? { variablesReference, start, count } : { variablesReference }
-      );
-      return r.success ? (r.body?.variables as IVariable[]) ?? [] : [];
-    });
+    return this._cached(
+      `v${variablesReference}:${paged ? `${start}:${count}` : "all"}`,
+      async () => {
+        const r = await this._send(
+          "variables",
+          paged ? { variablesReference, start, count } : { variablesReference },
+        );
+        return r.success ? ((r.body?.variables as IVariable[]) ?? []) : [];
+      },
+    );
   }
 
-  async richInspect(variableName: string, frameId?: number): Promise<any | null> {
-    const r = await this._send('richInspectVariables', { variableName, frameId });
-    return r.success ? r.body ?? null : null;
+  async richInspect(
+    variableName: string,
+    frameId?: number,
+  ): Promise<any | null> {
+    const r = await this._send("richInspectVariables", {
+      variableName,
+      frameId,
+    });
+    return r.success ? (r.body ?? null) : null;
   }
 
   /**
@@ -570,29 +626,45 @@ export class DebugSession {
   async completions(
     frameId: number,
     text: string,
-    column: number
-  ): Promise<{ label: string; text?: string; type?: string; start?: number; length?: number }[]> {
-    if (this._state !== 'stopped') {
+    column: number,
+  ): Promise<
+    {
+      label: string;
+      text?: string;
+      type?: string;
+      start?: number;
+      length?: number;
+    }[]
+  > {
+    if (this._state !== "stopped") {
       return [];
     }
-    const r = await this._send('completions', { frameId, text, column, line: 1 });
+    const r = await this._send("completions", {
+      frameId,
+      text,
+      column,
+      line: 1,
+    });
     return r.success ? (r.body?.targets ?? []) : [];
   }
 
   async evaluate(expression: string, frameId?: number): Promise<IResponse> {
-    return this._send('evaluate', { expression, frameId, context: 'hover' });
+    return this._send("evaluate", { expression, frameId, context: "hover" });
   }
 
   /** inlineValues (section 4), or null when not supported or failed.
    * `withoutSession`: the kernel announced values without a debug session. */
   async inlineValues(
     args: IInlineValuesArguments,
-    withoutSession = false
+    withoutSession = false,
   ): Promise<IInlineValuesBody | null> {
-    if (!withoutSession && (this._state === 'off' || !this.supportsInlineValues)) {
+    if (
+      !withoutSession &&
+      (this._state === "off" || !this.supportsInlineValues)
+    ) {
       return null;
     }
-    const r = await this._send('inlineValues', args);
+    const r = await this._send("inlineValues", args);
     if (!r.success || !Array.isArray(r.body?.values)) {
       return null;
     }
@@ -616,7 +688,11 @@ export class DebugSession {
   private _send(command: string, args: any): Promise<IResponse> {
     const run = async (): Promise<IResponse> => {
       try {
-        return await this._transport.request(command, args, this._opts.timeout ?? 10000);
+        return await this._transport.request(
+          command,
+          args,
+          this._opts.timeout ?? 10000,
+        );
       } catch (e: any) {
         return { success: false, message: String(e?.message ?? e) };
       }

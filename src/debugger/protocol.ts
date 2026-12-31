@@ -7,14 +7,14 @@
  */
 
 export interface IRequest {
-  type: 'request';
+  type: "request";
   seq: number;
   command: string;
   arguments?: any;
 }
 
 export interface IResponse<B = any> {
-  type?: 'response';
+  type?: "response";
   request_seq?: number;
   success: boolean;
   command?: string;
@@ -23,7 +23,7 @@ export interface IResponse<B = any> {
 }
 
 export interface IEvent<B = any> {
-  type?: 'event';
+  type?: "event";
   seq?: number;
   event: string;
   body?: B;
@@ -66,13 +66,15 @@ export interface IInlineValuesOptions {
 }
 
 /** Capabilities from `initialize` (DAP) plus inlineValues (section 4.1). */
-export type StepKind = 'next' | 'stepIn' | 'stepOut';
+export type StepKind = "next" | "stepIn" | "stepOut";
 
 /** The steps a kernel offers (all, unless it lists them). */
 export function supportedSteps(caps: ICapabilities | undefined): Set<StepKind> {
-  const all: StepKind[] = ['next', 'stepIn', 'stepOut'];
-  const listed = Array.isArray(caps?.supportedSteps) ? caps!.supportedSteps.filter(k => all.includes(k)) : all;
-  return new Set<StepKind>(listed.length ? ['next', ...listed] : all);
+  const all: StepKind[] = ["next", "stepIn", "stepOut"];
+  const listed = Array.isArray(caps?.supportedSteps)
+    ? caps!.supportedSteps.filter((k) => all.includes(k))
+    : all;
+  return new Set<StepKind>(listed.length ? ["next", ...listed] : all);
 }
 
 export interface ICapabilities {
@@ -85,7 +87,11 @@ export interface ICapabilities {
    * whole items with no calls to go into (quiri) can say `["next"]`.
    */
   supportedSteps?: StepKind[];
-  exceptionBreakpointFilters?: { filter: string; label: string; default?: boolean }[];
+  exceptionBreakpointFilters?: {
+    filter: string;
+    label: string;
+    default?: boolean;
+  }[];
   [key: string]: unknown;
 }
 
@@ -132,12 +138,16 @@ export interface IInlineValuesBody {
 }
 
 /** What a kernel_info_reply says about debugging and inline values. */
-export function kernelSupport(info: any): { debugger: boolean; inlineValues: boolean } {
+export function kernelSupport(info: any): {
+  debugger: boolean;
+  inlineValues: boolean;
+} {
   const features: unknown[] = Array.isArray(info?.supported_features)
     ? info.supported_features
     : [];
   return {
-    debugger: info?.debugger === true || features.includes('debugger'),
-    inlineValues: info?.inline_values === true || features.includes('inline_values')
+    debugger: info?.debugger === true || features.includes("debugger"),
+    inlineValues:
+      info?.inline_values === true || features.includes("inline_values"),
   };
 }

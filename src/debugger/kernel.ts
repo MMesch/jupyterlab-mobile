@@ -1,7 +1,7 @@
-import { Kernel, KernelMessage } from '@jupyterlab/services';
+import { Kernel, KernelMessage } from "@jupyterlab/services";
 
-import { IEvent, IResponse } from './protocol';
-import { ITransport } from './session';
+import { IEvent, IResponse } from "./protocol";
+import { ITransport } from "./session";
 
 /**
  * The debug session's transport: DAP requests as debug_request on the
@@ -17,14 +17,14 @@ export class KernelTransport implements ITransport {
   request(command: string, args: any, timeoutMs: number): Promise<IResponse> {
     const kernel = this.kernel;
     if (kernel.isDisposed) {
-      return Promise.reject(new Error('kernel disposed'));
+      return Promise.reject(new Error("kernel disposed"));
     }
     const content = {
-      type: 'request',
+      type: "request",
       seq: ++this._seq,
       command,
-      arguments: args
-    } as KernelMessage.IDebugRequestMsg['content'];
+      arguments: args,
+    } as KernelMessage.IDebugRequestMsg["content"];
     const future = kernel.requestDebug(content, true);
     let timer = 0;
     const timeout = new Promise<never>((_, reject) => {
@@ -38,8 +38,8 @@ export class KernelTransport implements ITransport {
       }, timeoutMs);
     });
     return Promise.race([
-      future.done.then(reply => reply.content as unknown as IResponse),
-      timeout
+      future.done.then((reply) => reply.content as unknown as IResponse),
+      timeout,
     ]).finally(() => window.clearTimeout(timer));
   }
 
@@ -57,7 +57,7 @@ export class KernelTransport implements ITransport {
   }
 
   private _onIOPub(_: unknown, msg: KernelMessage.IIOPubMessage): void {
-    if (msg.header.msg_type !== 'debug_event') {
+    if (msg.header.msg_type !== "debug_event") {
       return;
     }
     const event = msg.content as unknown as IEvent;

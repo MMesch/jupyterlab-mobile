@@ -1,17 +1,24 @@
-import { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application';
-import { INotebookTracker, NotebookActions, NotebookPanel } from '@jupyterlab/notebook';
-import { ISettingRegistry } from '@jupyterlab/settingregistry';
-import { ICompletionProviderManager } from '@jupyterlab/completer';
-import { PausedFrameCompletions } from './completion';
+import {
+  JupyterFrontEnd,
+  JupyterFrontEndPlugin,
+} from "@jupyterlab/application";
+import {
+  INotebookTracker,
+  NotebookActions,
+  NotebookPanel,
+} from "@jupyterlab/notebook";
+import { ISettingRegistry } from "@jupyterlab/settingregistry";
+import { ICompletionProviderManager } from "@jupyterlab/completer";
+import { PausedFrameCompletions } from "./completion";
 import {
   bugIcon,
   listIcon,
   runIcon,
   stepIntoIcon,
-  stepOutIcon
-} from '@jupyterlab/ui-components';
-import { Signal } from '@lumino/signaling';
-import { Widget } from '@lumino/widgets';
+  stepOutIcon,
+} from "@jupyterlab/ui-components";
+import { Signal } from "@lumino/signaling";
+import { Widget } from "@lumino/widgets";
 
 import {
   IMobileAction,
@@ -19,9 +26,9 @@ import {
   IMobileDebuggerStop,
   IMobileInlineValue,
   IMobileLayout,
-  MobileDebuggerState
-} from '../tokens';
-import { IDebuggerSettings, NotebookDebugger } from './controller';
+  MobileDebuggerState,
+} from "../tokens";
+import { IDebuggerSettings, NotebookDebugger } from "./controller";
 
 const DEFAULTS: IDebuggerSettings & { enabled: boolean } = {
   enabled: true,
@@ -31,26 +38,34 @@ const DEFAULTS: IDebuggerSettings & { enabled: boolean } = {
   stepOutOfLibraries: true,
   stopOnErrors: false,
   maxTextLength: 40,
-  requestTimeout: 10000
+  requestTimeout: 10000,
 };
 
 export const CMD = {
-  continue: 'mobile-debugger:continue',
-  next: 'mobile-debugger:next',
-  stepIn: 'mobile-debugger:step-in',
-  stepOut: 'mobile-debugger:step-out',
-  variables: 'mobile-debugger:variables',
-  stepCell: 'mobile-debugger:step-cell'
+  continue: "mobile-debugger:continue",
+  next: "mobile-debugger:next",
+  stepIn: "mobile-debugger:step-in",
+  stepOut: "mobile-debugger:step-out",
+  variables: "mobile-debugger:variables",
+  stepCell: "mobile-debugger:step-cell",
 };
 
 class MobileDebugger implements IMobileDebugger {
-  readonly stateChanged: Signal<IMobileDebugger, { panel: any; state: MobileDebuggerState }> =
-    new Signal(this);
-  readonly stopped: Signal<IMobileDebugger, { panel: any; stop: IMobileDebuggerStop }> =
-    new Signal(this);
-  readonly continued: Signal<IMobileDebugger, { panel: any }> = new Signal(this);
-  readonly showsValuesChanged: Signal<IMobileDebugger, { panel: any; shows: boolean }> =
-    new Signal(this);
+  readonly stateChanged: Signal<
+    IMobileDebugger,
+    { panel: any; state: MobileDebuggerState }
+  > = new Signal(this);
+  readonly stopped: Signal<
+    IMobileDebugger,
+    { panel: any; stop: IMobileDebuggerStop }
+  > = new Signal(this);
+  readonly continued: Signal<IMobileDebugger, { panel: any }> = new Signal(
+    this,
+  );
+  readonly showsValuesChanged: Signal<
+    IMobileDebugger,
+    { panel: any; shows: boolean }
+  > = new Signal(this);
   private _shows = new WeakMap<NotebookPanel, boolean>();
   readonly controllers = new Map<NotebookPanel, NotebookDebugger>();
   private _lastState = new WeakMap<NotebookPanel, MobileDebuggerState>();
@@ -65,23 +80,27 @@ class MobileDebugger implements IMobileDebugger {
       c = new NotebookDebugger(panel, {
         layout: this._layout,
         settings: () => this.settings,
-        changed: ctl => this._changed(ctl),
+        changed: (ctl) => this._changed(ctl),
         stopped: (ctl, stop) => this.stopped.emit({ panel: ctl.panel, stop }),
-        continued: ctl => this.continued.emit({ panel: ctl.panel }),
-        confirm: (title, detail, ok) => this._confirm(title, detail, ok)
+        continued: (ctl) => this.continued.emit({ panel: ctl.panel }),
+        confirm: (title, detail, ok) => this._confirm(title, detail, ok),
       });
       this.controllers.set(panel, c);
       panel.disposed.connect(() => this.controllers.delete(panel));
       void c.refreshSupport();
-      panel.content.outerNode.addEventListener('scroll', () => c?.checkPending(), {
-        passive: true
-      });
+      panel.content.outerNode.addEventListener(
+        "scroll",
+        () => c?.checkPending(),
+        {
+          passive: true,
+        },
+      );
     }
     return c;
   }
 
   state(panel: any): MobileDebuggerState {
-    return this.controllers.get(panel)?.state ?? 'off';
+    return this.controllers.get(panel)?.state ?? "off";
   }
 
   showsValues(panel: any): boolean {
@@ -99,8 +118,9 @@ class MobileDebugger implements IMobileDebugger {
   }
 
   private _markPanel(ctl: NotebookDebugger): void {
-    const on = !!ctl.support?.debugger && this.settings.enabled && this._layout.isActive;
-    ctl.panel.toggleClass('jpm-mod-can-step', on);
+    const on =
+      !!ctl.support?.debugger && this.settings.enabled && this._layout.isActive;
+    ctl.panel.toggleClass("jpm-mod-can-step", on);
   }
 
   /** Emit showsValuesChanged where the answer changed (and take values away
@@ -109,7 +129,7 @@ class MobileDebugger implements IMobileDebugger {
     for (const c of this.controllers.values()) {
       const shows = c.showsValues();
       // For CSS: a kernel's own extension can hide its hints under this.
-      c.panel.toggleClass('jpm-mod-values', shows);
+      c.panel.toggleClass("jpm-mod-values", shows);
       if ((this._shows.get(c.panel) ?? false) !== shows) {
         this._shows.set(c.panel, shows);
         if (!shows) {
@@ -120,7 +140,10 @@ class MobileDebugger implements IMobileDebugger {
     }
   }
 
-  async inlineValues(panel: any, cell: any): Promise<IMobileInlineValue[] | null> {
+  async inlineValues(
+    panel: any,
+    cell: any,
+  ): Promise<IMobileInlineValue[] | null> {
     const c = panel instanceof NotebookPanel ? this.get(panel) : null;
     return c ? c.valuesFor(cell) : null;
   }
@@ -136,8 +159,12 @@ class MobileDebugger implements IMobileDebugger {
     this._layout.refresh();
   }
 
-  private _confirm(title: string, detail: string, ok: string): Promise<boolean> {
-    return new Promise(resolve => {
+  private _confirm(
+    title: string,
+    detail: string,
+    ok: string,
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
       let answered = false;
       const answer = (v: boolean) => {
         if (!answered) {
@@ -149,13 +176,13 @@ class MobileDebugger implements IMobileDebugger {
         {
           items: [
             { label: ok, detail, icon: bugIcon, action: () => answer(true) },
-            { label: 'Cancel', action: () => answer(false) }
-          ]
-        }
+            { label: "Cancel", action: () => answer(false) },
+          ],
+        },
       ]);
       // A sheet closed without a choice counts as Cancel.
       const check = window.setInterval(() => {
-        if (!document.querySelector('.jpm-sheet')) {
+        if (!document.querySelector(".jpm-sheet")) {
           window.clearInterval(check);
           window.setTimeout(() => answer(false), 0);
         }
@@ -176,8 +203,9 @@ class MobileDebugger implements IMobileDebugger {
 }
 
 export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
-  id: 'jupyterlab-mobile:debugger',
-  description: 'A touch-friendly debugger for notebooks, while the mobile layout is active.',
+  id: "jupyterlab-mobile:debugger",
+  description:
+    "A touch-friendly debugger for notebooks, while the mobile layout is active.",
   autoStart: true,
   requires: [IMobileLayout, INotebookTracker],
   optional: [ISettingRegistry, ICompletionProviderManager],
@@ -187,19 +215,19 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
     layout: IMobileLayout,
     tracker: INotebookTracker,
     registry: ISettingRegistry | null,
-    completions: ICompletionProviderManager | null
+    completions: ICompletionProviderManager | null,
   ): IMobileDebugger => {
     const dbg = new MobileDebugger(layout);
     const current = (): NotebookDebugger | null => {
       const w = tracker.currentWidget;
       return w && layout.isActive ? dbg.get(w) : null;
     };
-    tracker.forEach(panel => dbg.get(panel));
+    tracker.forEach((panel) => dbg.get(panel));
 
     if (registry) {
       void registry
         .load(debuggerPlugin.id)
-        .then(s => {
+        .then((s) => {
           const apply = () => {
             dbg.settings = { ...DEFAULTS, ...(s.composite as any) };
             dbg.checkShows();
@@ -214,29 +242,37 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
     // Tab completion from the paused frame (the kernel is busy running the
     // paused cell and can't answer its usual completion requests).
     completions?.registerProvider(
-      new PausedFrameCompletions(panel => dbg.controllers.get(panel) ?? null)
+      new PausedFrameCompletions((panel) => dbg.controllers.get(panel) ?? null),
     );
 
     const { commands } = app;
-    const stepCmd = (id: string, kind: 'continue' | 'next' | 'stepIn' | 'stepOut', label: string) =>
+    const stepCmd = (
+      id: string,
+      kind: "continue" | "next" | "stepIn" | "stepOut",
+      label: string,
+    ) =>
       commands.addCommand(id, {
         label,
-        isEnabled: () => current()?.state === 'stopped',
-        execute: () => current()?.step(kind)
+        isEnabled: () => current()?.state === "stopped",
+        execute: () => current()?.step(kind),
       });
-    stepCmd(CMD.continue, 'continue', 'Continue');
-    stepCmd(CMD.next, 'next', 'Next line');
-    stepCmd(CMD.stepIn, 'stepIn', 'Step in');
-    stepCmd(CMD.stepOut, 'stepOut', 'Step out');
+    stepCmd(CMD.continue, "continue", "Continue");
+    stepCmd(CMD.next, "next", "Next line");
+    stepCmd(CMD.stepIn, "stepIn", "Step in");
+    stepCmd(CMD.stepOut, "stepOut", "Step out");
     commands.addCommand(CMD.stepCell, {
-      label: 'Step through this cell',
-      caption: 'Run the active cell, stopping on its first line; paused in it: the next line',
+      label: "Step through this cell",
+      caption:
+        "Run the active cell, stopping on its first line; paused in it: the next line",
       isEnabled: () => !!current()?.support?.debugger,
-      execute: async args => {
+      execute: async (args) => {
         // The notebook whose ▶ was tapped (args.panel: its widget id); the
         // tracker's current notebook otherwise.
-        const id = typeof args.panel === 'string' ? args.panel : '';
-        const c = (id && [...dbg.controllers.values()].find(x => x.panel.id === id)) || current();
+        const id = typeof args.panel === "string" ? args.panel : "";
+        const c =
+          (id &&
+            [...dbg.controllers.values()].find((x) => x.panel.id === id)) ||
+          current();
         const panel = c?.panel;
         const cell = panel?.content.activeCell;
         if (!c || !panel || !cell) {
@@ -245,7 +281,7 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         // Paused in this cell: its |▶ is the step (Next), so there is one
         // button to keep tapping and none in the bar.
         if (c.pausedCellId === cell.model.id) {
-          await c.step(c.outside ? 'stepOut' : 'next');
+          await c.step(c.outside ? "stepOut" : "next");
           return true;
         }
         if (await c.prepareStep(cell)) {
@@ -253,17 +289,21 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
           return true;
         }
         return false;
-      }
+      },
     });
     commands.addCommand(CMD.variables, {
-      label: 'Variables',
-      execute: () => current()?.drawer?.toggle()
+      label: "Variables",
+      execute: () => current()?.drawer?.toggle(),
     });
 
     layout.addActionProvider({
       rank: 100,
       actions: (w: Widget): IMobileAction[] => {
-        if (!(w instanceof NotebookPanel) || !dbg.settings.enabled || !layout.isActive) {
+        if (
+          !(w instanceof NotebookPanel) ||
+          !dbg.settings.enabled ||
+          !layout.isActive
+        ) {
           return [];
         }
         const c = dbg.get(w);
@@ -278,7 +318,7 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
           return null;
         }
         const c = dbg.controllers.get(w);
-        if (!c || c.state !== 'stopped') {
+        if (!c || c.state !== "stopped") {
           return null;
         }
         // The step controls are on the paused cell, beside its ▶ (Next), and
@@ -288,22 +328,45 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
           return null;
         }
         const vars: IMobileAction = {
-          id: 'dbg-vars',
-          label: 'Variables',
+          id: "dbg-vars",
+          label: "Variables",
           icon: listIcon,
-          caption: 'All variables (the whole namespace)',
+          caption: "All variables (the whole namespace)",
           isToggled: () => !!c.drawer?.isOpen,
-          execute: () => c.drawer?.toggle()
+          execute: () => c.drawer?.toggle(),
         };
         // No cell to put them on (stopped outside, called from no cell).
         const steps = c.steps;
         return [
-          ...(steps.has('stepIn') ? [{ id: 'dbg-in', label: 'Into', icon: stepIntoIcon, caption: 'Step into the call on this line', execute: () => void c.step('stepIn') }] : []),
-          { id: 'dbg-out', label: 'Out', icon: stepOutIcon, caption: 'Run to the end of this function', primary: true, execute: () => void c.step('stepOut') },
-          { id: 'dbg-continue', label: 'Continue', icon: runIcon, caption: 'Run on to the end or the next breakpoint', execute: () => void c.step('continue') },
-          vars
+          ...(steps.has("stepIn")
+            ? [
+                {
+                  id: "dbg-in",
+                  label: "Into",
+                  icon: stepIntoIcon,
+                  caption: "Step into the call on this line",
+                  execute: () => void c.step("stepIn"),
+                },
+              ]
+            : []),
+          {
+            id: "dbg-out",
+            label: "Out",
+            icon: stepOutIcon,
+            caption: "Run to the end of this function",
+            primary: true,
+            execute: () => void c.step("stepOut"),
+          },
+          {
+            id: "dbg-continue",
+            label: "Continue",
+            icon: runIcon,
+            caption: "Run on to the end or the next breakpoint",
+            execute: () => void c.step("continue"),
+          },
+          vars,
         ];
-      }
+      },
     });
 
     // JupyterLab's own debugger opens its sidebar when it sees the kernel's
@@ -314,9 +377,9 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
       if (!layout.isActive || shell.rightCollapsed) {
         return;
       }
-      const ours = [...dbg.controllers.values()].some(c => c.enabled);
-      const builtin = [...(shell.widgets?.('right') ?? [])].some(
-        (w: Widget) => w.id === 'jp-debugger-sidebar' && w.isVisible
+      const ours = [...dbg.controllers.values()].some((c) => c.enabled);
+      const builtin = [...(shell.widgets?.("right") ?? [])].some(
+        (w: Widget) => w.id === "jp-debugger-sidebar" && w.isVisible,
       );
       if (ours && builtin) {
         shell.collapseRight();
@@ -349,5 +412,5 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
     });
 
     return dbg;
-  }
+  },
 };

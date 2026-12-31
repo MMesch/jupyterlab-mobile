@@ -1,7 +1,7 @@
-import { ILabShell } from '@jupyterlab/application';
-import { IStateDB } from '@jupyterlab/statedb';
-import { ISignal, Signal } from '@lumino/signaling';
-import { Widget } from '@lumino/widgets';
+import { ILabShell } from "@jupyterlab/application";
+import { IStateDB } from "@jupyterlab/statedb";
+import { ISignal, Signal } from "@lumino/signaling";
+import { Widget } from "@lumino/widgets";
 
 /**
  * What the mobile core needs from a Jupyter frontend's shell. JupyterLab is
@@ -46,10 +46,10 @@ export interface IShellAdapter {
 }
 
 /** Desktop layout saved in the workspace while the mobile layout is on. */
-const STATE_KEY = 'jupyterlab-mobile:desktop-layout';
+const STATE_KEY = "jupyterlab-mobile:desktop-layout";
 
 interface IDesktopLayout {
-  mode: 'single-document' | 'multiple-document';
+  mode: "single-document" | "multiple-document";
   top: boolean;
   leftBar: boolean;
   rightBar: boolean;
@@ -66,11 +66,11 @@ export class LabShellAdapter implements IShellAdapter {
 
   constructor(
     private _shell: ILabShell,
-    private _state: IStateDB
+    private _state: IStateDB,
   ) {
     _shell.currentChanged.connect(() => this._currentChanged.emit());
     _shell.activeChanged.connect((_, args) =>
-      this._activeChanged.emit(args.newValue)
+      this._activeChanged.emit(args.newValue),
     );
     _shell.layoutModified.connect(() => this._layoutChanged.emit());
     this.addFocusTracker((_shell as any)._tracker);
@@ -99,7 +99,7 @@ export class LabShellAdapter implements IShellAdapter {
     // file with filebrowser:open-path focuses the (hidden) file browser, and
     // inside an iframe focus only arrives with the first tap.
     if (this._entered) {
-      const shown = main.find(w => w.isVisible);
+      const shown = main.find((w) => w.isVisible);
       if (shown) {
         return shown;
       }
@@ -107,7 +107,7 @@ export class LabShellAdapter implements IShellAdapter {
     if (current) {
       return current;
     }
-    return main.find(w => w.isVisible) ?? main[main.length - 1] ?? null;
+    return main.find((w) => w.isVisible) ?? main[main.length - 1] ?? null;
   }
 
   makeCurrent(w: Widget): void {
@@ -135,7 +135,11 @@ export class LabShellAdapter implements IShellAdapter {
   /** Focus trackers that should follow makeCurrent (the shell's, plus any
    * registered, e.g. the notebook tracker's). */
   addFocusTracker(t: any): void {
-    if (t && typeof t._setWidgets === 'function' && !this._focusTrackers.includes(t)) {
+    if (
+      t &&
+      typeof t._setWidgets === "function" &&
+      !this._focusTrackers.includes(t)
+    ) {
       this._focusTrackers.push(t);
     }
   }
@@ -144,13 +148,13 @@ export class LabShellAdapter implements IShellAdapter {
   private _entered = false;
 
   mainWidgets(): Widget[] {
-    return Array.from(this._shell.widgets('main'));
+    return Array.from(this._shell.widgets("main"));
   }
 
   sideWidgets(): Widget[] {
     return [
-      ...Array.from(this._shell.widgets('left')),
-      ...Array.from(this._shell.widgets('right'))
+      ...Array.from(this._shell.widgets("left")),
+      ...Array.from(this._shell.widgets("right")),
     ];
   }
 
@@ -159,9 +163,11 @@ export class LabShellAdapter implements IShellAdapter {
   }
 
   openPanel(): Widget | null {
-    for (const side of ['left', 'right'] as const) {
+    for (const side of ["left", "right"] as const) {
       const collapsed =
-        side === 'left' ? this._shell.leftCollapsed : this._shell.rightCollapsed;
+        side === "left"
+          ? this._shell.leftCollapsed
+          : this._shell.rightCollapsed;
       if (collapsed) {
         continue;
       }
@@ -193,12 +199,12 @@ export class LabShellAdapter implements IShellAdapter {
 
   addHeader(w: Widget): void {
     w.hide();
-    this._shell.add(w, 'header');
+    this._shell.add(w, "header");
   }
 
   addBottom(w: Widget): void {
     w.hide();
-    this._shell.add(w, 'bottom');
+    this._shell.add(w, "bottom");
   }
 
   setOwnWidgets(widgets: Widget[]): void {
@@ -215,19 +221,19 @@ export class LabShellAdapter implements IShellAdapter {
       const layout: IDesktopLayout = {
         mode: shell.mode,
         top: shell.isTopInSimpleModeVisible(),
-        leftBar: shell.isSideTabBarVisible('left'),
-        rightBar: shell.isSideTabBarVisible('right'),
+        leftBar: shell.isSideTabBarVisible("left"),
+        rightBar: shell.isSideTabBarVisible("right"),
         leftCollapsed: shell.leftCollapsed,
-        rightCollapsed: shell.rightCollapsed
+        rightCollapsed: shell.rightCollapsed,
       };
       await this._state.save(STATE_KEY, layout as any);
     }
 
-    shell.mode = 'single-document';
+    shell.mode = "single-document";
     if (shell.isTopInSimpleModeVisible()) {
       shell.toggleTopInSimpleModeVisibility();
     }
-    for (const side of ['left', 'right'] as const) {
+    for (const side of ["left", "right"] as const) {
       if (shell.isSideTabBarVisible(side)) {
         shell.toggleSideTabBarVisibility(side);
       }
@@ -238,14 +244,14 @@ export class LabShellAdapter implements IShellAdapter {
     // Menu bar panel and status bar have no public toggle that would not be
     // persisted to user settings, so hide the widgets for this session only.
     this._hidden = [];
-    for (const w of shell.widgets('menu')) {
+    for (const w of shell.widgets("menu")) {
       const panel = w.parent;
       if (panel && !panel.isHidden && !this._hidden.includes(panel)) {
         panel.hide();
         this._hidden.push(panel);
       }
     }
-    for (const w of shell.widgets('bottom')) {
+    for (const w of shell.widgets("bottom")) {
       if (!this._own.includes(w) && !w.isHidden) {
         w.hide();
         this._hidden.push(w);
@@ -264,20 +270,19 @@ export class LabShellAdapter implements IShellAdapter {
 
   async restoreSaved(): Promise<void> {
     const saved = (await this._state.fetch(STATE_KEY)) as
-      | IDesktopLayout
-      | undefined;
+      IDesktopLayout | undefined;
     if (!saved) {
       return;
     }
     const shell = this._shell;
-    if (shell.mode === 'single-document') {
+    if (shell.mode === "single-document") {
       if (shell.isTopInSimpleModeVisible() !== saved.top) {
         shell.toggleTopInSimpleModeVisibility();
       }
     }
     shell.mode = saved.mode;
-    for (const side of ['left', 'right'] as const) {
-      const want = side === 'left' ? saved.leftBar : saved.rightBar;
+    for (const side of ["left", "right"] as const) {
+      const want = side === "left" ? saved.leftBar : saved.rightBar;
       if (shell.isSideTabBarVisible(side) !== want) {
         shell.toggleSideTabBarVisibility(side);
       }

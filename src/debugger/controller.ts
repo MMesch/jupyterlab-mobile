@@ -2,13 +2,13 @@
  * The debugger for one notebook: its session with the kernel, the editors'
  * gutters and values, the drawer, and the actions it adds to the bars.
  */
-import { Cell, CodeCell } from '@jupyterlab/cells';
-import { CodeMirrorEditor } from '@jupyterlab/codemirror';
-import { NotebookPanel } from '@jupyterlab/notebook';
-import { EditorView } from '@codemirror/view';
+import { Cell, CodeCell } from "@jupyterlab/cells";
+import { CodeMirrorEditor } from "@jupyterlab/codemirror";
+import { NotebookPanel } from "@jupyterlab/notebook";
+import { EditorView } from "@codemirror/view";
 
-import { IMobileLayout } from '../tokens';
-import { DebugDrawer } from './drawer';
+import { IMobileLayout } from "../tokens";
+import { DebugDrawer } from "./drawer";
 import {
   EditorSlot,
   IEditorHooks,
@@ -18,25 +18,37 @@ import {
   readCurrentLine,
   setBreakpoints,
   setCurrentLine,
-  setValues
-} from './editor';
-import { cellPath } from './hash';
-import { KernelTransport } from './kernel';
-import { IInlineValue, IStackFrame, StepKind, kernelSupport, supportedSteps } from './protocol';
-import { DebugSession, IStop, SessionState } from './session';
-import { IVariableValue, boundNames, displayLines, stillValid, stopValues } from './values';
-import { LocalsPanel } from './locals';
-import { StepControls } from './steps';
-import { IVariable } from './protocol';
-import { cellFrameIndex, firstCodeLine, placeOf, shouldStepOut } from './stops';
-import { notify } from '../core/notify';
+  setValues,
+} from "./editor";
+import { cellPath } from "./hash";
+import { KernelTransport } from "./kernel";
+import {
+  IInlineValue,
+  IStackFrame,
+  StepKind,
+  kernelSupport,
+  supportedSteps,
+} from "./protocol";
+import { DebugSession, IStop, SessionState } from "./session";
+import {
+  IVariableValue,
+  boundNames,
+  displayLines,
+  stillValid,
+  stopValues,
+} from "./values";
+import { LocalsPanel } from "./locals";
+import { StepControls } from "./steps";
+import { IVariable } from "./protocol";
+import { cellFrameIndex, firstCodeLine, placeOf, shouldStepOut } from "./stops";
+import { notify } from "../core/notify";
 
-const STORE_KEY = 'jupyterlab-mobile:breakpoints';
+const STORE_KEY = "jupyterlab-mobile:breakpoints";
 
 /** Breakpoints per notebook path and cell id, kept in this browser. */
 function loadStored(path: string): Map<string, number[]> {
   try {
-    const all = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+    const all = JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
     return new Map(Object.entries<number[]>(all[path] ?? {}));
   } catch {
     return new Map();
@@ -45,7 +57,7 @@ function loadStored(path: string): Map<string, number[]> {
 
 function saveStored(path: string, bps: Map<string, number[]>): void {
   try {
-    const all = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+    const all = JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
     if (bps.size) {
       all[path] = Object.fromEntries(bps);
     } else {
@@ -82,7 +94,7 @@ export class NotebookDebugger {
   /** What the kernel said in kernel_info (null until known). */
   support: { debugger: boolean; inlineValues: boolean } | null = null;
   /** The kernel's language (kernel_info language_info.name), lower case. */
-  language = '';
+  language = "";
   enabled = false;
   private _transport: KernelTransport | null = null;
   private _session: DebugSession | null = null;
@@ -94,23 +106,36 @@ export class NotebookDebugger {
   outside: string | null = null;
   private _attached = new Map<
     string,
-    { view: EditorView; lineNumbers: boolean; hooks: IEditorHooks; gutter: boolean }
+    {
+      view: EditorView;
+      lineNumbers: boolean;
+      hooks: IEditorHooks;
+      gutter: boolean;
+    }
   >();
   /** the cell Step through was tapped on (it shows line numbers until it ends) */
   private _steppedCell: string | null = null;
   /** The stopped frame's variables, below the cell being stepped. */
   private _locals = new LocalsPanel(
-    v => this.drawer?.showValue({ title: v.name, type: v.type ?? '', text: v.value }),
-    () => this.drawer?.toggle()
+    (v) =>
+      this.drawer?.showValue({
+        title: v.name,
+        type: v.type ?? "",
+        text: v.value,
+      }),
+    () => this.drawer?.toggle(),
   );
   private _editTimers = new Map<string, number>();
   private _pendingValues = new Set<string>();
   private _stopValueCell: string | null = null;
   private _currentCell: string | null = null;
   private _disposed = false;
-  private _kernelId = '';
+  private _kernelId = "";
 
-  constructor(readonly panel: NotebookPanel, private _hooks: IControllerHooks) {
+  constructor(
+    readonly panel: NotebookPanel,
+    private _hooks: IControllerHooks,
+  ) {
     panel.sessionContext.kernelChanged.connect(this._onKernelChanged, this);
     panel.sessionContext.statusChanged.connect(this._onStatus, this);
     panel.content.model?.cells.changed.connect(this._onCellsChanged, this);
@@ -124,13 +149,13 @@ export class NotebookDebugger {
 
   /** The stop is resolved (where it is, which cell): until then nothing changes on screen. */
   get stopShown(): boolean {
-    return this.state === 'stopped' && this._stopShown;
+    return this.state === "stopped" && this._stopShown;
   }
 
   private _stopShown = false;
 
   get state(): SessionState {
-    return this._session?.state ?? 'off';
+    return this._session?.state ?? "off";
   }
 
   get stop(): IStop | null {
@@ -167,7 +192,9 @@ export class NotebookDebugger {
       try {
         const info = await kernel.info;
         this.support = kernelSupport(info);
-        this.language = String((info as any)?.language_info?.name ?? '').toLowerCase();
+        this.language = String(
+          (info as any)?.language_info?.name ?? "",
+        ).toLowerCase();
       } catch {
         this.support = { debugger: false, inlineValues: false };
       }
@@ -182,31 +209,37 @@ export class NotebookDebugger {
     if (!kernel) {
       return null;
     }
-    if (this._session && this._kernelId === kernel.id && !this._transport?.kernel.isDisposed) {
+    if (
+      this._session &&
+      this._kernelId === kernel.id &&
+      !this._transport?.kernel.isDisposed
+    ) {
       return this._session;
     }
-    const keep = this._session?.allBreakpoints() ?? loadStored(this.panel.context.path);
+    const keep =
+      this._session?.allBreakpoints() ?? loadStored(this.panel.context.path);
     this._session?.reset();
     this._kernelId = kernel.id;
     this._transport = new KernelTransport(kernel);
     const lang = String(
       (this.panel.model?.metadata as any)?.language_info?.name ??
         this.panel.sessionContext.kernelDisplayName ??
-        'python'
+        "python",
     ).toLowerCase();
     const session = new DebugSession(this._transport, {
       cells: () => this._cells(),
       timeout: this._hooks.settings().requestTimeout,
-      adapterID: lang || 'python',
-      exceptionFilters: () => (this._hooks.settings().stopOnErrors ? ['uncaught'] : [])
+      adapterID: lang || "python",
+      exceptionFilters: () =>
+        this._hooks.settings().stopOnErrors ? ["uncaught"] : [],
     });
     for (const [id, lines] of keep) {
       void session.setBreakpoints(id, lines);
     }
     session.stateChanged.connect(() => this._changed());
-    session.stopped.connect(stop => void this._onStopped(stop));
+    session.stopped.connect((stop) => void this._onStopped(stop));
     session.continued.connect(() => this._onContinued());
-    session.breakpointsChanged.connect(id => {
+    session.breakpointsChanged.connect((id) => {
       this._pushBreakpoints(id);
       this._refreshGutters();
       saveStored(this.panel.context.path, session.allBreakpoints());
@@ -216,9 +249,9 @@ export class NotebookDebugger {
     this._drawer = new DebugDrawer(session, {
       frame: () => this.frame,
       frames: () => this.stop?.frames ?? [],
-      selectFrame: f => this._selectFrame(f),
+      selectFrame: (f) => this._selectFrame(f),
       bottom: () => this._hooks.layout.barsTop,
-      richRendering: () => !!session.info?.richRendering
+      richRendering: () => !!session.info?.richRendering,
     });
     return session;
   }
@@ -241,10 +274,14 @@ export class NotebookDebugger {
   }
 
   private _onStatus(_: unknown, status: string): void {
-    if (status === 'restarting' || status === 'autorestarting') {
+    if (status === "restarting" || status === "autorestarting") {
       this._session?.reset();
       this._clearAllValues();
-    } else if (status === 'idle' && this.enabled && this._session?.state === 'off') {
+    } else if (
+      status === "idle" &&
+      this.enabled &&
+      this._session?.state === "off"
+    ) {
       // After a restart: start again with the breakpoints we kept.
       void this._session.start();
     }
@@ -262,16 +299,18 @@ export class NotebookDebugger {
       // Breakpoints in sources that aren't this notebook's cells belong to
       // another frontend (ours, after a reload, map to cells and are kept).
       const mine = new Set(
-        this._cells().map(c => cellPath(c.code, info ?? {})).filter(Boolean) as string[]
+        this._cells()
+          .map((c) => cellPath(c.code, info ?? {}))
+          .filter(Boolean) as string[],
       );
       const foreign = (info?.breakpoints ?? []).some(
-        b => b.breakpoints?.length && !mine.has(b.source)
+        (b) => b.breakpoints?.length && !mine.has(b.source),
       );
       if (info?.isStarted && foreign) {
         const go = await this._hooks.confirm(
-          'The debugger is already on',
-          'Another window (perhaps JupyterLab’s own debugger) is debugging this kernel. Take over here? Its breakpoints in this notebook are kept.',
-          'Take over'
+          "The debugger is already on",
+          "Another window (perhaps JupyterLab’s own debugger) is debugging this kernel. Take over here? Its breakpoints in this notebook are kept.",
+          "Take over",
         );
         if (!go) {
           return false;
@@ -282,7 +321,7 @@ export class NotebookDebugger {
     const ok = await session.start();
     if (!ok) {
       this.enabled = false;
-      notify('The kernel’s debugger did not start');
+      notify("The kernel’s debugger did not start");
       this._changed();
       return false;
     }
@@ -305,12 +344,19 @@ export class NotebookDebugger {
 
   private _cells(): { id: string; code: string }[] {
     return this.panel.content.widgets
-      .filter(c => c.model.type === 'code')
-      .map(c => ({ id: c.model.sharedModel.getId(), code: c.model.sharedModel.getSource() }));
+      .filter((c) => c.model.type === "code")
+      .map((c) => ({
+        id: c.model.sharedModel.getId(),
+        code: c.model.sharedModel.getSource(),
+      }));
   }
 
   private _cellById(id: string): Cell | null {
-    return this.panel.content.widgets.find(c => c.model.sharedModel.getId() === id) ?? null;
+    return (
+      this.panel.content.widgets.find(
+        (c) => c.model.sharedModel.getId() === id,
+      ) ?? null
+    );
   }
 
   private _view(cell: Cell): EditorView | null {
@@ -339,35 +385,50 @@ export class NotebookDebugger {
       return;
     }
     this._valuesOnly.delete(id);
-    const lineNumbers = !!editor.getOption('lineNumbers');
+    const lineNumbers = !!editor.getOption("lineNumbers");
     const hooks: IEditorHooks = {
-      toggle: line => {
+      toggle: (line) => {
         const lines = readBreakpoints(view);
-        const next = lines.includes(line) ? lines.filter(n => n !== line) : [...lines, line];
+        const next = lines.includes(line)
+          ? lines.filter((n) => n !== line)
+          : [...lines, line];
         void this._session?.setBreakpoints(id, next).then(() => {
           this._refreshGutters();
           this._detachWhenIdle();
         });
       },
-      open: display => {
+      open: (display) => {
         const first = display.entries[0];
-        const title = display.entries.map(e => e.name).filter(Boolean).join(', ') || `Line ${display.line}`;
+        const title =
+          display.entries
+            .map((e) => e.name)
+            .filter(Boolean)
+            .join(", ") || `Line ${display.line}`;
         this._drawer?.showValue({
           title,
-          type: display.entries.map(e => e.type).filter(Boolean).join(', '),
+          type: display.entries
+            .map((e) => e.type)
+            .filter(Boolean)
+            .join(", "),
           text:
             display.entries.length > 1
-              ? display.entries.map(e => `${e.name ?? ''}${e.name ? ' = ' : ''}${e.fullText}`).join('\n\n')
-              : first.fullText
+              ? display.entries
+                  .map(
+                    (e) => `${e.name ?? ""}${e.name ? " = " : ""}${e.fullText}`,
+                  )
+                  .join("\n\n")
+              : first.fullText,
         });
-      }
+      },
     };
     const gutter = this._wantsGutter(id);
     // our line numbers replace JupyterLab's where they show
     if (lineNumbers && gutter) {
-      editor.setOption('lineNumbers', false);
+      editor.setOption("lineNumbers", false);
     }
-    EditorSlot.attach(view, debuggerExtension(hooks, gutter), e => editor.injectExtension(e));
+    EditorSlot.attach(view, debuggerExtension(hooks, gutter), (e) =>
+      editor.injectExtension(e),
+    );
     this._attached.set(id, { view, lineNumbers, hooks, gutter });
     cell.model.contentChanged.connect(this._onCellEdited, this);
     this._pushBreakpoints(id);
@@ -382,7 +443,7 @@ export class NotebookDebugger {
       const cell = this._cellById(id);
       cell?.model.contentChanged.disconnect(this._onCellEdited, this);
       if (lineNumbers && cell?.editor) {
-        cell.editor.setOption('lineNumbers', true);
+        cell.editor.setOption("lineNumbers", true);
       }
     }
     this._attached.clear();
@@ -394,7 +455,9 @@ export class NotebookDebugger {
   /** Line numbers in this cell: being stepped, paused in, or with breakpoints. */
   private _wantsGutter(id: string): boolean {
     return (
-      id === this._steppedCell || id === this._currentCell || (this._session?.breakpoints(id).length ?? 0) > 0
+      id === this._steppedCell ||
+      id === this._currentCell ||
+      (this._session?.breakpoints(id).length ?? 0) > 0
     );
   }
 
@@ -406,7 +469,7 @@ export class NotebookDebugger {
       a.gutter = want;
       const editor = this._cellById(id)?.editor;
       if (a.lineNumbers && editor) {
-        editor.setOption('lineNumbers', !want);
+        editor.setOption("lineNumbers", !want);
       }
       showGutter(a.view, a.hooks, want);
     }
@@ -437,7 +500,7 @@ export class NotebookDebugger {
   }
 
   private _onCellEdited(model: any): void {
-    const cell = this.panel.content.widgets.find(c => c.model === model);
+    const cell = this.panel.content.widgets.find((c) => c.model === model);
     if (!cell) {
       return;
     }
@@ -450,15 +513,15 @@ export class NotebookDebugger {
         if (view && this._session) {
           void this._session.updateCell(id, readBreakpoints(view));
         }
-      }, 300)
+      }, 300),
     );
   }
 
   private _onCellsChanged(_: unknown, change: any): void {
-    if (change.type !== 'remove' || !this._session) {
+    if (change.type !== "remove" || !this._session) {
       return;
     }
-    const remaining = new Set(this._cells().map(c => c.id));
+    const remaining = new Set(this._cells().map((c) => c.id));
     for (const id of [...this._session.allBreakpoints().keys()]) {
       if (!remaining.has(id)) {
         void this._session.cellRemoved(id);
@@ -470,7 +533,9 @@ export class NotebookDebugger {
   private _pushBreakpoints(id: string): void {
     const view = this._attached.get(id)?.view;
     if (view && this._session) {
-      view.dispatch({ effects: setBreakpoints.of(this._session.breakpoints(id)) });
+      view.dispatch({
+        effects: setBreakpoints.of(this._session.breakpoints(id)),
+      });
     }
   }
 
@@ -486,15 +551,23 @@ export class NotebookDebugger {
   // ------------------------------------------------------------ stops
 
   private async _onStopped(stop: IStop): Promise<void> {
-    const index = cellFrameIndex(stop.frames, p => !!this._session?.cellForPath(p));
+    const index = cellFrameIndex(
+      stop.frames,
+      (p) => !!this._session?.cellForPath(p),
+    );
     const session = this._session;
     if (
       session &&
-      shouldStepOut(stop.reason, index >= 0, this._hooks.settings().stepOutOfLibraries, this._autoOut)
+      shouldStepOut(
+        stop.reason,
+        index >= 0,
+        this._hooks.settings().stepOutOfLibraries,
+        this._autoOut,
+      )
     ) {
       // A step landed in library or kernel code: go back towards the cell.
       this._autoOut++;
-      if (await session.step('stepOut')) {
+      if (await session.step("stepOut")) {
         return;
       }
     }
@@ -523,7 +596,7 @@ export class NotebookDebugger {
     this._detachWhenIdle();
     this.outside = null;
     this._watchEdits(null);
-    this._locals.node.classList.add('jpm-mod-stale');
+    this._locals.node.classList.add("jpm-mod-stale");
     this._setCurrent(null, 0);
     if (this._stopValueCell) {
       this._setValues(this._stopValueCell, []);
@@ -535,7 +608,7 @@ export class NotebookDebugger {
   }
 
   private _selectFrame(f: IStackFrame): void {
-    const i = this.stop?.frames.findIndex(x => x.id === f.id) ?? -1;
+    const i = this.stop?.frames.findIndex((x) => x.id === f.id) ?? -1;
     if (i >= 0) {
       this._frameIndex = i;
       this._showFrame();
@@ -565,35 +638,46 @@ export class NotebookDebugger {
       steps: this.steps,
       outside: this.outside,
       edited: this.editedSinceStop,
-      step: kind => void this.step(kind),
-      again: () => void this.againToHere()
+      step: (kind) => void this.step(kind),
+      again: () => void this.againToHere(),
     });
   }
 
   /** The id of the cell execution is paused in (null if none, or outside the notebook). */
   get pausedCellId(): string | null {
-    return this.state === 'stopped' ? this._currentCell : null;
+    return this.state === "stopped" ? this._currentCell : null;
   }
 
   /** Whether the cell paused in has been edited since it stopped. */
   get editedSinceStop(): boolean {
     const at = this._sourceAtStop;
     const cell = at ? this._cellById(at.id) : null;
-    return !!cell && this.state === 'stopped' && cell.model.sharedModel.getSource() !== at!.code;
+    return (
+      !!cell &&
+      this.state === "stopped" &&
+      cell.model.sharedModel.getSource() !== at!.code
+    );
   }
 
   private _onPausedCellEdited = (): void => this._changed();
 
   private _watchEdits(id: string | null): void {
-    this._watchedEdit?.model.contentChanged.disconnect(this._onPausedCellEdited);
+    this._watchedEdit?.model.contentChanged.disconnect(
+      this._onPausedCellEdited,
+    );
     this._watchedEdit = id ? this._cellById(id) : null;
-    this._sourceAtStop = id && this._watchedEdit ? { id, code: this._watchedEdit.model.sharedModel.getSource() } : null;
+    this._sourceAtStop =
+      id && this._watchedEdit
+        ? { id, code: this._watchedEdit.model.sharedModel.getSource() }
+        : null;
     this._watchedEdit?.model.contentChanged.connect(this._onPausedCellEdited);
   }
 
   private _showFrame(): void {
     const frame = this.frame;
-    const id = frame ? this._session?.cellForPath(frame.source?.path) ?? null : null;
+    const id = frame
+      ? (this._session?.cellForPath(frame.source?.path) ?? null)
+      : null;
     this._watchEdits(id);
     if (this._stopValueCell && this._stopValueCell !== id) {
       this._setValues(this._stopValueCell, []);
@@ -604,14 +688,18 @@ export class NotebookDebugger {
       void this._stopValues(id, frame);
       void this._renderLocals(id, frame);
     } else {
-      this._locals.node.remove();
+      // stopped outside the notebook's cells: the panel stays (faded) until the cell's run ends
+      this._locals.node.classList.add("jpm-mod-stale");
     }
   }
 
   private _localsCell: Cell | null = null;
 
-  private _onLocalsCellState(_: unknown, args: { name: string; newValue: unknown }): void {
-    if (args.name === 'executionState' && args.newValue === 'idle') {
+  private _onLocalsCellState(
+    _: unknown,
+    args: { name: string; newValue: unknown },
+  ): void {
+    if (args.name === "executionState" && args.newValue === "idle") {
       this._locals.node.remove();
       this._locals.reset();
     }
@@ -630,11 +718,20 @@ export class NotebookDebugger {
     }
     const scopes = await session.scopes(frame.id);
     const scope = scopes[0];
-    const all: IVariable[] = scope ? await session.variables(scope.variablesReference) : [];
-    let vars = all.filter(v => !v.name.startsWith('__') && !/^(special|function|class) variables$/.test(v.name));
+    const all: IVariable[] = scope
+      ? await session.variables(scope.variablesReference)
+      : [];
+    let vars = all.filter(
+      (v) =>
+        !v.name.startsWith("__") &&
+        !/^(special|function|class) variables$/.test(v.name),
+    );
     let title = `Variables in ${frame.name}`;
-    if (frame.name === '<module>') {
-      const lines = cell.model.sharedModel.getSource().split('\n').slice(0, Math.max(0, frame.line - 1));
+    if (frame.name === "<module>") {
+      const lines = cell.model.sharedModel
+        .getSource()
+        .split("\n")
+        .slice(0, Math.max(0, frame.line - 1));
       const order: string[] = [];
       for (const line of lines) {
         for (const n of boundNames(line)) {
@@ -643,22 +740,34 @@ export class NotebookDebugger {
           }
         }
       }
-      const byName = new Map(vars.map(v => [v.name, v]));
-      vars = order.map(n => byName.get(n)).filter((v): v is IVariable => !!v);
-      title = 'Variables so far';
+      const byName = new Map(vars.map((v) => [v.name, v]));
+      vars = order.map((n) => byName.get(n)).filter((v): v is IVariable => !!v);
+      title = "Variables so far";
     }
     if (this.frame !== frame) {
       return; // moved on meanwhile
     }
     this._locals.render(title, vars);
-    this._locals.node.classList.remove('jpm-mod-stale');
-    const out = cell.node.querySelector('.jp-Cell-outputWrapper');
-    if (this._locals.node.parentElement !== cell.node || this._locals.node.nextElementSibling !== out) {
+    this._locals.node.classList.remove("jpm-mod-stale");
+    this._placeLocals(cell);
+  }
+
+  /** The variables panel between `cell`'s code and its output; it goes when
+   * the cell's run ends, however it was run. */
+  private _placeLocals(cell: Cell): void {
+    const out = cell.node.querySelector(".jp-Cell-outputWrapper");
+    if (
+      this._locals.node.parentElement !== cell.node ||
+      this._locals.node.nextElementSibling !== out
+    ) {
       cell.node.insertBefore(this._locals.node, out);
     }
     // However the cell was run, the panel goes when its run ends.
     if (this._localsCell !== cell) {
-      this._localsCell?.model.stateChanged.disconnect(this._onLocalsCellState, this);
+      this._localsCell?.model.stateChanged.disconnect(
+        this._onLocalsCellState,
+        this,
+      );
       this._localsCell = cell;
       cell.model.stateChanged.connect(this._onLocalsCellState, this);
     }
@@ -669,7 +778,9 @@ export class NotebookDebugger {
    * notebook with `detail.cell` (null when none). */
   private _announcePaused(id: string | null): void {
     const cell = id ? this._cellById(id) : null;
-    this.panel.node.dispatchEvent(new CustomEvent('jpm-paused-cell', { detail: { cell } }));
+    this.panel.node.dispatchEvent(
+      new CustomEvent("jpm-paused-cell", { detail: { cell } }),
+    );
   }
 
   private _setCurrent(id: string | null, line: number): void {
@@ -678,7 +789,9 @@ export class NotebookDebugger {
       this._announcePaused(id);
     }
     if (this._currentCell && this._currentCell !== id) {
-      this._attached.get(this._currentCell)?.view.dispatch({ effects: setCurrentLine.of(null) });
+      this._attached
+        .get(this._currentCell)
+        ?.view.dispatch({ effects: setCurrentLine.of(null) });
     }
     this._currentCell = id;
     if (changed) {
@@ -707,12 +820,12 @@ export class NotebookDebugger {
     nb.activeCellIndex = i;
     nb.deselectAll();
     nb.outerNode.scrollTop = top;
-    await new Promise(r => requestAnimationFrame(r));
-    let line = cell.node.querySelector<HTMLElement>('.jpm-dbg-current');
+    await new Promise((r) => requestAnimationFrame(r));
+    let line = cell.node.querySelector<HTMLElement>(".jpm-dbg-current");
     if (!line) {
-      await nb.scrollToItem(i, 'center');
-      await new Promise(r => requestAnimationFrame(r));
-      line = cell.node.querySelector<HTMLElement>('.jpm-dbg-current');
+      await nb.scrollToItem(i, "center");
+      await new Promise((r) => requestAnimationFrame(r));
+      line = cell.node.querySelector<HTMLElement>(".jpm-dbg-current");
     }
     const target = line ?? cell.node;
     const outer = nb.outerNode.getBoundingClientRect();
@@ -731,7 +844,8 @@ export class NotebookDebugger {
 
   private _setValues(id: string, values: IInlineValue[]): void {
     const cell = this._cellById(id);
-    const view = this._attached.get(id)?.view ?? (cell ? this._view(cell) : null);
+    const view =
+      this._attached.get(id)?.view ?? (cell ? this._view(cell) : null);
     if (!view || !cell) {
       return;
     }
@@ -739,7 +853,9 @@ export class NotebookDebugger {
       // Values without a debug session: the gutter-less variant.
       this._attachValuesOnly(cell, view);
     }
-    view.dispatch({ effects: setValues.of(displayLines(values, view.state.doc.lines)) });
+    view.dispatch({
+      effects: setValues.of(displayLines(values, view.state.doc.lines)),
+    });
   }
 
   private _valuesOnly = new Set<string>();
@@ -757,16 +873,23 @@ export class NotebookDebugger {
       debuggerExtension(
         {
           toggle: () => undefined,
-          open: display =>
+          open: (display) =>
             this._ensureDrawer()?.showValue({
-              title: display.entries.map(e => e.name).filter(Boolean).join(', ') || `Line ${display.line}`,
-              type: display.entries.map(e => e.type).filter(Boolean).join(', '),
-              text: display.entries.map(e => e.fullText).join('\n\n')
-            })
+              title:
+                display.entries
+                  .map((e) => e.name)
+                  .filter(Boolean)
+                  .join(", ") || `Line ${display.line}`,
+              type: display.entries
+                .map((e) => e.type)
+                .filter(Boolean)
+                .join(", "),
+              text: display.entries.map((e) => e.fullText).join("\n\n"),
+            }),
         },
-        false
+        false,
       ),
-      e => editor.injectExtension(e)
+      (e) => editor.injectExtension(e),
     );
   }
 
@@ -797,22 +920,31 @@ export class NotebookDebugger {
         code,
         source: frame.source,
         frameId: frame.id,
-        maxTextLength: this._hooks.settings().maxTextLength
+        maxTextLength: this._hooks.settings().maxTextLength,
       });
       values = body?.values ?? null;
     }
     if (!values) {
       const scopes = await session.scopes(frame.id);
       const vars = new Map<string, IVariableValue>();
-      const wanted = scopes.slice(0, frame.name === '<module>' ? 2 : 1);
+      const wanted = scopes.slice(0, frame.name === "<module>" ? 2 : 1);
       for (const scope of wanted.reverse()) {
         for (const v of await session.variables(scope.variablesReference)) {
           if (v.variablesReference === 0 || v.type) {
-            vars.set(v.name, { value: v.value, type: v.type, variablesReference: v.variablesReference });
+            vars.set(v.name, {
+              value: v.value,
+              type: v.type,
+              variablesReference: v.variablesReference,
+            });
           }
         }
       }
-      values = stopValues(code, frame.line, vars, this._hooks.settings().maxTextLength);
+      values = stopValues(
+        code,
+        frame.line,
+        vars,
+        this._hooks.settings().maxTextLength,
+      );
     }
     if (this.frame !== frame) {
       return;
@@ -828,8 +960,12 @@ export class NotebookDebugger {
     }
     const session = this._session;
     const withSession =
-      !!session && session.state !== 'off' && session.supportsInlineValues && session.inlineValuesOptions.afterRun;
-    const withoutSession = !!this.support?.inlineValues && this._valuesAllowed();
+      !!session &&
+      session.state !== "off" &&
+      session.supportsInlineValues &&
+      session.inlineValuesOptions.afterRun;
+    const withoutSession =
+      !!this.support?.inlineValues && this._valuesAllowed();
     if (!withSession && !withoutSession) {
       return;
     }
@@ -846,13 +982,19 @@ export class NotebookDebugger {
     const count = cell.model.executionCount;
     const body = await s.inlineValues(
       { cellId: id, code, maxTextLength: this._hooks.settings().maxTextLength },
-      !withSession
+      !withSession,
     );
     if (!body) {
       return;
     }
     const edited = cell.model.sharedModel.getSource() !== code;
-    if (!stillValid(body.executionCount, cell.model.executionCount ?? count, edited)) {
+    if (
+      !stillValid(
+        body.executionCount,
+        cell.model.executionCount ?? count,
+        edited,
+      )
+    ) {
       return;
     }
     this._setValues(id, body.values);
@@ -868,7 +1010,7 @@ export class NotebookDebugger {
     if (!this._hooks.layout.isActive && !s.desktopValues) {
       return false;
     }
-    const langs = (s.valueLanguages ?? []).map(l => l.toLowerCase());
+    const langs = (s.valueLanguages ?? []).map((l) => l.toLowerCase());
     return !langs.length || langs.includes(this.language);
   }
 
@@ -881,7 +1023,7 @@ export class NotebookDebugger {
     if (!this._hooks.settings().inlineValues) {
       return false;
     }
-    if (this.state !== 'off') {
+    if (this.state !== "off") {
       return true;
     }
     return !!this.support?.inlineValues && this._valuesAllowed();
@@ -895,14 +1037,22 @@ export class NotebookDebugger {
   /** For IMobileDebugger.inlineValues: ask now, whatever is on screen. */
   async valuesFor(cell: Cell): Promise<IInlineValue[] | null> {
     const id = cell.model.sharedModel.getId();
-    const session = this._session?.state !== 'off' ? this._session : null;
-    const s = session ?? (this.support?.inlineValues && this._valuesAllowed() ? this._ensureSession() : null);
+    const session = this._session?.state !== "off" ? this._session : null;
+    const s =
+      session ??
+      (this.support?.inlineValues && this._valuesAllowed()
+        ? this._ensureSession()
+        : null);
     if (!s) {
       return null;
     }
     const body = await s.inlineValues(
-      { cellId: id, code: cell.model.sharedModel.getSource(), maxTextLength: this._hooks.settings().maxTextLength },
-      !session
+      {
+        cellId: id,
+        code: cell.model.sharedModel.getSource(),
+        maxTextLength: this._hooks.settings().maxTextLength,
+      },
+      !session,
     );
     return body?.values ?? null;
   }
@@ -920,23 +1070,33 @@ export class NotebookDebugger {
     window.clearTimeout(this._idleTimer);
     this._steppedCell = cell.model.sharedModel.getId();
     this._refreshGutters();
-    if (!this.enabled && !(await this.enable())) {
+    // the variables panel's room is taken now, at the tap, not when the stop comes
+    this._locals.reset();
+    this._locals.waiting();
+    this._placeLocals(cell);
+    const drop = () => {
+      this._locals.node.remove();
       return false;
+    };
+    if (!this.enabled && !(await this.enable())) {
+      return drop();
     }
     const session = this._session;
     if (!session) {
-      return false;
+      return drop();
     }
     // the line comment marker from the editor's language mode (a kernel's mode declares it)
     const view = this._view(cell);
-    const tokens = view?.state.languageDataAt<{ line?: string }>('commentTokens', 0) ?? [];
-    const comment = tokens.find(t => t?.line)?.line;
+    const tokens =
+      view?.state.languageDataAt<{ line?: string }>("commentTokens", 0) ?? [];
+    const comment = tokens.find((t) => t?.line)?.line;
     const line = firstCodeLine(
       cell.model.sharedModel.getSource(),
       comment,
-      (this.language || '').toLowerCase() === 'python'
+      (this.language || "").toLowerCase() === "python",
     );
     if (!line) {
+      this._locals.node.remove(); // nothing to stop at: the cell just runs
       return true;
     }
     await session.stopOnceAt(cell.model.sharedModel.getId(), line);
@@ -962,12 +1122,12 @@ export class NotebookDebugger {
     const line = (view && readCurrentLine(view)) || this.frame?.line || 1;
     // A kernel that replays stops (quiri) is idle while paused: nothing to
     // interrupt, and some JupyterLite kernels refuse an interrupt.
-    if (cell.model.executionState === 'running') {
+    if (cell.model.executionState === "running") {
       await kernel.interrupt().catch(() => undefined);
     }
-    await this.step('continue');
-    for (let i = 0; i < 100 && cell.model.executionState === 'running'; i++) {
-      await new Promise(r => window.setTimeout(r, 100));
+    await this.step("continue");
+    for (let i = 0; i < 100 && cell.model.executionState === "running"; i++) {
+      await new Promise((r) => window.setTimeout(r, 100));
     }
     this._locals.reset();
     await session.stopOnceAt(at.id, line);
@@ -979,16 +1139,28 @@ export class NotebookDebugger {
    * answers, if it can while paused). */
   get canComplete(): boolean {
     return (
-      this.state === 'stopped' &&
-      !!(this._session?.capabilities as { supportsCompletionsRequest?: boolean } | undefined)?.supportsCompletionsRequest
+      this.state === "stopped" &&
+      !!(
+        this._session?.capabilities as
+          { supportsCompletionsRequest?: boolean } | undefined
+      )?.supportsCompletionsRequest
     );
   }
 
   /** Completions from the paused frame, for `text` (a line up to the
    * cursor). Null when not stopped. */
-  async completionsAt(text: string): Promise<{ label: string; text?: string; type?: string; start?: number; length?: number }[] | null> {
+  async completionsAt(text: string): Promise<
+    | {
+        label: string;
+        text?: string;
+        type?: string;
+        start?: number;
+        length?: number;
+      }[]
+    | null
+  > {
     const frame = this.frame;
-    if (!this._session || this.state !== 'stopped' || !frame) {
+    if (!this._session || this.state !== "stopped" || !frame) {
       return null;
     }
     return this._session.completions(frame.id, text, text.length + 1);
@@ -1031,11 +1203,19 @@ export class NotebookDebugger {
     window.clearTimeout(this._idleTimer);
     this._idleTimer = window.setTimeout(() => {
       const s = this._session;
-      if (!this.enabled || !s || this.state === 'stopped' || s.hasBreakpoints || s.hasOneOff) {
+      if (
+        !this.enabled ||
+        !s ||
+        this.state === "stopped" ||
+        s.hasBreakpoints ||
+        s.hasOneOff
+      ) {
         return; // still needed (a new stop or step re-arms this)
       }
       const running = this.panel.content.widgets.some(
-        c => c.model.type === 'code' && (c as CodeCell).model.executionState === 'running'
+        (c) =>
+          c.model.type === "code" &&
+          (c as CodeCell).model.executionState === "running",
       );
       if (running) {
         this._detachWhenIdle(); // a run on its way (Again's doesn't signal its end): look again
@@ -1045,7 +1225,7 @@ export class NotebookDebugger {
     }, 1500);
   }
 
-  async step(kind: 'continue' | 'next' | 'stepIn' | 'stepOut'): Promise<void> {
+  async step(kind: "continue" | "next" | "stepIn" | "stepOut"): Promise<void> {
     // A one-off first-line stop has done its job once the user moves on
     // (sent before the step, not during the stop: requests stay in order).
     if (this._session?.hasOneOff) {

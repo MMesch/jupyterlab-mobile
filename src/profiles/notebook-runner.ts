@@ -1,7 +1,7 @@
-import { Cell, CodeCell } from '@jupyterlab/cells';
-import { NotebookPanel } from '@jupyterlab/notebook';
-import { ISignal, Signal } from '@lumino/signaling';
-import { notify } from '../core/notify';
+import { Cell, CodeCell } from "@jupyterlab/cells";
+import { NotebookPanel } from "@jupyterlab/notebook";
+import { ISignal, Signal } from "@lumino/signaling";
+import { notify } from "../core/notify";
 
 export interface IRunOptions {
   /**
@@ -52,15 +52,18 @@ export class CellRunner {
     return this._queued.has(cell as CodeCell);
   }
 
-
   /**
    * Queue cells after whatever this notebook is already running.
    * Resolves to false if the run stopped at an (unexpected) error or was
    * cancelled.
    */
-  run(panel: NotebookPanel, cells: CodeCell[], opts: IRunOptions = {}): Promise<boolean> {
+  run(
+    panel: NotebookPanel,
+    cells: CodeCell[],
+    opts: IRunOptions = {},
+  ): Promise<boolean> {
     const todo = cells.filter(
-      c => !this._queued.has(c) && c.model.sharedModel.getSource().trim()
+      (c) => !this._queued.has(c) && c.model.sharedModel.getSource().trim(),
     );
     if (!todo.length) {
       return Promise.resolve(true);
@@ -68,7 +71,7 @@ export class CellRunner {
     const gen = this._generation.get(panel) ?? 0;
     for (const c of todo) {
       this._queued.add(c);
-      c.setPrompt('*');
+      c.setPrompt("*");
     }
     if (opts.startToast) {
       notify(opts.startToast);
@@ -82,7 +85,7 @@ export class CellRunner {
           return false;
         }
         if (opts.pace) {
-          await new Promise(r => window.setTimeout(r, opts.pace));
+          await new Promise((r) => window.setTimeout(r, opts.pace));
           if ((this._generation.get(panel) ?? 0) !== gen) {
             this._drop(todo.slice(i));
             return false;
@@ -91,20 +94,20 @@ export class CellRunner {
         let ok = true;
         try {
           const reply = await CodeCell.execute(cell, panel.sessionContext);
-          ok = !reply || reply.content.status === 'ok';
+          ok = !reply || reply.content.status === "ok";
         } catch {
           ok = false;
         }
         this._queued.delete(cell);
-        const expected = tags(cell).includes('raises-exception');
+        const expected = tags(cell).includes("raises-exception");
         this._ran.emit({ panel, cell, ok: ok || expected });
         if (!ok && !expected) {
           this._drop(todo.slice(i + 1));
           notify(
             opts.failToast
               ? opts.failToast(cell)
-              : `Cell [${cell.model.executionCount ?? '?'}] failed. Stopped there.`,
-            { duration: 2600 }
+              : `Cell [${cell.model.executionCount ?? "?"}] failed. Stopped there.`,
+            { duration: 2600 },
           );
           return false;
         }
@@ -114,7 +117,10 @@ export class CellRunner {
       }
       return true;
     });
-    this._queues.set(panel, job.catch(() => false));
+    this._queues.set(
+      panel,
+      job.catch(() => false),
+    );
     return job;
   }
 
@@ -122,7 +128,7 @@ export class CellRunner {
   cancel(panel: NotebookPanel): void {
     this._generation.set(panel, (this._generation.get(panel) ?? 0) + 1);
     this._drop(
-      [...this._queued].filter(c => panel.content.widgets.includes(c))
+      [...this._queued].filter((c) => panel.content.widgets.includes(c)),
     );
   }
 
@@ -131,17 +137,15 @@ export class CellRunner {
       if (!this._queued.delete(c) || c.isDisposed) {
         continue;
       }
-      if (c.model.executionState !== 'running') {
+      if (c.model.executionState !== "running") {
         const n = c.model.executionCount;
-        c.setPrompt(n === null ? '' : String(n));
+        c.setPrompt(n === null ? "" : String(n));
       }
     }
   }
-
-
 }
 
 export function tags(cell: Cell): string[] {
-  const t = cell.model.getMetadata('tags');
+  const t = cell.model.getMetadata("tags");
   return Array.isArray(t) ? (t as string[]) : [];
 }

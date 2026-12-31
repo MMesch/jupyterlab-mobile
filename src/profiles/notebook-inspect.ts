@@ -1,7 +1,7 @@
-import { CodeMirrorEditor } from '@jupyterlab/codemirror';
-import { Cell } from '@jupyterlab/cells';
-import { NotebookPanel } from '@jupyterlab/notebook';
-import { CommandRegistry } from '@lumino/commands';
+import { CodeMirrorEditor } from "@jupyterlab/codemirror";
+import { Cell } from "@jupyterlab/cells";
+import { NotebookPanel } from "@jupyterlab/notebook";
+import { CommandRegistry } from "@lumino/commands";
 
 /** Where a name is defined, as a kernel may return it with an inspect reply
  * (`data["application/vnd.jupyter.definition+json"]` or
@@ -15,7 +15,7 @@ export interface IDefinition {
   label?: string;
 }
 
-export const DEFINITION_MIME = 'application/vnd.jupyter.definition+json';
+export const DEFINITION_MIME = "application/vnd.jupyter.definition+json";
 
 /**
  * Tap a name in code to see what it is: an inspect request (detail level 0)
@@ -31,8 +31,8 @@ export class TapInspector {
 
   constructor(
     private _enabled: () => boolean,
-    private _mode: () => 'auto' | 'cell' | 'name',
-    private _commands: CommandRegistry
+    private _mode: () => "auto" | "cell" | "name",
+    private _commands: CommandRegistry,
   ) {}
 
   attach(panel: NotebookPanel): void {
@@ -41,20 +41,22 @@ export class TapInspector {
     }
     this.detach();
     this._panel = panel;
-    panel.node.addEventListener('pointerdown', this._onDown, true);
-    panel.node.addEventListener('pointerup', this._onTap);
-    panel.content.outerNode.addEventListener('scroll', this._hide, { passive: true });
-    document.addEventListener('pointerdown', this._onAnyDown, true);
-    document.addEventListener('keydown', this._hide, true);
+    panel.node.addEventListener("pointerdown", this._onDown, true);
+    panel.node.addEventListener("pointerup", this._onTap);
+    panel.content.outerNode.addEventListener("scroll", this._hide, {
+      passive: true,
+    });
+    document.addEventListener("pointerdown", this._onAnyDown, true);
+    document.addEventListener("keydown", this._hide, true);
   }
 
   detach(): void {
     const p = this._panel;
-    p?.node.removeEventListener('pointerdown', this._onDown, true);
-    p?.node.removeEventListener('pointerup', this._onTap);
-    p?.content.outerNode.removeEventListener('scroll', this._hide);
-    document.removeEventListener('pointerdown', this._onAnyDown, true);
-    document.removeEventListener('keydown', this._hide, true);
+    p?.node.removeEventListener("pointerdown", this._onDown, true);
+    p?.node.removeEventListener("pointerup", this._onTap);
+    p?.content.outerNode.removeEventListener("scroll", this._hide);
+    document.removeEventListener("pointerdown", this._onAnyDown, true);
+    document.removeEventListener("keydown", this._hide, true);
     this._panel = null;
     this._hide();
   }
@@ -66,7 +68,7 @@ export class TapInspector {
   };
 
   private _onAnyDown = (e: PointerEvent): void => {
-    if (!(e.target as HTMLElement)?.closest?.('.jpm-inspect')) {
+    if (!(e.target as HTMLElement)?.closest?.(".jpm-inspect")) {
       this._hide();
     }
   };
@@ -80,48 +82,55 @@ export class TapInspector {
   private _onTap = (e: PointerEvent): void => {
     const target = (this._downTarget ?? e.target) as HTMLElement | null;
     this._downTarget = null;
-    if (!this._enabled() || !target?.closest?.('.jp-CodeCell .cm-content')) {
+    if (!this._enabled() || !target?.closest?.(".jp-CodeCell .cm-content")) {
       return;
     }
     // The tapped position, from the tap itself: while reading, the editor
     // takes no focus and places no cursor, and the cell isn't selected.
     const panel = this._panel;
-    const cell = panel?.content.widgets.find(c => c.node.contains(target)) ?? null;
+    const cell =
+      panel?.content.widgets.find((c) => c.node.contains(target)) ?? null;
     const editor = cell?.editor;
     let offset: number | null = null;
     if (editor instanceof CodeMirrorEditor) {
       offset = editor.editor.posAtCoords({ x: e.clientX, y: e.clientY });
     }
     // Otherwise let the editor place the cursor first.
-    window.setTimeout(() => void this._inspect(cell, offset), offset === null ? 60 : 0);
+    window.setTimeout(
+      () => void this._inspect(cell, offset),
+      offset === null ? 60 : 0,
+    );
   };
 
   private async _sendCell(panel: NotebookPanel): Promise<boolean> {
     const mode = this._mode();
-    if (mode !== 'auto') {
-      return mode === 'cell';
+    if (mode !== "auto") {
+      return mode === "cell";
     }
     try {
       const info = await panel.sessionContext.session?.kernel?.info;
-      return (info?.implementation ?? '').toLowerCase() !== 'ipython';
+      return (info?.implementation ?? "").toLowerCase() !== "ipython";
     } catch {
       return true;
     }
   }
 
-  private async _inspect(tapped: Cell | null = null, at: number | null = null): Promise<void> {
+  private async _inspect(
+    tapped: Cell | null = null,
+    at: number | null = null,
+  ): Promise<void> {
     const panel = this._panel;
     const cell = tapped ?? panel?.content.activeCell;
     const editor = cell?.editor;
     const kernel = panel?.sessionContext.session?.kernel;
-    if (!panel || !cell || cell.model.type !== 'code' || !editor || !kernel) {
+    if (!panel || !cell || cell.model.type !== "code" || !editor || !kernel) {
       return;
     }
     const code = cell.model.sharedModel.getSource();
     let offset = at ?? editor.getOffsetAt(editor.getCursorPosition());
     const word = /[\w.]/;
     // Only on a name: a character of one just before or after the cursor.
-    if (!word.test(code[offset - 1] ?? '') && !word.test(code[offset] ?? '')) {
+    if (!word.test(code[offset - 1] ?? "") && !word.test(code[offset] ?? "")) {
       return;
     }
     let start = offset;
@@ -131,7 +140,7 @@ export class TapInspector {
     while (offset < code.length && /\w/.test(code[offset])) {
       offset++;
     }
-    const name = code.slice(start, offset).replace(/^\.+|\.+$/g, '');
+    const name = code.slice(start, offset).replace(/^\.+|\.+$/g, "");
     if (!/^[A-Za-z_]/.test(name)) {
       return;
     }
@@ -148,23 +157,25 @@ export class TapInspector {
               code,
               // The protocol counts unicode code points, not UTF-16 units.
               cursor_pos: Array.from(code.slice(0, offset)).length,
-              detail_level: 0
+              detail_level: 0,
             }
-          : { code: name, cursor_pos: name.length, detail_level: 0 }
+          : { code: name, cursor_pos: name.length, detail_level: 0 },
       );
     } catch {
       return;
     }
     const content = reply.content as any;
-    if (token !== this._token || content.status !== 'ok' || !content.found) {
+    if (token !== this._token || content.status !== "ok" || !content.found) {
       return;
     }
-    const text = summarize(String(content.data?.['text/plain'] ?? ''));
+    const text = summarize(String(content.data?.["text/plain"] ?? ""));
     const def = definitionFrom(content);
     if (!text && !def) {
       return;
     }
-    const coords = editor.getCoordinateForPosition(editor.getPositionAt(offset)!);
+    const coords = editor.getCoordinateForPosition(
+      editor.getPositionAt(offset)!,
+    );
     if (!coords) {
       return;
     }
@@ -177,24 +188,24 @@ export class TapInspector {
     panel: NotebookPanel,
     x: number,
     top: number,
-    bottom: number
+    bottom: number,
   ): void {
     this._bubble?.remove();
-    const el = document.createElement('div');
-    el.className = 'jpm-inspect';
-    el.setAttribute('role', 'tooltip');
+    const el = document.createElement("div");
+    el.className = "jpm-inspect";
+    el.setAttribute("role", "tooltip");
     if (text) {
-      const t = document.createElement('div');
-      t.className = 'jpm-inspect-text';
+      const t = document.createElement("div");
+      t.className = "jpm-inspect-text";
       t.textContent = text;
       el.appendChild(t);
     }
     if (def) {
-      const link = document.createElement('button');
-      link.type = 'button';
-      link.className = 'jpm-inspect-def';
-      link.textContent = def.label || 'Go to definition';
-      link.addEventListener('click', () => {
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "jpm-inspect-def";
+      link.textContent = def.label || "Go to definition";
+      link.addEventListener("click", () => {
         this._hide();
         void goToDefinition(def, panel, this._commands);
       });
@@ -216,7 +227,7 @@ function definitionFrom(content: any): IDefinition | null {
   if (Array.isArray(d)) {
     d = d[0];
   }
-  if (!d || typeof d !== 'object' || (!d.cell_id && !d.path)) {
+  if (!d || typeof d !== "object" || (!d.cell_id && !d.path)) {
     return null;
   }
   return d as IDefinition;
@@ -226,19 +237,21 @@ function definitionFrom(content: any): IDefinition | null {
 export async function goToDefinition(
   def: IDefinition,
   panel: NotebookPanel,
-  commands: CommandRegistry
+  commands: CommandRegistry,
 ): Promise<void> {
   const line = Math.max(0, (Number(def.line) || 1) - 1);
   const column = Math.max(0, (Number(def.column) || 1) - 1);
   let target: NotebookPanel | null = panel;
   if (def.path && def.path !== panel.context.path) {
-    const w: any = await commands.execute('docmanager:open', { path: def.path });
+    const w: any = await commands.execute("docmanager:open", {
+      path: def.path,
+    });
     if (w instanceof NotebookPanel) {
       target = w;
       await w.revealed;
     } else {
       await w?.context?.ready;
-      await new Promise(r => requestAnimationFrame(r));
+      await new Promise((r) => requestAnimationFrame(r));
       const editor = w?.content?.editor;
       if (editor) {
         const last = Math.max(0, (editor.lineCount ?? 1) - 1);
@@ -253,37 +266,42 @@ export async function goToDefinition(
     return;
   }
   const nb = target.content;
-  const i = nb.widgets.findIndex((c: Cell) => c.model.sharedModel.getId() === def.cell_id);
+  const i = nb.widgets.findIndex(
+    (c: Cell) => c.model.sharedModel.getId() === def.cell_id,
+  );
   if (i < 0) {
     return;
   }
   nb.activeCellIndex = i;
   nb.deselectAll();
-  await nb.scrollToItem(i, 'center');
+  await nb.scrollToItem(i, "center");
   const cell = nb.widgets[i];
-  nb.mode = 'edit';
+  nb.mode = "edit";
   const lines = cell.editor?.lineCount ?? 1;
-  cell.editor?.setCursorPosition({ line: Math.min(line, Math.max(0, lines - 1)), column });
+  cell.editor?.setCursorPosition({
+    line: Math.min(line, Math.max(0, lines - 1)),
+    column,
+  });
   cell.editor?.focus();
 }
 
 /** The essentials of an inspect answer: type and signature, not the docs. */
 export function summarize(raw: string): string {
   // eslint-disable-next-line no-control-regex
-  const text = raw.replace(/\x1b\[[0-9;]*m/g, '').trim();
+  const text = raw.replace(/\x1b\[[0-9;]*m/g, "").trim();
   if (!text) {
-    return '';
+    return "";
   }
-  const lines = text.split('\n').map(l => l.trimEnd());
+  const lines = text.split("\n").map((l) => l.trimEnd());
   if (lines.length <= 3 && text.length <= 200) {
     return text;
   }
-  const keep = lines.filter(l =>
-    /^(Type|Signature|Init signature|String form|Length|File):/.test(l)
+  const keep = lines.filter((l) =>
+    /^(Type|Signature|Init signature|String form|Length|File):/.test(l),
   );
   const picked = (keep.length ? keep : lines.slice(0, 2))
     .slice(0, 3)
-    .map(l => l.replace(/\s{2,}/g, ' '));
-  const out = picked.join('\n');
-  return out.length > 240 ? out.slice(0, 239) + '…' : out;
+    .map((l) => l.replace(/\s{2,}/g, " "));
+  const out = picked.join("\n");
+  return out.length > 240 ? out.slice(0, 239) + "…" : out;
 }

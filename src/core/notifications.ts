@@ -1,6 +1,6 @@
-import { Notification } from '@jupyterlab/apputils';
-import { closeIcon } from '@jupyterlab/ui-components';
-import { IMobileMenuItem, IMobileMenuSection } from '../tokens';
+import { Notification } from "@jupyterlab/apputils";
+import { closeIcon } from "@jupyterlab/ui-components";
+import { IMobileMenuItem, IMobileMenuSection } from "../tokens";
 
 /**
  * JupyterLab's notifications on a phone.
@@ -27,7 +27,11 @@ function asksForAnswer(n: INotification): boolean {
  * after their toast would have closed. */
 export function keptNotifications(): INotification[] {
   return Notification.manager.notifications.filter(
-    n => asksForAnswer(n) && n.type !== 'warning' && n.type !== 'error' && n.type !== 'in-progress'
+    (n) =>
+      asksForAnswer(n) &&
+      n.type !== "warning" &&
+      n.type !== "error" &&
+      n.type !== "in-progress",
   );
 }
 
@@ -39,8 +43,8 @@ let style: HTMLStyleElement | null = null;
  */
 export function hideKeptToasts(): void {
   if (!style) {
-    style = document.createElement('style');
-    style.id = 'jpm-kept-notifications';
+    style = document.createElement("style");
+    style.id = "jpm-kept-notifications";
     document.head.appendChild(style);
   }
   // Once kept, always hidden: a dismissed one's toast would otherwise show
@@ -52,8 +56,11 @@ export function hideKeptToasts(): void {
     keptIds = new Set([...keptIds].slice(-100));
   }
   style.textContent = [...keptIds]
-    .map(id => `body.jp-mod-mobile .Toastify__toast[id="${id.replace(/["\\]/g, '\\$&')}"] { display: none !important; }`)
-    .join('\n');
+    .map(
+      (id) =>
+        `body.jp-mod-mobile .Toastify__toast[id="${id.replace(/["\\]/g, "\\$&")}"] { display: none !important; }`,
+    )
+    .join("\n");
 }
 
 let keptIds = new Set<string>();
@@ -61,7 +68,7 @@ let keptIds = new Set<string>();
 /** Answer a notification's action as its toast would: the toast closes
  * unless the action calls preventDefault(). */
 function runAction(n: INotification, action: Notification.IAction): void {
-  const event = new MouseEvent('click', { cancelable: true });
+  const event = new MouseEvent("click", { cancelable: true });
   try {
     action.callback(event);
   } finally {
@@ -81,21 +88,33 @@ export function notificationSection(): IMobileMenuSection | null {
   const items: IMobileMenuItem[] = [];
   for (const n of kept) {
     const actions = n.options.actions ?? [];
-    const dismiss = { icon: closeIcon, label: 'Dismiss', action: () => Notification.dismiss(n.id) };
+    const dismiss = {
+      icon: closeIcon,
+      label: "Dismiss",
+      action: () => Notification.dismiss(n.id),
+    };
     if (!actions.length) {
-      items.push({ label: n.message, trailing: dismiss, action: () => Notification.dismiss(n.id) });
+      items.push({
+        label: n.message,
+        trailing: dismiss,
+        action: () => Notification.dismiss(n.id),
+      });
       continue;
     }
     items.push({
       label: n.message,
-      detail: actions.map(a => a.label).join(' · '),
+      detail: actions.map((a) => a.label).join(" · "),
       trailing: dismiss,
       // The first action, as the toast's first button.
-      action: () => runAction(n, actions[0])
+      action: () => runAction(n, actions[0]),
     });
     for (const a of actions.slice(1)) {
-      items.push({ label: `↳ ${a.label}`, detail: a.caption, action: () => runAction(n, a) });
+      items.push({
+        label: `↳ ${a.label}`,
+        detail: a.caption,
+        action: () => runAction(n, a),
+      });
     }
   }
-  return { title: 'Notifications', items };
+  return { title: "Notifications", items };
 }

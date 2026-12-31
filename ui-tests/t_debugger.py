@@ -346,12 +346,18 @@ with phone() as pg:
         .observe(document.body, {attributes: true, attributeFilter: ['class'], subtree: false});
       if (bar) new MutationObserver(() => window.__bars.push([Math.round(performance.now() - t0), 'bar', bar.classList.contains('lm-mod-hidden')])).observe(bar, {attributes: true, attributeFilter: ['class']}); })()""")
     step_cell(pg, 1)
+    pg.wait_for_timeout(400)
+    waiting = pg.evaluate(f"{cell_node(1)}.querySelector('.jpm-dbg-locals')?.textContent || ''")
+    check("step: the variables panel takes its room at the tap, before the first stop (#18)", "Waiting" in waiting, waiting)
+    below = lambda: pg.evaluate(f"Math.round({cell_node(1)}.querySelector('.jp-Cell-outputWrapper').getBoundingClientRect().top)")
+    below_tap = below()
     first = wait_current(pg, "a = 1")
     check("step: Step through pauses on the first line (tapped while the cell above still ran)", first and still == "running", [current(pg), still])
     if not first:
         stuck(pg)
     pg.wait_for_timeout(300)
     after_pos = pos()
+    below_stop = below()
     out0 = pg.evaluate(f"{cell_node(0)}.querySelector('.jp-OutputArea')?.textContent.trim().split('\\n').length || 0")
     gutters = pg.evaluate("[...window.jupyterapp.shell.currentWidget.content.widgets].map(c => !!c.node.querySelector('.jpm-dbg-gutter'))")
     check("step: line numbers only in the stepped cell (other editors don't move)", gutters[1] and not any(g for i, g in enumerate(gutters) if i != 1), gutters)
@@ -376,6 +382,8 @@ with phone() as pg:
     pg.wait_for_timeout(1500)
     changed = pg.evaluate(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row.jpm-mod-changed .jpm-dbg-locals-name')].map(e => e.textContent)")
     check("step: the name the last step set is marked", changed == ["b"], changed)
+    below_steps = below()
+    check("step: what is below the panel doesn't move from the tap through the stop and steps (#18)", below_tap == below_stop == below_steps, [below_tap, below_stop, below_steps])
     # Edit the paused cell: Again runs it anew and pauses at the same line.
     check("step: no Again before an edit", not has_step(pg, "dbg-again"))
     # A small edit, as typing makes: "a = 1" becomes "a = 10".

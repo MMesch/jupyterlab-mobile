@@ -3,7 +3,7 @@
  * working out values at a stop from the frame's variables for kernels
  * without inlineValues (DEBUGGER.md, sections 4.3 and 5). No imports.
  */
-import { IInlineValue } from './protocol';
+import { IInlineValue } from "./protocol";
 
 export interface ILineDisplay {
   /** Line the text is shown at the end of (1-based). */
@@ -13,15 +13,15 @@ export interface ILineDisplay {
   entries: IInlineValue[];
 }
 
-export const JOIN = ' · ';
+export const JOIN = " · ";
 
 /** Shorten to `max` characters on one line, ending with … if cut. */
 export function shorten(text: string, max: number): string {
-  const one = text.replace(/\s*\n\s*/g, ' ').trim();
+  const one = text.replace(/\s*\n\s*/g, " ").trim();
   if (one.length <= max) {
     return one;
   }
-  return one.slice(0, Math.max(1, max - 1)).trimEnd() + '…';
+  return one.slice(0, Math.max(1, max - 1)).trimEnd() + "…";
 }
 
 /**
@@ -29,13 +29,17 @@ export function shorten(text: string, max: number): string {
  * line), keeping their order; several entries on one line are joined.
  * `lineCount` drops entries beyond the cell (a stale reply).
  */
-export function displayLines(values: IInlineValue[], lineCount?: number): ILineDisplay[] {
+export function displayLines(
+  values: IInlineValue[],
+  lineCount?: number,
+): ILineDisplay[] {
   const byLine = new Map<number, IInlineValue[]>();
   for (const v of values) {
-    if (!v || typeof v.line !== 'number') {
+    if (!v || typeof v.line !== "number") {
       continue;
     }
-    const at = typeof v.endLine === 'number' && v.endLine >= v.line ? v.endLine : v.line;
+    const at =
+      typeof v.endLine === "number" && v.endLine >= v.line ? v.endLine : v.line;
     if (at < 1 || (lineCount !== undefined && at > lineCount)) {
       continue;
     }
@@ -48,7 +52,8 @@ export function displayLines(values: IInlineValue[], lineCount?: number): ILineD
     .map(([line, entries]) => ({
       line,
       entries,
-      text: entries.length > 1 ? entries.map(labelled).join(JOIN) : entries[0].text
+      text:
+        entries.length > 1 ? entries.map(labelled).join(JOIN) : entries[0].text,
     }));
 }
 
@@ -61,7 +66,10 @@ function labelled(e: IInlineValue): string {
     return e.text;
   }
   const t = e.text.trimStart();
-  const named = t.startsWith(`${e.name} =`) || t.startsWith(`${e.name}:`) || t.startsWith(`${e.name} :=`);
+  const named =
+    t.startsWith(`${e.name} =`) ||
+    t.startsWith(`${e.name}:`) ||
+    t.startsWith(`${e.name} :=`);
   return named ? e.text : `${e.name} = ${e.text}`;
 }
 
@@ -72,7 +80,7 @@ function labelled(e: IInlineValue): string {
 export function stillValid(
   replyExecutionCount: number | undefined,
   cellExecutionCount: number | null | undefined,
-  editedSinceRun: boolean
+  editedSinceRun: boolean,
 ): boolean {
   if (editedSinceRun) {
     return false;
@@ -86,42 +94,74 @@ export function stillValid(
 // ------------------------------------------------------------- stop values
 
 const KEYWORDS = new Set([
-  'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break',
-  'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally',
-  'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal',
-  'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield',
-  'match', 'case'
+  "False",
+  "None",
+  "True",
+  "and",
+  "as",
+  "assert",
+  "async",
+  "await",
+  "break",
+  "class",
+  "continue",
+  "def",
+  "del",
+  "elif",
+  "else",
+  "except",
+  "finally",
+  "for",
+  "from",
+  "global",
+  "if",
+  "import",
+  "in",
+  "is",
+  "lambda",
+  "nonlocal",
+  "not",
+  "or",
+  "pass",
+  "raise",
+  "return",
+  "try",
+  "while",
+  "with",
+  "yield",
+  "match",
+  "case",
 ]);
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The code of a line without strings and comments (kept the same length). */
 export function stripLine(line: string): string {
-  let out = '';
+  let out = "";
   let quote: string | null = null;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (quote) {
-      if (c === '\\') {
-        out += '  ';
+      if (c === "\\") {
+        out += "  ";
         i++;
         continue;
       }
       if (line.startsWith(quote, i)) {
-        out += ' '.repeat(quote.length);
+        out += " ".repeat(quote.length);
         i += quote.length - 1;
         quote = null;
         continue;
       }
-      out += ' ';
+      out += " ";
       continue;
     }
-    if (c === '#') {
+    if (c === "#") {
       break;
     }
     if (c === '"' || c === "'") {
       quote = line.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
-      out += ' '.repeat(quote.length);
+      out += " ".repeat(quote.length);
       i += quote.length - 1;
       continue;
     }
@@ -137,9 +177,9 @@ function splitTop(text: string, sep: string): string[] {
   let start = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if ('([{'.includes(c)) {
+    if ("([{".includes(c)) {
       depth++;
-    } else if (')]}'.includes(c)) {
+    } else if (")]}".includes(c)) {
       depth--;
     } else if (depth === 0 && c === sep) {
       parts.push(text.slice(start, i));
@@ -152,13 +192,21 @@ function splitTop(text: string, sep: string): string[] {
 
 /** Names in an assignment target: `a`, `a, b`, `(a, *b)`, `a: int`. */
 function targetNames(target: string): string[] {
-  const t = target.trim().replace(/^\(|\)$/g, '').replace(/^\[|\]$/g, '');
+  const t = target
+    .trim()
+    .replace(/^\(|\)$/g, "")
+    .replace(/^\[|\]$/g, "");
   const names: string[] = [];
-  for (const part of splitTop(t, ',')) {
-    const p = part.trim().replace(/^\*/, '').split(':')[0].trim().replace(/^\(|\)$/g, '');
+  for (const part of splitTop(t, ",")) {
+    const p = part
+      .trim()
+      .replace(/^\*/, "")
+      .split(":")[0]
+      .trim()
+      .replace(/^\(|\)$/g, "");
     if (NAME.test(p) && !KEYWORDS.has(p)) {
       names.push(p);
-    } else if (p.includes(',')) {
+    } else if (p.includes(",")) {
       names.push(...targetNames(p));
     }
   }
@@ -171,15 +219,15 @@ function assignmentSplits(code: string): number[] {
   let depth = 0;
   for (let i = 0; i < code.length; i++) {
     const c = code[i];
-    if ('([{'.includes(c)) {
+    if ("([{".includes(c)) {
       depth++;
-    } else if (')]}'.includes(c)) {
+    } else if (")]}".includes(c)) {
       depth--;
-    } else if (c === '=' && depth === 0) {
-      const prev = code[i - 1] ?? '';
-      const next = code[i + 1] ?? '';
-      if (next === '=' || '=<>!'.includes(prev)) {
-        if (next === '=') {
+    } else if (c === "=" && depth === 0) {
+      const prev = code[i - 1] ?? "";
+      const next = code[i + 1] ?? "";
+      if (next === "=" || "=<>!".includes(prev)) {
+        if (next === "=") {
           i++;
         }
         continue;
@@ -218,15 +266,25 @@ export function boundNames(line: string): string[] {
     return names;
   }
   if (/^(?:async\s+)?with\s/.test(code)) {
-    for (const mm of code.matchAll(/\bas\s+(\(?[A-Za-z_][\w\s,()]*?\)?)\s*(?:,|:\s*$|$)/g)) {
+    for (const mm of code.matchAll(
+      /\bas\s+(\(?[A-Za-z_][\w\s,()]*?\)?)\s*(?:,|:\s*$|$)/g,
+    )) {
       add(targetNames(mm[1]));
     }
     return names;
   }
-  if (/^(def|class|import|from|return|if|elif|while|else|try|except|finally|del|assert|raise|global|nonlocal|lambda|yield|await|pass|break|continue)\b/.test(code)) {
+  if (
+    /^(def|class|import|from|return|if|elif|while|else|try|except|finally|del|assert|raise|global|nonlocal|lambda|yield|await|pass|break|continue)\b/.test(
+      code,
+    )
+  ) {
     return names;
   }
-  if ((m = code.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*(?:\+|-|\*\*?|\/\/?|%|@|&|\||\^|>>|<<)=/))) {
+  if (
+    (m = code.match(
+      /^([A-Za-z_][A-Za-z0-9_]*)\s*(?:\+|-|\*\*?|\/\/?|%|@|&|\||\^|>>|<<)=/,
+    ))
+  ) {
     add([m[1]]);
     return names;
   }
@@ -253,9 +311,9 @@ export interface IVariableValue {
 function indentOf(line: string): number {
   let n = 0;
   for (const c of line) {
-    if (c === ' ') {
+    if (c === " ") {
       n++;
-    } else if (c === '\t') {
+    } else if (c === "\t") {
       n += 8 - (n % 8);
     } else {
       break;
@@ -269,10 +327,10 @@ function indentOf(line: string): number {
  * if it is at module level.
  */
 export function enclosingStart(lines: string[], line: number): number {
-  let indent = indentOf(lines[line - 1] ?? '');
+  let indent = indentOf(lines[line - 1] ?? "");
   for (let i = line - 2; i >= 0; i--) {
     const text = lines[i];
-    if (!text.trim() || text.trim().startsWith('#')) {
+    if (!text.trim() || text.trim().startsWith("#")) {
       continue;
     }
     const ind = indentOf(text);
@@ -296,9 +354,9 @@ export function stopValues(
   code: string,
   currentLine: number,
   variables: Map<string, IVariableValue>,
-  maxTextLength = 40
+  maxTextLength = 40,
 ): IInlineValue[] {
-  const lines = code.split('\n');
+  const lines = code.split("\n");
   const from = enclosingStart(lines, currentLine);
   const lastLineOf = new Map<string, number>();
   const perLine = new Map<number, string[]>();
@@ -308,16 +366,16 @@ export function stopValues(
     const stripped = stripLine(lines[n - 1]);
     const startsStatement = depth === 0;
     for (const c of stripped) {
-      if ('([{'.includes(c)) {
+      if ("([{".includes(c)) {
         depth++;
-      } else if (')]}'.includes(c)) {
+      } else if (")]}".includes(c)) {
         depth = Math.max(0, depth - 1);
       }
     }
     if (n < from || !startsStatement) {
       continue;
     }
-    const names = boundNames(lines[n - 1]).filter(x => variables.has(x));
+    const names = boundNames(lines[n - 1]).filter((x) => variables.has(x));
     if (names.length) {
       perLine.set(n, names);
       for (const x of names) {
@@ -326,7 +384,9 @@ export function stopValues(
     }
   }
   const out: IInlineValue[] = [];
-  for (const [line, names] of [...perLine.entries()].sort((a, b) => a[0] - b[0])) {
+  for (const [line, names] of [...perLine.entries()].sort(
+    (a, b) => a[0] - b[0],
+  )) {
     for (const name of names) {
       if (lastLineOf.get(name) !== line) {
         continue;
@@ -337,8 +397,8 @@ export function stopValues(
         name,
         text: shorten(v.value, maxTextLength),
         fullText: v.value,
-        type: v.type ?? '',
-        variablesReference: v.variablesReference ?? 0
+        type: v.type ?? "",
+        variablesReference: v.variablesReference ?? 0,
       });
     }
   }

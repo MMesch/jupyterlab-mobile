@@ -1,4 +1,4 @@
-import { Notification } from '@jupyterlab/apputils';
+import { Notification } from "@jupyterlab/apputils";
 
 let last: string | null = null;
 
@@ -9,12 +9,15 @@ let last: string | null = null;
  * Each one replaces the previous one and leaves the notification list once
  * it has closed, so status messages don't pile up there.
  */
-export function notify(text: string, options: { duration?: number } = {}): void {
+export function notify(
+  text: string,
+  options: { duration?: number } = {},
+): void {
   const duration = options.duration ?? 2000;
   if (last) {
     Notification.dismiss(last);
   }
-  const id = Notification.emit(text, 'default', { autoClose: duration });
+  const id = Notification.emit(text, "default", { autoClose: duration });
   last = id;
   window.setTimeout(() => {
     Notification.dismiss(id);

@@ -17,18 +17,18 @@ export interface IFrameLike {
 /** Index of the topmost frame that is in one of the notebook's cells, or -1. */
 export function cellFrameIndex<F extends IFrameLike>(
   frames: F[],
-  inCell: (path: string | undefined) => boolean
+  inCell: (path: string | undefined) => boolean,
 ): number {
-  return frames.findIndex(f => inCell(f.source?.path));
+  return frames.findIndex((f) => inCell(f.source?.path));
 }
 
 /** "traitlets.py:702" for a frame outside the notebook. */
 export function placeOf(frame: IFrameLike | undefined | null): string {
   if (!frame) {
-    return 'unknown code';
+    return "unknown code";
   }
-  const path = frame.source?.path ?? frame.source?.name ?? '';
-  const file = path.split(/[\\/]/).pop() || frame.name || 'unknown code';
+  const path = frame.source?.path ?? frame.source?.name ?? "";
+  const file = path.split(/[\\/]/).pop() || frame.name || "unknown code";
   return frame.line ? `${file}:${frame.line}` : file;
 }
 
@@ -42,9 +42,9 @@ export function shouldStepOut(
   inNotebook: boolean,
   enabled: boolean,
   done: number,
-  limit = 10
+  limit = 10,
 ): boolean {
-  return enabled && !inNotebook && reason === 'step' && done < limit;
+  return enabled && !inNotebook && reason === "step" && done < limit;
 }
 
 /**
@@ -55,14 +55,18 @@ export function shouldStepOut(
  * Stepping through a cell starts paused there. No language is known here:
  * a kernel's editor mode tells it.
  */
-export function firstCodeLine(source: string, comment?: string, ipython = false): number {
-  const lines = source.split('\n');
+export function firstCodeLine(
+  source: string,
+  comment?: string,
+  ipython = false,
+): number {
+  const lines = source.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].trim();
     if (!t || (comment && t.startsWith(comment))) {
       continue;
     }
-    if (ipython && (t.startsWith('%') || t.startsWith('!'))) {
+    if (ipython && (t.startsWith("%") || t.startsWith("!"))) {
       continue;
     }
     return i + 1;
