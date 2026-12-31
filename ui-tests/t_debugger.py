@@ -176,6 +176,15 @@ def debugger_scenario(pg, label, shots, full=True):
         except Exception:
             done = False
         check(f"{label}: continue finishes the cell", done and current(pg) is None)
+        if not done:
+            # what is stuck: the cell, the kernel, the step bar, the kernel's debugger
+            print("   state:", pg.evaluate("""(() => { const p = window.jupyterapp.shell.currentWidget; const k = p.sessionContext.session.kernel;
+              return [p.content.widgets[1].model.executionState, k.status, [...document.querySelectorAll('#jpm-cellbar button')].map(b => b.dataset.action)]; })()"""), current(pg))
+            try:
+                print("   debugInfo:", pg.evaluate("""Promise.race([window.jupyterapp.shell.currentWidget.sessionContext.session.kernel.requestDebug({type:'request',seq:99,command:'debugInfo',arguments:{}}).done
+                  .then(r => JSON.stringify([r.content.body.isStarted, r.content.body.stoppedThreads, r.content.body.breakpoints])), new Promise(r => setTimeout(() => r('no reply in 5 s'), 5000))])"""))
+            except Exception as e:
+                print("   debugInfo failed:", str(e)[:200])
         tap_action(pg, "debug")
         pg.wait_for_timeout(800)
         check(f"{label}: no page errors", not errors(pg), errors(pg)[:3])
