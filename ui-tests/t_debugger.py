@@ -68,6 +68,20 @@ def tap_line_number(pg, i, n):
     return pt
 
 
+def stuck(pg, i=1):
+    """Print what is stuck after a missed stop or finish (for CI logs)."""
+    try:
+        print("   state:", pg.evaluate(f"""(() => {{ const p = window.jupyterapp.shell.currentWidget; const k = p.sessionContext.session.kernel;
+          const m = p.content.widgets[{i}].model;
+          return [m.executionState, m.executionCount, k.status, p.content.activeCellIndex, p.className.includes('jpm-mod-debugging'),
+            [...document.querySelectorAll('#jpm-cellbar button')].map(b => b.dataset.action)]; }})()"""), current(pg))
+        print("   debugInfo:", pg.evaluate("""Promise.race([window.jupyterapp.shell.currentWidget.sessionContext.session.kernel.requestDebug({type:'request',seq:99,command:'debugInfo',arguments:{}}).done
+          .then(r => JSON.stringify([r.content.body.isStarted, r.content.body.stoppedThreads, r.content.body.breakpoints])), new Promise(r => setTimeout(() => r('no reply in 5 s'), 5000))])"""))
+        print("   errors:", [l[:300] for l in pg.logs if 'PAGEERROR' in l or 'console.error' in l.lower()][-5:])
+    except Exception as e:
+        print("   (diagnostics failed:", str(e)[:200], ")")
+
+
 def run_cell(pg, i):
     pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jp-CodeCell").nth(i).locator(".jpm-cellbtn-run").tap()
 
@@ -166,6 +180,8 @@ def debugger_scenario(pg, label, shots, full=True):
     run_cell(pg, 1)
     first = wait_current(pg, "a = 1")
     check(f"{label}: |▶ stops on the cell's first line", first and current(pg)[0] == 1, current(pg))
+    if not first:
+        stuck(pg)
     bps_now = pg.evaluate(f"{cell_node(1)}.querySelectorAll('.jpm-dbg-bp').length")
     check(f"{label}: …without adding a breakpoint of yours", bps_now == (1 if full else 0), bps_now)
     if not full:
@@ -177,14 +193,7 @@ def debugger_scenario(pg, label, shots, full=True):
             done = False
         check(f"{label}: continue finishes the cell", done and current(pg) is None)
         if not done:
-            # what is stuck: the cell, the kernel, the step bar, the kernel's debugger
-            print("   state:", pg.evaluate("""(() => { const p = window.jupyterapp.shell.currentWidget; const k = p.sessionContext.session.kernel;
-              return [p.content.widgets[1].model.executionState, k.status, [...document.querySelectorAll('#jpm-cellbar button')].map(b => b.dataset.action)]; })()"""), current(pg))
-            try:
-                print("   debugInfo:", pg.evaluate("""Promise.race([window.jupyterapp.shell.currentWidget.sessionContext.session.kernel.requestDebug({type:'request',seq:99,command:'debugInfo',arguments:{}}).done
-                  .then(r => JSON.stringify([r.content.body.isStarted, r.content.body.stoppedThreads, r.content.body.breakpoints])), new Promise(r => setTimeout(() => r('no reply in 5 s'), 5000))])"""))
-            except Exception as e:
-                print("   debugInfo failed:", str(e)[:200])
+            stuck(pg)
         tap_action(pg, "debug")
         pg.wait_for_timeout(800)
         check(f"{label}: no page errors", not errors(pg), errors(pg)[:3])
