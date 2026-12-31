@@ -334,7 +334,8 @@ with phone() as pg:
     open_nb(pg, "debug.ipynb", "dbg-trace")
     # The first cell is still running when Step through is tapped on the next
     # one: its end must not drop the next cell's first-line stop (seen on CI).
-    pg.evaluate("(m => m.sharedModel.setSource('import time\\ntime.sleep(4)\\n' + m.sharedModel.getSource()))(window.jupyterapp.shell.currentWidget.content.widgets[0].model)")
+    # It also prints when it ends, growing above the stepped cell: that must not push it down (#17).
+    pg.evaluate("(m => m.sharedModel.setSource('import time\\ntime.sleep(4)\\n' + m.sharedModel.getSource() + '\\nprint(\\'\\\\n\\'.join(map(str, range(8))))'))(window.jupyterapp.shell.currentWidget.content.widgets[0].model)")
     run_cell(pg, 0); pg.wait_for_timeout(1000)
     still = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].model.executionState")
     pos = lambda: pg.evaluate(f"[{cell_node(1)}.querySelector('.jp-InputArea').getBoundingClientRect().top, {cell_node(1)}.querySelector('.jpm-cellbtn-run').getBoundingClientRect().top]")
@@ -346,7 +347,10 @@ with phone() as pg:
         stuck(pg)
     pg.wait_for_timeout(300)
     after_pos = pos()
-    check("step: pausing moves neither the cell nor its button", all(abs(a - b) < 1.5 for a, b in zip(before_pos, after_pos)), [before_pos, after_pos])
+    out0 = pg.evaluate(f"{cell_node(0)}.querySelector('.jp-OutputArea')?.textContent.trim().split('\\n').length || 0")
+    gutters = pg.evaluate("[...window.jupyterapp.shell.currentWidget.content.widgets].map(c => !!c.node.querySelector('.jpm-dbg-gutter'))")
+    check("step: line numbers only in the stepped cell (other editors don't move)", gutters[1] and not any(g for i, g in enumerate(gutters) if i != 1), gutters)
+    check("step: neither pausing nor output growing above moves the cell or its button", out0 >= 8 and all(abs(a - b) < 1.5 for a, b in zip(before_pos, after_pos)), [before_pos, after_pos, out0])
     nb_ = next_button(pg)
     check("step: the paused cell's ▶ is Next", bool(nb_) and nb_[0] and nb_[2] == 1, nb_)
     sticky = pg.evaluate("getComputedStyle(document.querySelector('.jp-Cell.jpm-mod-paused .jpm-cellhead')).position")
@@ -451,7 +455,10 @@ with phone() as pg:
 with phone() as pg:
     open_nb(pg, "debug_outside.ipynb", "dbg-outside")
     step_cell(pg, 0)
-    check("outside: Step through stops on the first line", wait_current(pg, "import helper"), current(pg))
+    ok = wait_current(pg, "import helper")
+    check("outside: Step through stops on the first line", ok, current(pg))
+    if not ok:
+        stuck(pg, 0)
     tap_line_number(pg, 0, 2)
     pg.wait_for_timeout(500)
     tap_step(pg, "dbg-continue")

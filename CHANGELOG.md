@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Step through no longer makes the notebook flash (#17): line numbers show
+  only in the cell being stepped, the one paused in and cells with
+  breakpoints; other editors don't move. While a tapped cell's run gets
+  going (▶ or Step through), it stays where it is on screen when cells
+  above it grow (outputs of what it needs, run first).
 * **Stepping is no longer a mode:** a quiet **Step through** (code lines
   with a pointer) beside each code cell's ▶ starts the cell paused on its
   first line; ▶ always runs. The kernel's debugger is attached on the first

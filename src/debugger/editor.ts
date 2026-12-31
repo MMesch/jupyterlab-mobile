@@ -148,32 +148,41 @@ export function debuggerExtension(hooks: IEditorHooks, withGutter = true): Exten
     provide: f => EditorView.decorations.from(f)
   });
   const fields = [breakpointField, currentField, valuesField, decoField];
-  if (!withGutter) {
-    return fields;
-  }
-  return [
-    ...fields,
-    gutter({
-      class: 'jpm-dbg-gutter',
-      markers: v => v.state.field(breakpointField),
-      lineMarker(view, line) {
-        return new LineNumber(view.state.doc.lineAt(line.from).number);
+  return [...fields, gutterSlot.of(withGutter ? lineGutter(hooks) : [])];
+}
+
+/**
+ * Line numbers (tap one for a breakpoint), only in the editors that use them:
+ * the cell being stepped, the one paused in, cells with breakpoints. Switched
+ * per editor with `showGutter`, so other editors don't move.
+ */
+export const gutterSlot = new Compartment();
+
+export function showGutter(view: EditorView, hooks: IEditorHooks, on: boolean): void {
+  view.dispatch({ effects: gutterSlot.reconfigure(on ? lineGutter(hooks) : []) });
+}
+
+function lineGutter(hooks: IEditorHooks): Extension {
+  return gutter({
+    class: 'jpm-dbg-gutter',
+    markers: v => v.state.field(breakpointField),
+    lineMarker(view, line) {
+      return new LineNumber(view.state.doc.lineAt(line.from).number);
+    },
+    lineMarkerChange: () => false,
+    initialSpacer: () => new LineNumber(99),
+    domEventHandlers: {
+      click(view, line) {
+        hooks.toggle(view.state.doc.lineAt(line.from).number);
+        return true;
       },
-      lineMarkerChange: () => false,
-      initialSpacer: () => new LineNumber(99),
-      domEventHandlers: {
-        click(view, line) {
-          hooks.toggle(view.state.doc.lineAt(line.from).number);
-          return true;
-        },
-        mousedown(_view, _line, e) {
-          // Keep the tap from moving the cursor or opening the keyboard.
-          e.preventDefault();
-          return true;
-        }
+      mousedown(_view, _line, e) {
+        // Keep the tap from moving the cursor or opening the keyboard.
+        e.preventDefault();
+        return true;
       }
-    })
-  ];
+    }
+  });
 }
 
 class LineNumber extends GutterMarker {

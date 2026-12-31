@@ -61,7 +61,8 @@ and trying again. There is one way to step, and no separate debugger mode.
   (`setBreakpoints`) before the cell runs, removed when you step or
   continue (requests stay in order, never during the stop) or when the
   cell ends, and never listed or saved as one of your breakpoints.
-- **Breakpoints:** while stepping, code cells show line numbers; tap one to
+- **Breakpoints:** the cell being stepped, the one paused in and cells with
+  breakpoints show line numbers (no other editor changes); tap one to
   set a breakpoint, and again to remove it. Breakpoints keep the debugger
   attached, so ▶, Run all and Restart & run stop at them too. Removing the
   last one lets the debugger go. They are kept per notebook in this browser

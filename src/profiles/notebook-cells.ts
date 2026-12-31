@@ -608,12 +608,47 @@ export class NotebookMobile {
     if (!panel || cell === this._paused || cell.model.executionState === 'running') {
       return;
     }
-    const nb = panel.content;
-    const top = nb.outerNode.scrollTop;
     if (this._activate(cell)) {
+      this._holdInPlace(cell);
       void this._opts.commands.execute('mobile-debugger:step-cell', { panel: panel.id });
-      nb.outerNode.scrollTop = top;
     }
+  }
+
+  /**
+   * Keep a cell where it is on screen while its run gets going: cells above
+   * it can grow (outputs of what it needs, run first) and would push it down.
+   * Scrolls by what they add, until the cell is paused or has run, the user
+   * touches or scrolls, or `ms` pass.
+   */
+  private _holdInPlace(cell: Cell, ms = 8000): void {
+    const scroller = this._panel?.content.outerNode;
+    if (!scroller) {
+      return;
+    }
+    let top = cell.node.getBoundingClientRect().top;
+    const end = performance.now() + ms;
+    let stop = false;
+    let started = false;
+    const cancel = () => (stop = true);
+    scroller.addEventListener('touchstart', cancel, { passive: true });
+    scroller.addEventListener('wheel', cancel, { passive: true });
+    const tick = () => {
+      const state = (cell.model as { executionState?: string }).executionState;
+      started ||= state === 'running';
+      const finished = started && state !== 'running';
+      if (stop || finished || cell.hasClass('jpm-mod-paused') || !cell.node.isConnected || performance.now() > end) {
+        scroller.removeEventListener('touchstart', cancel);
+        scroller.removeEventListener('wheel', cancel);
+        return;
+      }
+      const now = cell.node.getBoundingClientRect().top;
+      if (Math.abs(now - top) > 0.5) {
+        scroller.scrollTop += now - top;
+        top = cell.node.getBoundingClientRect().top;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
 
   /** Make a cell the active one without scrolling the notebook. */
@@ -673,11 +708,10 @@ export class NotebookMobile {
         NotebookActions.executionScheduled.connect(onScheduled);
         window.setTimeout(restore, 1500);
       }
-      const done = this._opts.commands.execute('notebook:run-cell');
-      void done.then(() => {
-        // "Run" stays put: keep the cell where the user's thumb is.
-        nb.outerNode.scrollTop = top;
-      });
+      // "Run" stays put: the cell stays where the user's thumb is, also when
+      // cells above it grow (what it needs, run first)
+      this._holdInPlace(cell);
+      void this._opts.commands.execute('notebook:run-cell');
     }
   }
 

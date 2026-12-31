@@ -11,8 +11,10 @@ import { IMobileLayout } from '../tokens';
 import { DebugDrawer } from './drawer';
 import {
   EditorSlot,
+  IEditorHooks,
   debuggerExtension,
   readBreakpoints,
+  showGutter,
   readCurrentLine,
   setBreakpoints,
   setCurrentLine,
@@ -90,7 +92,12 @@ export class NotebookDebugger {
   private _autoOut = 0;
   /** Where the debugger stopped when the top frame is not in a cell ("helper.py:5"). */
   outside: string | null = null;
-  private _attached = new Map<string, { view: EditorView; lineNumbers: boolean }>();
+  private _attached = new Map<
+    string,
+    { view: EditorView; lineNumbers: boolean; hooks: IEditorHooks; gutter: boolean }
+  >();
+  /** the cell Step through was tapped on (it shows line numbers until it ends) */
+  private _steppedCell: string | null = null;
   /** The stopped frame's variables, below the cell being stepped. */
   private _locals = new LocalsPanel(
     v => this.drawer?.showValue({ title: v.name, type: v.type ?? '', text: v.value }),
@@ -194,6 +201,7 @@ export class NotebookDebugger {
     session.continued.connect(() => this._onContinued());
     session.breakpointsChanged.connect(id => {
       this._pushBreakpoints(id);
+      this._refreshGutters();
       saveStored(this.panel.context.path, session.allBreakpoints());
     });
     this._session = session;
@@ -325,32 +333,35 @@ export class NotebookDebugger {
     }
     this._valuesOnly.delete(id);
     const lineNumbers = !!editor.getOption('lineNumbers');
-    if (lineNumbers) {
-      editor.setOption('lineNumbers', false);
-    }
-    EditorSlot.attach(
-      view,
-      debuggerExtension({
-        toggle: line => {
-          const lines = readBreakpoints(view);
-          const next = lines.includes(line) ? lines.filter(n => n !== line) : [...lines, line];
-          void this._session?.setBreakpoints(id, next).then(() => this._detachWhenIdle());
-        },
-        open: display => {
-          const first = display.entries[0];
-          const title = display.entries.map(e => e.name).filter(Boolean).join(', ') || `Line ${display.line}`;
-          this._drawer?.showValue({
-            title,
-            type: display.entries.map(e => e.type).filter(Boolean).join(', '),
-            text: display.entries.length > 1
+    const hooks: IEditorHooks = {
+      toggle: line => {
+        const lines = readBreakpoints(view);
+        const next = lines.includes(line) ? lines.filter(n => n !== line) : [...lines, line];
+        void this._session?.setBreakpoints(id, next).then(() => {
+          this._refreshGutters();
+          this._detachWhenIdle();
+        });
+      },
+      open: display => {
+        const first = display.entries[0];
+        const title = display.entries.map(e => e.name).filter(Boolean).join(', ') || `Line ${display.line}`;
+        this._drawer?.showValue({
+          title,
+          type: display.entries.map(e => e.type).filter(Boolean).join(', '),
+          text:
+            display.entries.length > 1
               ? display.entries.map(e => `${e.name ?? ''}${e.name ? ' = ' : ''}${e.fullText}`).join('\n\n')
               : first.fullText
-          });
-        }
-      }),
-      e => editor.injectExtension(e)
-    );
-    this._attached.set(id, { view, lineNumbers });
+        });
+      }
+    };
+    const gutter = this._wantsGutter(id);
+    // our line numbers replace JupyterLab's where they show
+    if (lineNumbers && gutter) {
+      editor.setOption('lineNumbers', false);
+    }
+    EditorSlot.attach(view, debuggerExtension(hooks, gutter), e => editor.injectExtension(e));
+    this._attached.set(id, { view, lineNumbers, hooks, gutter });
     cell.model.contentChanged.connect(this._onCellEdited, this);
     this._pushBreakpoints(id);
     if (this._currentCell === id && this.frame) {
@@ -368,8 +379,30 @@ export class NotebookDebugger {
       }
     }
     this._attached.clear();
+    this._steppedCell = null;
     this._currentCell = null;
     this._stopValueCell = null;
+  }
+
+  /** Line numbers in this cell: being stepped, paused in, or with breakpoints. */
+  private _wantsGutter(id: string): boolean {
+    return (
+      id === this._steppedCell || id === this._currentCell || (this._session?.breakpoints(id).length ?? 0) > 0
+    );
+  }
+
+  /** Show or hide each attached editor's line numbers, where that changed. */
+  private _refreshGutters(): void {
+    for (const [id, a] of this._attached) {
+      const want = this._wantsGutter(id);
+      if (want === a.gutter) continue;
+      a.gutter = want;
+      const editor = this._cellById(id)?.editor;
+      if (a.lineNumbers && editor) {
+        editor.setOption('lineNumbers', !want);
+      }
+      showGutter(a.view, a.hooks, want);
+    }
   }
 
   private _onCellInViewport(_: unknown, cell: Cell): void {
@@ -631,13 +664,17 @@ export class NotebookDebugger {
   }
 
   private _setCurrent(id: string | null, line: number): void {
-    if (id !== this._currentCell) {
+    const changed = id !== this._currentCell;
+    if (changed) {
       this._announcePaused(id);
     }
     if (this._currentCell && this._currentCell !== id) {
       this._attached.get(this._currentCell)?.view.dispatch({ effects: setCurrentLine.of(null) });
     }
     this._currentCell = id;
+    if (changed) {
+      this._refreshGutters();
+    }
     if (!id) {
       return;
     }
@@ -872,6 +909,8 @@ export class NotebookDebugger {
     // The kernel's debugger is attached on the first step (asking first if
     // another window debugs this kernel), and let go when no longer needed.
     window.clearTimeout(this._idleTimer);
+    this._steppedCell = cell.model.sharedModel.getId();
+    this._refreshGutters();
     if (!this.enabled && !(await this.enable())) {
       return false;
     }
@@ -948,6 +987,10 @@ export class NotebookDebugger {
     if (!cell || this._localsCell === cell) {
       this._locals.node.remove();
       this._locals.reset();
+    }
+    if (id && id === this._steppedCell) {
+      this._steppedCell = null;
+      this._refreshGutters();
     }
     this._detachWhenIdle();
     // A finished cell isn't paused, whatever the kernel's continued event
