@@ -148,10 +148,37 @@ export class DebugSession {
     return r.success ? (r.body as IDebugInfo) : null;
   }
 
-  async start(): Promise<boolean> {
-    if (this._state !== 'off') {
-      return true;
+  /** Start the kernel's debugger (once; a call while starting waits for it). */
+  start(): Promise<boolean> {
+    if (this._state === 'starting' && this._starting) {
+      return this._starting;
     }
+    if (this._state !== 'off') {
+      return Promise.resolve(true);
+    }
+    const p = this._start().finally(() => {
+      if (this._starting === p) {
+        this._starting = null;
+      }
+    });
+    this._starting = p;
+    return p;
+  }
+
+  private _starting: Promise<boolean> | null = null;
+
+  /** Breakpoints changed while starting: send them once started (start's own
+   * pass may already be past them). */
+  private async _syncWhenStarted(cellId: string): Promise<void> {
+    if (this._state === 'starting' && this._starting) {
+      await this._starting;
+    }
+    if (this._state !== 'off' && this._state !== 'starting') {
+      await this._sync(cellId);
+    }
+  }
+
+  private async _start(): Promise<boolean> {
     this._setState('starting');
     this._unsubscribe = this._transport.onEvent(e => this._onEvent(e));
     const info = await this._send('debugInfo', {});
@@ -196,7 +223,7 @@ export class DebugSession {
     if (filters.length) {
       await this._send('setExceptionBreakpoints', { filters });
     }
-    for (const id of [...this._breakpoints.keys()]) {
+    for (const id of new Set([...this._breakpoints.keys(), ...this._oneOff.keys()])) {
       await this._sync(id);
     }
     if (initialized) {
@@ -282,19 +309,15 @@ export class DebugSession {
   /** Stop on `line` of this cell the next time it runs (see clearOneOff). */
   async stopOnceAt(cellId: string, line: number): Promise<void> {
     this._oneOff.set(cellId, line);
-    if (this._state !== 'off' && this._state !== 'starting') {
-      await this._sync(cellId);
-    }
+    await this._syncWhenStarted(cellId);
   }
 
   /** Remove the one-off stops (after the stop, or when the cell ended). */
   async clearOneOff(): Promise<void> {
     const ids = [...this._oneOff.keys()];
     this._oneOff.clear();
-    if (this._state !== 'off' && this._state !== 'starting') {
-      for (const id of ids) {
-        await this._sync(id);
-      }
+    for (const id of ids) {
+      await this._syncWhenStarted(id);
     }
   }
 
@@ -311,8 +334,8 @@ export class DebugSession {
       this._breakpoints.delete(cellId);
     }
     this.breakpointsChanged.emit(cellId);
-    if (this._state !== 'off' && this._state !== 'starting') {
-      await this._sync(cellId);
+    if (this._state !== 'off') {
+      await this._syncWhenStarted(cellId);
     }
   }
 

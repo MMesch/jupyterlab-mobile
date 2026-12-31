@@ -352,3 +352,21 @@ test('exception stops carry the exception description', async () => {
   await tick(); await tick(); await tick();
   assert.equal(stop.description, 'ValueError: bad');
 });
+
+test('a one-off stop asked for while the debugger starts is sent once it has started', async () => {
+  const cells = [{ id: 'c1', code: 'a = 1\nb = 2' }];
+  const { kernel, session } = setup(cells);
+  // A slow kernel: start is still going when |▶ asks for the stop.
+  const slow = kernel.request.bind(kernel);
+  kernel.request = (c, a, t) => new Promise(r => setTimeout(() => r(slow(c, a, t)), 5));
+  const started = session.start();
+  await tick();
+  assert.equal(session.state, 'starting');
+  const asked = session.stopOnceAt('c1', 1);
+  await Promise.all([started, asked]);
+  assert.deepEqual([...kernel.breakpoints.values()], [[1]], 'the one-off line reached the kernel');
+  // a second start while starting is the same start
+  assert.equal(await session.start(), true);
+  await session.clearOneOff();
+  assert.equal(kernel.breakpoints.size, 0);
+});
