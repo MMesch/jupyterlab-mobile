@@ -374,7 +374,7 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
     NotebookActions.executed.connect((_, { notebook, cell }) => {
       for (const c of dbg.controllers.values()) {
         if (c.panel.content === notebook) {
-          c.cellFinished();
+          c.cellFinished(cell);
           void c.afterRun(cell);
         }
       }

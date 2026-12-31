@@ -982,13 +982,17 @@ export class NotebookDebugger {
     return this._session.completions(frame.id, text, text.length + 1);
   }
 
-  /** A cell finished: drop any one-off stop it didn't reach. */
-  cellFinished(): void {
-    if (this._session?.hasOneOff) {
-      void this._session.clearOneOff();
+  /** A cell finished: drop its one-off stop if it didn't reach it (a stop
+   * asked for another cell meanwhile stays: |▶ tapped while a cell runs). */
+  cellFinished(cell?: Cell): void {
+    const id = cell?.model.sharedModel.getId();
+    if (this._session?.hasOneOff && id) {
+      void this._session.clearOneOff(id);
     }
-    this._locals.node.remove();
-    this._locals.reset();
+    if (!cell || this._localsCell === cell) {
+      this._locals.node.remove();
+      this._locals.reset();
+    }
   }
 
   async step(kind: 'continue' | 'next' | 'stepIn' | 'stepOut'): Promise<void> {

@@ -379,3 +379,16 @@ test('supportedSteps: all steps unless the kernel lists them; Next always', asyn
   assert.deepEqual([...supportedSteps({ supportedSteps: ['stepOut'] as any })].sort(), ['next', 'stepOut']);
   assert.deepEqual([...supportedSteps({ supportedSteps: ['bogus'] as any })].sort(), ['next', 'stepIn', 'stepOut']);
 });
+
+test("a cell ending drops only its own one-off stop, not one asked for another cell meanwhile", async () => {
+  const cells = [{ id: 'A', code: 'x = 1' }, { id: 'B', code: 'y = 2\nz = 3' }];
+  const { kernel, session } = setup(cells);
+  await session.start();
+  await session.stopOnceAt('A', 1);
+  await session.stopOnceAt('B', 1); // |▶ on B while A still runs
+  await session.clearOneOff('A'); // A ends
+  assert.equal(kernel.breakpoints.size, 1, "B's first-line stop is still in the kernel");
+  assert.equal(session.hasOneOff, true);
+  await session.clearOneOff();
+  assert.equal(kernel.breakpoints.size, 0);
+});

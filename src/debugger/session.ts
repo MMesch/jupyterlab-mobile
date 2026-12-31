@@ -312,10 +312,13 @@ export class DebugSession {
     await this._syncWhenStarted(cellId);
   }
 
-  /** Remove the one-off stops (after the stop, or when the cell ended). */
-  async clearOneOff(): Promise<void> {
-    const ids = [...this._oneOff.keys()];
-    this._oneOff.clear();
+  /** Remove the one-off stops (after the stop), or only one cell's (when
+   * that cell ended: another cell's stop, asked for meanwhile, stays). */
+  async clearOneOff(cellId?: string): Promise<void> {
+    const ids = cellId === undefined ? [...this._oneOff.keys()] : this._oneOff.has(cellId) ? [cellId] : [];
+    for (const id of ids) {
+      this._oneOff.delete(id);
+    }
     for (const id of ids) {
       await this._syncWhenStarted(id);
     }

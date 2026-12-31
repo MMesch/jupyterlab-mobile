@@ -342,14 +342,20 @@ with phone() as pg:
     open_nb(pg, "debug.ipynb", "dbg-trace")
     label = pg.evaluate("document.querySelector('#jpm-cellbar button[data-action=debug] .jpm-btn-label')?.textContent")
     check("step: the toggle is called Step", label == "Step", label)
-    run_cell(pg, 0); pg.wait_for_timeout(1500)
+    # The first cell is still running when |▶ is tapped on the next one: its
+    # end must not drop the next cell's first-line stop (seen on CI).
+    pg.evaluate("(m => m.sharedModel.setSource('import time\\ntime.sleep(4)\\n' + m.sharedModel.getSource()))(window.jupyterapp.shell.currentWidget.content.widgets[0].model)")
+    run_cell(pg, 0); pg.wait_for_timeout(300)
     tap_action(pg, "debug")
     pg.wait_for_selector(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-gutter", timeout=20000)
-    settle(pg)
+    still = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].model.executionState")
     pos = lambda: pg.evaluate(f"[{cell_node(1)}.querySelector('.jp-InputArea').getBoundingClientRect().top, {cell_node(1)}.querySelector('.jpm-cellbtn-run').getBoundingClientRect().top]")
     before_pos = pos()
     run_cell(pg, 1)
-    check("step: |▶ pauses on the first line", wait_current(pg, "a = 1"), current(pg))
+    first = wait_current(pg, "a = 1")
+    check("step: |▶ pauses on the first line (tapped while the cell above still ran)", first and still == "running", [current(pg), still])
+    if not first:
+        stuck(pg)
     pg.wait_for_timeout(300)
     after_pos = pos()
     check("step: pausing moves neither the cell nor its button", all(abs(a - b) < 1.5 for a, b in zip(before_pos, after_pos)), [before_pos, after_pos])
