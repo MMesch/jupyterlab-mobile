@@ -211,6 +211,16 @@ with phone() as pg:
         on = pg.evaluate("""(() => { const h = [...document.querySelectorAll('jp-search')].find(e => e.offsetParent);
           return [h.shadowRoot.activeElement?.tagName, window.__inputFocus]; })()""")
         check("settings search: a tap beside the input (magnifier) focuses the input", edge[2] and on[0] == "INPUT" and on[1] >= 1, [edge, on])
+        # The Android keyboard shrinks the viewport: the search keeps its
+        # focus (nothing re-renders it away) and typing still works (#12).
+        size = pg.viewport_size
+        pg.set_viewport_size({"width": size["width"], "height": 480}); pg.wait_for_timeout(1200)
+        kept = pg.evaluate("""(() => { const h = [...document.querySelectorAll('jp-search')].find(e => e.offsetParent);
+          return h?.shadowRoot.activeElement?.tagName || null; })()""")
+        pg.keyboard.type("auto"); pg.wait_for_timeout(500)
+        typed = pg.evaluate("[...document.querySelectorAll('jp-search')].find(e => e.offsetParent)?.shadowRoot.querySelector('input').value")
+        pg.set_viewport_size(size); pg.wait_for_timeout(800)
+        check("settings search: keeps focus when the keyboard shrinks the screen, and typing works", kept == "INPUT" and typed == "auto", [kept, typed])
     else:
         check("settings search field found", False, host)
     shot(pg, "screens_settings_search")
