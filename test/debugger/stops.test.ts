@@ -33,13 +33,16 @@ test('shouldStepOut: only after steps, outside the notebook, a few times', () =>
   assert.equal(shouldStepOut('step', false, true, 2, 3), true);
 });
 
-test('firstCodeLine: skips blanks, comments and magics', () => {
-  assert.equal(firstCodeLine('a = 1\nb = 2'), 1);
-  assert.equal(firstCodeLine('\n# setup\n\nimport math\n'), 4);
-  assert.equal(firstCodeLine('%matplotlib inline\n!ls\nx = 1'), 3);
-  assert.equal(firstCodeLine('@decorator\ndef f():\n    pass'), 1);
-  assert.equal(firstCodeLine('-- a comment\nmain = pure unit', 'purescript'), 2);
-  assert.equal(firstCodeLine('// note\nlet x = 1;', 'javascript'), 2);
-  assert.equal(firstCodeLine('# only a comment'), 0);
+test('firstCodeLine: skips blanks, the mode\'s line comments, and magics for Python', () => {
+  assert.equal(firstCodeLine('a = 1\nb = 2', '#', true), 1);
+  assert.equal(firstCodeLine('\n# setup\n\nimport math\n', '#', true), 4);
+  assert.equal(firstCodeLine('%matplotlib inline\n!ls\nx = 1', '#', true), 3);
+  assert.equal(firstCodeLine('@decorator\ndef f():\n    pass', '#', true), 1);
+  assert.equal(firstCodeLine('-- a comment\nmain = pure unit', '--'), 2);
+  assert.equal(firstCodeLine('// note\nlet x = 1;', '//'), 2);
+  assert.equal(firstCodeLine('# only a comment', '#', true), 0);
   assert.equal(firstCodeLine(''), 0);
+  // no comment marker from the mode: only blank lines are skipped; magics only for Python
+  assert.equal(firstCodeLine('\n#include <x>\nint y;'), 2);
+  assert.equal(firstCodeLine('%x\ny', '#', false), 1);
 });

@@ -918,7 +918,15 @@ export class NotebookDebugger {
     if (!session) {
       return false;
     }
-    const line = firstCodeLine(cell.model.sharedModel.getSource(), this.language || 'python');
+    // the line comment marker from the editor's language mode (a kernel's mode declares it)
+    const view = this._view(cell);
+    const tokens = view?.state.languageDataAt<{ line?: string }>('commentTokens', 0) ?? [];
+    const comment = tokens.find(t => t?.line)?.line;
+    const line = firstCodeLine(
+      cell.model.sharedModel.getSource(),
+      comment,
+      (this.language || '').toLowerCase() === 'python'
+    );
     if (!line) {
       return true;
     }

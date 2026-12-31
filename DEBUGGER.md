@@ -51,7 +51,8 @@ and trying again. There is one way to step, and no separate debugger mode.
 - **Step through** (an icon of code lines with a pointer, quiet, beside each
   code cell's ▶): shown only when the kernel supports debugging. Tapping it
   starts the cell paused on its first line that runs code (blank lines,
-  comments and IPython magics are skipped). ▶ always just runs.
+  line comments as the editor's language mode declares them in
+  `commentTokens`, and IPython magics for Python kernels are skipped). ▶ always just runs.
 - **The kernel's debugger is attached on the first step** (asking first if
   another window is debugging this kernel) **and let go once nothing needs
   it**: 1.5 s after a run ends with nothing paused, no step on its way, no
