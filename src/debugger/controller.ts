@@ -13,6 +13,7 @@ import {
   EditorSlot,
   debuggerExtension,
   readBreakpoints,
+  readCurrentLine,
   setBreakpoints,
   setCurrentLine,
   setValues
@@ -21,7 +22,9 @@ import { cellPath } from './hash';
 import { KernelTransport } from './kernel';
 import { IInlineValue, IStackFrame, kernelSupport } from './protocol';
 import { DebugSession, IStop, SessionState } from './session';
-import { IVariableValue, displayLines, stillValid, stopValues } from './values';
+import { IVariableValue, boundNames, displayLines, stillValid, stopValues } from './values';
+import { LocalsPanel } from './locals';
+import { IVariable } from './protocol';
 import { cellFrameIndex, firstCodeLine, placeOf, shouldStepOut } from './stops';
 import { notify } from '../core/notify';
 
@@ -87,6 +90,10 @@ export class NotebookDebugger {
   /** Where the debugger stopped when the top frame is not in a cell ("helper.py:5"). */
   outside: string | null = null;
   private _attached = new Map<string, { view: EditorView; lineNumbers: boolean }>();
+  /** The stopped frame's variables, below the cell being stepped. */
+  private _locals = new LocalsPanel(v =>
+    this.drawer?.showValue({ title: v.name, type: v.type ?? '', text: v.value })
+  );
   private _editTimers = new Map<string, number>();
   private _pendingValues = new Set<string>();
   private _stopValueCell: string | null = null;
@@ -269,6 +276,8 @@ export class NotebookDebugger {
 
   async disable(): Promise<void> {
     this.enabled = false;
+    this._locals.node.remove();
+    this._locals.reset();
     this._drawer?.close();
     this._detachEditors();
     await this._session?.stopSession();
@@ -468,6 +477,8 @@ export class NotebookDebugger {
 
   private _onContinued(): void {
     this.outside = null;
+    this._watchEdits(null);
+    this._locals.node.classList.add('jpm-mod-stale');
     this._setCurrent(null, 0);
     if (this._stopValueCell) {
       this._setValues(this._stopValueCell, []);
@@ -486,9 +497,30 @@ export class NotebookDebugger {
     }
   }
 
+  /** The stopped cell's code when it stopped (to tell if it was edited). */
+  private _sourceAtStop: { id: string; code: string } | null = null;
+  private _watchedEdit: Cell | null = null;
+
+  /** Whether the cell paused in has been edited since it stopped. */
+  get editedSinceStop(): boolean {
+    const at = this._sourceAtStop;
+    const cell = at ? this._cellById(at.id) : null;
+    return !!cell && this.state === 'stopped' && cell.model.sharedModel.getSource() !== at!.code;
+  }
+
+  private _onPausedCellEdited = (): void => this._hooks.changed(this);
+
+  private _watchEdits(id: string | null): void {
+    this._watchedEdit?.model.contentChanged.disconnect(this._onPausedCellEdited);
+    this._watchedEdit = id ? this._cellById(id) : null;
+    this._sourceAtStop = id && this._watchedEdit ? { id, code: this._watchedEdit.model.sharedModel.getSource() } : null;
+    this._watchedEdit?.model.contentChanged.connect(this._onPausedCellEdited);
+  }
+
   private _showFrame(): void {
     const frame = this.frame;
     const id = frame ? this._session?.cellForPath(frame.source?.path) ?? null : null;
+    this._watchEdits(id);
     if (this._stopValueCell && this._stopValueCell !== id) {
       this._setValues(this._stopValueCell, []);
       this._stopValueCell = null;
@@ -496,10 +528,80 @@ export class NotebookDebugger {
     this._setCurrent(id, frame?.line ?? 0);
     if (id && frame) {
       void this._stopValues(id, frame);
+      void this._renderLocals(id, frame);
+    } else {
+      this._locals.node.remove();
     }
   }
 
+  private _localsCell: Cell | null = null;
+
+  private _onLocalsCellState(_: unknown, args: { name: string; newValue: unknown }): void {
+    if (args.name === 'executionState' && args.newValue === 'idle') {
+      this._locals.node.remove();
+      this._locals.reset();
+    }
+  }
+
+  /**
+   * Below the stopped cell: its variables at this line. At a cell's top
+   * level, the names the cell binds up to here (in order); in a function,
+   * its locals. The whole namespace stays in the Variables drawer.
+   */
+  private async _renderLocals(id: string, frame: IStackFrame): Promise<void> {
+    const session = this._session;
+    const cell = this._cellById(id);
+    if (!session || !cell) {
+      return;
+    }
+    const scopes = await session.scopes(frame.id);
+    const scope = scopes[0];
+    const all: IVariable[] = scope ? await session.variables(scope.variablesReference) : [];
+    let vars = all.filter(v => !v.name.startsWith('__') && !/^(special|function|class) variables$/.test(v.name));
+    let title = `Variables in ${frame.name}`;
+    if (frame.name === '<module>') {
+      const lines = cell.model.sharedModel.getSource().split('\n').slice(0, Math.max(0, frame.line - 1));
+      const order: string[] = [];
+      for (const line of lines) {
+        for (const n of boundNames(line)) {
+          if (!order.includes(n)) {
+            order.push(n);
+          }
+        }
+      }
+      const byName = new Map(vars.map(v => [v.name, v]));
+      vars = order.map(n => byName.get(n)).filter((v): v is IVariable => !!v);
+      title = 'Variables so far';
+    }
+    if (this.frame !== frame) {
+      return; // moved on meanwhile
+    }
+    this._locals.render(title, vars);
+    this._locals.node.classList.remove('jpm-mod-stale');
+    const out = cell.node.querySelector('.jp-Cell-outputWrapper');
+    if (this._locals.node.parentElement !== cell.node || this._locals.node.nextElementSibling !== out) {
+      cell.node.insertBefore(this._locals.node, out);
+    }
+    // However the cell was run, the panel goes when its run ends.
+    if (this._localsCell !== cell) {
+      this._localsCell?.model.stateChanged.disconnect(this._onLocalsCellState, this);
+      this._localsCell = cell;
+      cell.model.stateChanged.connect(this._onLocalsCellState, this);
+    }
+  }
+
+  /** Tell the phone layout which cell is paused in (it lets that cell be
+   * edited while reading, for "Again"): a `jpm-paused-cell` event on the
+   * notebook with `detail.cell` (null when none). */
+  private _announcePaused(id: string | null): void {
+    const cell = id ? this._cellById(id) : null;
+    this.panel.node.dispatchEvent(new CustomEvent('jpm-paused-cell', { detail: { cell } }));
+  }
+
   private _setCurrent(id: string | null, line: number): void {
+    if (id !== this._currentCell) {
+      this._announcePaused(id);
+    }
     if (this._currentCell && this._currentCell !== id) {
       this._attached.get(this._currentCell)?.view.dispatch({ effects: setCurrentLine.of(null) });
     }
@@ -750,11 +852,50 @@ export class NotebookDebugger {
     return true;
   }
 
+  /**
+   * "Again to here": the paused cell was edited. Its current run ends (the
+   * kernel is interrupted, then resumed, so the rest of the old code doesn't
+   * run), and the edited cell runs again, pausing at the same line (moved
+   * with the edit). Lines above it run once more: a running cell's code
+   * can't be swapped.
+   */
+  async againToHere(): Promise<void> {
+    const at = this._sourceAtStop;
+    const session = this._session;
+    const cell = at ? this._cellById(at.id) : null;
+    const kernel = this.panel.sessionContext.session?.kernel;
+    if (!at || !session || !(cell instanceof CodeCell) || !kernel) {
+      return;
+    }
+    const view = this._attached.get(at.id)?.view;
+    const line = (view && readCurrentLine(view)) || this.frame?.line || 1;
+    await kernel.interrupt();
+    await this.step('continue');
+    for (let i = 0; i < 100 && cell.model.executionState === 'running'; i++) {
+      await new Promise(r => window.setTimeout(r, 100));
+    }
+    this._locals.reset();
+    await session.stopOnceAt(at.id, line);
+    void CodeCell.execute(cell, this.panel.sessionContext);
+  }
+
+  /** Completions from the paused frame, for `text` (a line up to the
+   * cursor). Null when not stopped. */
+  async completionsAt(text: string): Promise<{ label: string; text?: string; type?: string; start?: number; length?: number }[] | null> {
+    const frame = this.frame;
+    if (!this._session || this.state !== 'stopped' || !frame) {
+      return null;
+    }
+    return this._session.completions(frame.id, text, text.length + 1);
+  }
+
   /** A cell finished: drop any one-off stop it didn't reach. */
   cellFinished(): void {
     if (this._session?.hasOneOff) {
       void this._session.clearOneOff();
     }
+    this._locals.node.remove();
+    this._locals.reset();
   }
 
   async step(kind: 'continue' | 'next' | 'stepIn' | 'stepOut'): Promise<void> {

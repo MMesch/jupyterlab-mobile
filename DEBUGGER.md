@@ -44,27 +44,48 @@ the control channel and `debug_event` on IOPub).
 
 ### What the user sees
 
-- **Debug** (a bug icon) in the notebook bar. It is shown only when the
-  kernel supports debugging. Tapping it turns the debugger on for that
+One mode, **Trace**, for following code line by line: the typical user is a
+student or researcher working out what a cell does, changing it and trying
+again. There is no separate "step" feature beside a debugger.
+
+- **Trace** (an icon of lines with dots, one marked) in the notebook bar. It is shown only when
+  the kernel supports debugging. Tapping it turns Trace on for that
   notebook, and tapping it again turns it off.
-- **Stepping through a cell:** while the debugger is on, each code cell's
-  ▶ shows |▶ ("Step through this cell"). Tapping it starts the cell paused
-  on its first line that runs code (blank lines, comments and IPython
-  magics are skipped), with the step bar ready. It's a one-off stop: sent
-  with the cell's breakpoints (`setBreakpoints`) before the cell runs,
-  removed when you step or continue (requests stay in order, never during
-  the stop) or when the cell ends, and never listed or saved as one of
-  your breakpoints. Run all and Restart & run stop only at breakpoints.
+- **Tracing a cell:** while Trace is on, each code cell's ▶ shows |▶
+  ("Step through this cell"). Tapping it starts the cell paused on its
+  first line that runs code (blank lines, comments and IPython magics are
+  skipped). It's a one-off stop: sent with the cell's breakpoints
+  (`setBreakpoints`) before the cell runs, removed when you step or
+  continue (requests stay in order, never during the stop) or when the
+  cell ends, and never listed or saved as one of your breakpoints. Run all
+  and Restart & run stop only at breakpoints.
 - **Breakpoints:** tap a line number in a code cell to set one, and tap it
-  again to remove it. Line numbers are shown in code cells while the
-  debugger is on. Breakpoints are kept per notebook in this browser while
-  the debugger is off, and are sent again when it is turned back on.
+  again to remove it. Line numbers are shown in code cells while Trace is
+  on. Breakpoints are kept per notebook in this browser while Trace is
+  off, and are sent again when it is turned back on.
 - **When execution stops:**
   - The current line is highlighted in its cell, and the cell scrolls into
     view.
-  - The bottom bar becomes the step bar: **Continue**, **Step over**,
-    **Step in**, **Step out** and **Stop** (each 48 px high), plus
-    **Variables**.
+  - **Variables so far**, a small panel below the paused cell (above its
+    outputs): the names the cell's lines before the current one have
+    bound, with their values; inside a function, that frame's locals.
+    Names that changed with the last step are marked. Tapping a row opens
+    the value in full. The panel dims while the code runs on and goes when
+    the cell ends.
+  - The bottom bar becomes the step bar: **Next** (run this line, stop at
+    the next; the main action), **Into**, **Out** (the main action when
+    stopped outside the notebook), **Continue** and **Variables** (the
+    drawer, for the whole namespace), each 48 px high.
+- **Changing the paused cell:** the paused cell can be edited without
+  turning Edit on. The paused line follows the edits, and once the cell
+  differs from what is running, **Again** appears in the step bar: it
+  interrupts the run, then runs the edited cell again and pauses at the
+  same line (variables from earlier cells are kept), so a fix can be tried
+  without starting over.
+- **Tab completion while paused:** the kernel is busy running the paused
+  cell and can't answer its usual completion requests, so Tab asks the
+  paused frame instead (DAP `completions`): everything that exists at the
+  paused line, including what earlier lines and cells defined.
 - **Variables** opens a bottom sheet, half-height and draggable to full,
   listing the stopped frame's local and global variables. Rows expand on
   tap, and children are fetched only when a row is opened. A long press on
@@ -150,6 +171,7 @@ truth.
 | `richInspectVariables` `{variableName, frameId}` | "show in full" for a variable, when `richRendering` |
 | `exceptionInfo` `{threadId}` | the message shown when `reason` is `exception` |
 | `continue`, `next`, `stepIn`, `stepOut` `{threadId}` | the step bar |
+| `completions` `{frameId, text, column}` | Tab while paused (the kernel says `supportsCompletionsRequest`) |
 | `pause` `{threadId}` | not used at first (a running cell is interrupted from the notebook bar) |
 
 **Mapping a source path to a cell:**

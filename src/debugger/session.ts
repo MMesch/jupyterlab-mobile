@@ -531,6 +531,23 @@ export class DebugSession {
     return r.success ? r.body ?? null : null;
   }
 
+  /**
+   * Completions in a stopped frame (DAP `completions`): what the code could
+   * name at the paused line. `text` is the line up to the cursor; `column`
+   * is 1-based. Empty when the kernel doesn't answer.
+   */
+  async completions(
+    frameId: number,
+    text: string,
+    column: number
+  ): Promise<{ label: string; text?: string; type?: string; start?: number; length?: number }[]> {
+    if (this._state !== 'stopped') {
+      return [];
+    }
+    const r = await this._send('completions', { frameId, text, column, line: 1 });
+    return r.success ? (r.body?.targets ?? []) : [];
+  }
+
   async evaluate(expression: string, frameId?: number): Promise<IResponse> {
     return this._send('evaluate', { expression, frameId, context: 'hover' });
   }

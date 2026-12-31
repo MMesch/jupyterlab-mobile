@@ -284,6 +284,76 @@ if "xpython1" in find_kernel_specs():
 else:
     print("SKIP xeus-python 1.0 (set XEUS_PREFIX)")
 
+# ---- Trace for learning: variables below the cell, edit and go Again
+with phone() as pg:
+    open_nb(pg, "debug.ipynb", "dbg-trace")
+    label = pg.evaluate("document.querySelector('#jpm-cellbar button[data-action=debug] .jpm-btn-label')?.textContent")
+    check("trace: the toggle is called Trace", label == "Trace", label)
+    run_cell(pg, 0); pg.wait_for_timeout(1500)
+    tap_action(pg, "debug")
+    pg.wait_for_selector(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-gutter", timeout=20000)
+    settle(pg)
+    run_cell(pg, 1)
+    check("trace: |▶ pauses on the first line", wait_current(pg, "a = 1"), current(pg))
+    primary = pg.evaluate("document.querySelector('#jpm-cellbar .jpm-primary')?.dataset.action")
+    check("trace: Next is the main step", primary == "dbg-over", primary)
+    tap_action(pg, "dbg-over")
+    wait_current(pg, "b = a + 41")
+    try:
+        pg.wait_for_function(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row')].length >= 1", timeout=15000)
+    except Exception:
+        pass
+    rows = pg.evaluate(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row')].map(r => [r.querySelector('.jpm-dbg-locals-name').textContent, r.querySelector('.jpm-dbg-locals-value').textContent])")
+    check("trace: below the cell, the variables so far (a = 1)", rows == [["a", "1"]], rows)
+    shot(pg, "debugger_trace_locals")
+    tap_action(pg, "dbg-over")
+    wait_current(pg, "c = double(b)")
+    pg.wait_for_timeout(1500)
+    changed = pg.evaluate(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row.jpm-mod-changed .jpm-dbg-locals-name')].map(e => e.textContent)")
+    check("trace: the name the last step set is marked", changed == ["b"], changed)
+    # Edit the paused cell: Again runs it anew and pauses at the same line.
+    check("trace: no Again before an edit", not has_action(pg, "dbg-again"))
+    # A small edit, as typing makes: "a = 1" becomes "a = 10".
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[1].model.sharedModel.updateSource(5, 5, '0')")
+    pg.wait_for_timeout(600)
+    check("trace: editing the paused cell offers Again", has_action(pg, "dbg-again"))
+    check("trace: the paused line stays marked through the edit", current(pg) == [1, "c = double(b)"], current(pg))
+    shot(pg, "debugger_trace_edited")
+    tap_action(pg, "dbg-again")
+    try:
+        pg.wait_for_function(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row')].some(r => r.textContent.includes('51'))", timeout=30000)
+    except Exception:
+        pass
+    rows = pg.evaluate(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row')].map(r => [r.querySelector('.jpm-dbg-locals-name').textContent, r.querySelector('.jpm-dbg-locals-value').textContent])")
+    check("trace: Again pauses at the same line with the edited code (a = 10, b = 51)", current(pg) == [1, "c = double(b)"] and rows == [["a", "10"], ["b", "51"]], [current(pg), rows])
+    # Tab completion while paused: names that exist at the paused line. The
+    # paused cell can be edited without turning Edit on.
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[2]?.model.sharedModel.setSource('')")
+    end = pg.evaluate(f"(r => [r.right - 4, r.top + r.height / 2])([...{cell_node(1)}.querySelectorAll('.cm-line')].pop().getBoundingClientRect())")
+    pg.mouse.click(end[0], end[1]); pg.wait_for_timeout(500)
+    pg.keyboard.press("End"); pg.keyboard.type(" + dou")
+    pg.locator('.jpm-key', has_text="Tab").first.dispatch_event("pointerdown")
+    try:
+        pg.wait_for_selector(".jp-Completer-item", timeout=6000)
+    except Exception:
+        pass
+    items = pg.evaluate("[...document.querySelectorAll('.jp-Completer-item .jp-Completer-match')].map(i => i.textContent.trim()).slice(0, 8)")
+    check("trace: Tab completes from the paused frame (double)", any(i.startswith("double") for i in items), items)
+    shot(pg, "debugger_trace_completion")
+    pg.keyboard.press("Escape")
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[1].model.sharedModel.setSource('a = 10\\nb = a + 41\\nc = double(b)\\ntotal = a + b + c')")
+    pg.locator('.jpm-key', has_text="Esc").first.dispatch_event("pointerdown"); pg.wait_for_timeout(400)
+    tap_action(pg, "dbg-continue")
+    try:
+        pg.wait_for_function("window.jupyterapp.shell.currentWidget.content.widgets[1].model.executionCount && window.jupyterapp.shell.currentWidget.content.widgets[1].model.executionState === 'idle'", timeout=20000)
+        done = True
+    except Exception:
+        done = False
+    check("trace: Continue finishes; the variables panel goes", done and pg.evaluate(f"!{cell_node(1)}.querySelector('.jpm-dbg-locals')"))
+    tap_action(pg, "debug")
+    pg.wait_for_timeout(800)
+    check("no page errors (trace)", not errors(pg), errors(pg)[:3])
+
 # ---- inlineValues during a session (test kernel)
 with phone() as pg:
     open_nb(pg, "debug_inline.ipynb", "dbg-inline")
@@ -347,11 +417,11 @@ with phone() as pg:
     shot(pg, "debugger_outside")
     tap_action(pg, "dbg-out")
     try:
-        pg.wait_for_function("document.querySelector('#jpm-cellbar button[data-action=dbg-continue]')?.classList.contains('jpm-primary')", timeout=20000)
+        pg.wait_for_function("document.querySelector('#jpm-cellbar button[data-action=dbg-over]')?.classList.contains('jpm-primary')", timeout=20000)
         back = True
     except Exception:
         back = False
-    check("outside: Out comes back to the cell, Continue is the main action again", back and current(pg) and current(pg)[0] == 0, current(pg))
+    check("outside: Out comes back to the cell, Next is the main step again", back and current(pg) and current(pg)[0] == 0, current(pg))
     tap_action(pg, "dbg-continue")
     try:
         pg.wait_for_function(f"{cell_node(0)}.querySelector('.jp-OutputArea-output')?.textContent.includes('43')", timeout=20000)

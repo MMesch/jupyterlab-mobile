@@ -1,8 +1,12 @@
 import { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application';
 import { INotebookTracker, NotebookActions, NotebookPanel } from '@jupyterlab/notebook';
 import { ISettingRegistry } from '@jupyterlab/settingregistry';
+import { ICompletionProviderManager } from '@jupyterlab/completer';
+import { PausedFrameCompletions } from './completion';
 import {
+  LabIcon,
   bugIcon,
+  refreshIcon,
   listIcon,
   runIcon,
   stepIntoIcon,
@@ -21,6 +25,13 @@ import {
   MobileDebuggerState
 } from '../tokens';
 import { IDebuggerSettings, NotebookDebugger } from './controller';
+
+/** Trace: a dotted path with a pointer, for stepping through code. */
+const traceIcon = new LabIcon({
+  name: 'jupyterlab-mobile:trace',
+  svgstr:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g class="jp-icon3" fill="#616161"><circle cx="5" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><path d="M10 4h10v2H10zM10 11h10v2H10zM10 18h6v2h-6z"/><path d="M1.5 10.2 3.2 12l-1.7 1.8z"/></g></svg>'
+});
 
 const DEFAULTS: IDebuggerSettings & { enabled: boolean } = {
   enabled: true,
@@ -181,13 +192,14 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
   description: 'A touch-friendly debugger for notebooks, while the mobile layout is active.',
   autoStart: true,
   requires: [IMobileLayout, INotebookTracker],
-  optional: [ISettingRegistry],
+  optional: [ISettingRegistry, ICompletionProviderManager],
   provides: IMobileDebugger,
   activate: (
     app: JupyterFrontEnd,
     layout: IMobileLayout,
     tracker: INotebookTracker,
-    registry: ISettingRegistry | null
+    registry: ISettingRegistry | null,
+    completions: ICompletionProviderManager | null
   ): IMobileDebugger => {
     const dbg = new MobileDebugger(layout);
     const current = (): NotebookDebugger | null => {
@@ -210,6 +222,12 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         })
         .catch(() => undefined);
     }
+
+    // Tab completion from the paused frame (the kernel is busy running the
+    // paused cell and can't answer its usual completion requests).
+    completions?.registerProvider(
+      new PausedFrameCompletions(panel => dbg.controllers.get(panel) ?? null)
+    );
 
     const { commands } = app;
     commands.addCommand(CMD.toggle, {
@@ -273,9 +291,13 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         return [
           {
             id: 'debug',
-            label: 'Debug',
-            icon: bugIcon,
-            caption: c.enabled ? 'Turn the debugger off' : 'Turn the debugger on',
+            // Trace: step through cells line by line, seeing values (the
+            // debugger, for learning and looking closely).
+            label: 'Trace',
+            icon: traceIcon,
+            caption: c.enabled
+              ? 'Stop tracing'
+              : 'Trace: step through cells line by line and see the values',
             isToggled: () => c.enabled,
             execute: () => void (c.enabled ? c.disable() : c.enable())
           }
@@ -292,14 +314,28 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
         // Stopped outside the notebook: Out is the way back.
         const outside = !!c.outside;
         return [
-          { id: 'dbg-continue', label: 'Continue', icon: runIcon, primary: !outside, execute: () => void c.step('continue') },
-          { id: 'dbg-over', label: 'Over', icon: stepOverIcon, caption: 'Step over', execute: () => void c.step('next') },
-          { id: 'dbg-in', label: 'Into', icon: stepIntoIcon, caption: 'Step in', execute: () => void c.step('stepIn') },
-          { id: 'dbg-out', label: 'Out', icon: stepOutIcon, caption: 'Step out', primary: outside, execute: () => void c.step('stepOut') },
+          // Next is the step a reader takes most; Out is the way back when
+          // stopped outside the notebook.
+          { id: 'dbg-over', label: 'Next', icon: stepOverIcon, caption: 'Run this line, stop at the next', primary: !outside, execute: () => void c.step('next') },
+          { id: 'dbg-in', label: 'Into', icon: stepIntoIcon, caption: 'Step into the call on this line', execute: () => void c.step('stepIn') },
+          { id: 'dbg-out', label: 'Out', icon: stepOutIcon, caption: 'Run to the end of this function', primary: outside, execute: () => void c.step('stepOut') },
+          ...(c.editedSinceStop
+            ? [
+                {
+                  id: 'dbg-again',
+                  label: 'Again',
+                  icon: refreshIcon,
+                  caption: 'Run the edited cell again, pausing here',
+                  execute: () => void c.againToHere()
+                }
+              ]
+            : []),
+          { id: 'dbg-continue', label: 'Continue', icon: runIcon, caption: 'Run on to the end or the next breakpoint', execute: () => void c.step('continue') },
           {
             id: 'dbg-vars',
             label: 'Variables',
             icon: listIcon,
+            caption: 'All variables (the whole namespace)',
             isToggled: () => !!c.drawer?.isOpen,
             execute: () => c.drawer?.toggle()
           }

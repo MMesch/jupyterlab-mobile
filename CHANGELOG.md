@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* **Trace** replaces Debug and stepping as one mode for following code
+  line by line: |▶ starts a cell paused on its first line; the bar is
+  **Next** / Into / Out / Continue / Variables; **Variables so far** shows
+  below the paused cell (changed names marked), while the drawer keeps the
+  whole namespace; the paused cell can be edited, and **Again** runs the
+  edited cell up to the same line; Tab completes from the paused frame
+  (DAP `completions`).
 * **Running moves nothing:** Run all, Restart & run, Autorun and a cell's ▶
   no longer move the selection or scroll; a cell running off screen shows
   the chip at the edge instead. A cell that runs again keeps its height

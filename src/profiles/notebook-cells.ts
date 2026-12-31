@@ -136,6 +136,7 @@ export class NotebookMobile {
     outer.addEventListener('touchmove', this._onTouchMove, { passive: true });
     outer.addEventListener('wheel', this._onWheel, { passive: true });
     panel.content.node.addEventListener('click', this._onFooterClick, true);
+    panel.node.addEventListener('jpm-paused-cell', this._onPausedCell);
     panel.content.node.addEventListener('mousedown', this._onFooterPress, true);
     this._lastTop = outer.scrollTop;
     if (!this._watched.has(panel)) {
@@ -186,6 +187,7 @@ export class NotebookMobile {
     outer.removeEventListener('touchmove', this._onTouchMove);
     outer.removeEventListener('wheel', this._onWheel);
     panel.content.node.removeEventListener('click', this._onFooterClick, true);
+    panel.node.removeEventListener('jpm-paused-cell', this._onPausedCell);
     panel.content.node.removeEventListener('mousedown', this._onFooterPress, true);
     this._charge = 0;
     this._hideChips();
@@ -483,6 +485,22 @@ export class NotebookMobile {
     }
   }
 
+  /** The cell Trace is paused in: editable while reading, so it can be
+   * changed and run "Again" (event from the debugger, see controller.ts). */
+  private _paused: Cell | null = null;
+
+  private _onPausedCell = (e: Event): void => {
+    const cell = ((e as CustomEvent).detail?.cell as Cell | null) ?? null;
+    const before = this._paused;
+    this._paused = cell;
+    if (before && before !== cell) {
+      this._applyEditable(before);
+    }
+    if (cell) {
+      this._applyEditable(cell);
+    }
+  };
+
   private _tapsWatched = new WeakSet<Cell>();
   private _editableSlots = new WeakMap<EditorView, Compartment>();
 
@@ -495,7 +513,7 @@ export class NotebookMobile {
     if (!(editor instanceof CodeMirrorEditor) || !this._panel) {
       return;
     }
-    const on = this._editing.has(this._panel);
+    const on = this._editing.has(this._panel) || cell === this._paused;
     const view = editor.editor;
     let slot = this._editableSlots.get(view);
     if (!slot) {
@@ -518,7 +536,8 @@ export class NotebookMobile {
       return;
     }
     this._tapsWatched.add(cell);
-    const reading = () => !!this._panel && !this._editing.has(this._panel);
+    const reading = () =>
+      !!this._panel && !this._editing.has(this._panel) && cell !== this._paused;
     const stop = (e: Event) => {
       if (reading()) {
         e.stopPropagation();

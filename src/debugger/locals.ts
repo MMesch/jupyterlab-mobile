@@ -1,0 +1,76 @@
+import { IVariable } from './protocol';
+
+/**
+ * The stopped frame's variables, below the cell being stepped through: a
+ * short list, with the names the last step changed marked. Tapping a row
+ * shows its value in full (the caller's `open`). In a cell's top level
+ * (frame `<module>`), only the names this cell binds are listed (the whole
+ * namespace is in the Variables drawer); in a function, its locals.
+ */
+export class LocalsPanel {
+  readonly node: HTMLElement;
+  private _list: HTMLElement;
+  private _previous = new Map<string, string>();
+
+  constructor(private _open: (v: IVariable) => void) {
+    this.node = document.createElement('div');
+    this.node.className = 'jpm-dbg-locals';
+    this.node.setAttribute('role', 'region');
+    this.node.setAttribute('aria-label', 'Variables at this line');
+    this._list = document.createElement('div');
+    this._list.className = 'jpm-dbg-locals-list';
+    this.node.appendChild(this._list);
+  }
+
+  /** Show `vars` (in order), marking those new or changed since last time. */
+  render(title: string, vars: IVariable[], max = 12): void {
+    this._list.textContent = '';
+    const head = document.createElement('div');
+    head.className = 'jpm-dbg-locals-title';
+    head.textContent = title;
+    this._list.appendChild(head);
+    if (!vars.length) {
+      const none = document.createElement('div');
+      none.className = 'jpm-dbg-locals-none';
+      none.textContent = 'No variables yet';
+      this._list.appendChild(none);
+    }
+    const now = new Map<string, string>();
+    for (const v of vars.slice(0, max)) {
+      now.set(v.name, v.value);
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'jpm-dbg-locals-row';
+      const changed = this._previous.size > 0 && this._previous.get(v.name) !== v.value;
+      row.classList.toggle('jpm-mod-changed', changed);
+      const name = document.createElement('span');
+      name.className = 'jpm-dbg-locals-name';
+      name.textContent = v.name;
+      const value = document.createElement('span');
+      value.className = 'jpm-dbg-locals-value';
+      value.textContent = v.value;
+      const type = document.createElement('span');
+      type.className = 'jpm-dbg-locals-type';
+      type.textContent = v.type ?? '';
+      row.append(name, value, type);
+      row.setAttribute('aria-label', `${v.name} = ${v.value}${changed ? ', changed' : ''}`);
+      row.addEventListener('click', () => this._open(v));
+      this._list.appendChild(row);
+    }
+    if (vars.length > max) {
+      const more = document.createElement('div');
+      more.className = 'jpm-dbg-locals-none';
+      more.textContent = `${vars.length - max} more in Variables`;
+      this._list.appendChild(more);
+    }
+    for (const v of vars) {
+      now.set(v.name, v.value);
+    }
+    this._previous = now;
+  }
+
+  /** A new run: nothing counts as changed on its first stop. */
+  reset(): void {
+    this._previous.clear();
+  }
+}

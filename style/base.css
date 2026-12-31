@@ -2067,3 +2067,75 @@ body.jp-mod-mobile .jpm-settings-form > .lm-SplitPanel-child:not(.jp-PluginList)
   top: 44px !important;
   height: calc(100% - 44px) !important;
 }
+
+/* ------------------------------------------------ Trace: variables below the cell */
+
+.jpm-dbg-locals {
+  margin: 4px 6px 2px 10px;
+  border: 1px solid var(--jp-border-color2);
+  border-left: 3px solid var(--jp-warn-color0, #e65100);
+  border-radius: 8px;
+  background: var(--jp-layout-color1);
+  font-family: var(--jp-ui-font-family);
+  font-size: 14px;
+  overflow: hidden;
+}
+
+.jpm-dbg-locals.jpm-mod-stale {
+  opacity: 0.55;
+}
+
+.jpm-dbg-locals-title {
+  padding: 6px 10px 2px;
+  color: var(--jp-ui-font-color2);
+  font-size: 12px;
+}
+
+.jpm-dbg-locals-none {
+  padding: 4px 10px 8px;
+  color: var(--jp-ui-font-color2);
+  font-size: 13px;
+}
+
+.jpm-dbg-locals-row {
+  appearance: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 0;
+  border-top: 1px solid var(--jp-border-color3, rgba(0, 0, 0, 0.06));
+  background: transparent;
+  color: var(--jp-ui-font-color1);
+  text-align: left;
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.jpm-dbg-locals-name {
+  flex: 0 0 auto;
+  font-family: var(--jp-code-font-family);
+  font-weight: 600;
+}
+
+.jpm-dbg-locals-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--jp-code-font-family);
+}
+
+.jpm-dbg-locals-type {
+  flex: 0 0 auto;
+  color: var(--jp-ui-font-color2);
+  font-size: 12px;
+}
+
+/* Changed by the last step: a quiet tint, no motion. */
+.jpm-dbg-locals-row.jpm-mod-changed {
+  background: color-mix(in srgb, var(--jp-warn-color2, #ffc107) 22%, transparent);
+}

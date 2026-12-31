@@ -51,6 +51,7 @@
     "@jupyterlab/apputils": "^4.0.0",
     "@jupyterlab/cells": "^4.0.0",
     "@jupyterlab/codemirror": "^4.0.0",
+    "@jupyterlab/completer": "^4.0.0",
     "@jupyterlab/notebook": "^4.0.0",
     "@jupyterlab/services": "^7.0.0",
     "@jupyterlab/settingregistry": "^4.0.0",
@@ -155,6 +156,11 @@
         "requiredVersion": "^6.0.0"
       },
       "@jupyterlab/codemirror": {
+        "bundled": false,
+        "singleton": true,
+        "requiredVersion": "^4.0.0"
+      },
+      "@jupyterlab/completer": {
         "bundled": false,
         "singleton": true,
         "requiredVersion": "^4.0.0"

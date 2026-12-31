@@ -53,9 +53,24 @@ const currentField = StateField.define<number | null>({
         value = e.value;
       }
     }
-    return tr.docChanged ? null : value;
+    if (tr.docChanged && value !== null) {
+      // Edited while stopped: the paused line moves with the edit, so it
+      // stays marked (and "Again to here" knows where to stop).
+      const before = tr.startState.doc;
+      if (value < 1 || value > before.lines) {
+        return null;
+      }
+      const pos = tr.changes.mapPos(before.line(value).from, 1);
+      return tr.state.doc.lineAt(pos).number;
+    }
+    return value;
   }
 });
+
+/** The marked (paused) line, after edits moved it; null if none. */
+export function readCurrentLine(view: EditorView): number | null {
+  return view.state.field(currentField, false) ?? null;
+}
 
 class ValueWidget extends WidgetType {
   constructor(readonly display: ILineDisplay, readonly onOpen: (d: ILineDisplay) => void) {
