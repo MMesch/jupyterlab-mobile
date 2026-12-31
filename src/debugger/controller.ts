@@ -993,6 +993,13 @@ export class NotebookDebugger {
       this._locals.node.remove();
       this._locals.reset();
     }
+    // A finished cell isn't paused, whatever the kernel's continued event
+    // says or how late it comes (xeus-python 0.19.0).
+    if (id && this._currentCell === id) {
+      this._watchEdits(null);
+      this._setCurrent(null, 0);
+      this._changed();
+    }
   }
 
   async step(kind: 'continue' | 'next' | 'stepIn' | 'stepOut'): Promise<void> {

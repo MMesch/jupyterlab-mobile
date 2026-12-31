@@ -215,12 +215,17 @@ def debugger_scenario(pg, label, shots, full=True):
     if not full:
         tap_step(pg, "dbg-continue")
         try:
-            pg.wait_for_function("window.jupyterapp.shell.currentWidget.content.widgets[1].model.executionCount", timeout=20000)
+            # finished: idle (the count appears when the cell starts, while still paused)
+            pg.wait_for_function("(m => m.executionCount && m.executionState === 'idle')(window.jupyterapp.shell.currentWidget.content.widgets[1].model)", timeout=20000)
             done = True
         except Exception:
             done = False
-        check(f"{label}: continue finishes the cell", done and current(pg) is None)
-        if not done:
+        try:
+            pg.wait_for_function("!document.querySelector('.jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-current')", timeout=3000)
+        except Exception:
+            pass
+        check(f"{label}: continue finishes the cell", done and current(pg) is None, current(pg))
+        if not (done and current(pg) is None):
             stuck(pg)
         tap_action(pg, "debug")
         pg.wait_for_timeout(800)
@@ -244,11 +249,18 @@ def debugger_scenario(pg, label, shots, full=True):
     if not full:
         tap_step(pg, "dbg-continue")
         try:
-            pg.wait_for_function("window.jupyterapp.shell.currentWidget.content.widgets[1].model.executionCount", timeout=20000)
+            # finished: idle (the count appears when the cell starts, while still paused)
+            pg.wait_for_function("(m => m.executionCount && m.executionState === 'idle')(window.jupyterapp.shell.currentWidget.content.widgets[1].model)", timeout=20000)
             done = True
         except Exception:
             done = False
-        check(f"{label}: continue finishes the cell", done and current(pg) is None)
+        try:
+            pg.wait_for_function("!document.querySelector('.jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-current')", timeout=3000)
+        except Exception:
+            pass
+        check(f"{label}: continue finishes the cell", done and current(pg) is None, current(pg))
+        if not (done and current(pg) is None):
+            stuck(pg)
         tap_action(pg, "debug")
         pg.wait_for_timeout(800)
         check(f"{label}: no page errors", not errors(pg), errors(pg)[:3])
