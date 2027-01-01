@@ -624,3 +624,64 @@ front end marks the line of each calling frame's cell, dimmed, and asks
 keeps its values so far. Kernels need nothing new for this: `stackTrace`
 with the caller frames' `source.path` (the cell's path) and `line`, and
 `inlineValues` answering for any frame of the stack.
+
+## How was this computed? (`derivation`)
+
+A kernel can explain how a value was worked out (issue #24). The front end
+offers it only when the kernel's `kernel_info_reply` has
+`"derivation": true` (or `"derivation"` in `supported_features`): a **How
+was this computed?** link in the type popup (a tap on a name while reading,
+a long press while editing). The answer opens in the Variables drawer's
+**How** tab.
+
+**Request.** A `debug_request` with `command: "derivation"`, answered
+**without a debug session** (no `initialize` or `attach`), like
+`inlineValues` without a session. Arguments, one of:
+
+```json
+{ "cellId": "<cell id>", "code": "<cell source>", "line": 2, "column": 7 }
+{ "source": { "path": "<cell path, as for breakpoints>" }, "line": 2, "column": 7 }
+{ "name": "fast" }
+{ "node": "s:3" }
+```
+
+`line` and `column` count from 1; `column` is the character under the
+finger (the kernel uses the name there, or else the value the line
+defines). The front end sends the first form; `cellId` is extra
+information. `node` asks for the children of a node from an earlier reply.
+
+**Reply body.**
+
+```json
+{
+  "root": { "id": "v:fast", "label": "fast", "value": "10", "kind": "value",
+            "code": "fast := speed ball * 2", "expandable": true,
+            "source": { "cellId": "...", "line": 1 } },
+  "nodes": [
+    { "id": "s:0", "label": "speed ball", "value": "5", "kind": "step", "expandable": true }
+  ]
+}
+```
+
+- `nodes`: the children of the node asked about (of `root` for a new
+  question).
+- `expandable: true`: the client may send `{ "node": id }` for its
+  children, fetched when the person opens it.
+- `kind`: `value`, `function`, `input` (read from outside, where the story
+  starts), `step` (part of a computation), `call` (the inside of a call) or
+  `note` (a remark).
+- `label`, `value`: display text (the kernel shortens values). `code`:
+  optional. `source`: optional, `cellId` or `path`, and `line`; a tap on the
+  node scrolls there and marks the line.
+- Node ids stay valid until the next question without `node`.
+- On failure, `success: false` and a `message`, shown to the person.
+
+How a kernel builds the tree is up to it: quiri works pure definitions out
+again with their steps traced. A Python kernel can answer with a value's
+defining line and the names that line uses, with their current values,
+without running anything again (the test kernel in
+`ui-tests/kernels/inline_kernel.py` does this).
+
+Other extensions can ask too: the command `mobile-debugger:how-computed`
+with `cellId`, `line` and `column`; it is enabled when the notebook's
+kernel announces `derivation`.

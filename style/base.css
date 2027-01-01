@@ -2079,6 +2079,79 @@ body.jp-mod-mobile .jpm-dbg-gutter {
   font-weight: 600;
 }
 
+/* "How was this computed?" (#24): one row per node, a chevron to open its
+   children (fetched then), a sign for its kind, label = value, its code. */
+.jpm-dbg-how-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 12px 6px 8px;
+  border-bottom: 1px solid var(--jp-border-color3, rgba(0, 0, 0, 0.06));
+}
+
+.jpm-dbg-how-chevron {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--jp-ui-font-color2);
+  font-size: 20px;
+  line-height: 1;
+  transition: transform 0.15s;
+}
+
+.jpm-dbg-how-chevron[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.jpm-dbg-how-node.jpm-mod-open > .jpm-dbg-how-row .jpm-dbg-how-chevron {
+  transform: rotate(90deg);
+}
+
+.jpm-dbg-how-kind {
+  flex: none;
+  min-width: 22px;
+  padding-top: 7px;
+  color: var(--jp-ui-font-color2);
+  font-family: var(--jp-code-font-family);
+  font-size: 12px;
+  text-align: center;
+}
+
+.jpm-dbg-how-text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.jpm-dbg-how-code {
+  display: block;
+  margin-top: 2px;
+  color: var(--jp-ui-font-color2);
+  font-family: var(--jp-code-font-family);
+  font-size: 12px;
+}
+
+.jpm-dbg-how-kids[hidden] {
+  display: none;
+}
+
+/* A step's place, shown from the How tab. */
+.jpm-dbg-traced {
+  background: color-mix(in srgb, var(--jp-brand-color1) 16%, transparent);
+  box-shadow: inset 3px 0 0 var(--jp-brand-color1);
+}
+
 .jpm-dbg-type {
   color: var(--jp-ui-font-color2);
   font-size: 12px;

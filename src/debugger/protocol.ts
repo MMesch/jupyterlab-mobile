@@ -137,11 +137,9 @@ export interface IInlineValuesBody {
   values: IInlineValue[];
 }
 
-/** What a kernel_info_reply says about debugging and inline values. */
-export function kernelSupport(info: any): {
-  debugger: boolean;
-  inlineValues: boolean;
-} {
+/** What a kernel_info_reply says about debugging, inline values and
+ * derivations ("How was this computed?", `derivation: true`). */
+export function kernelSupport(info: any): IKernelSupport {
   const features: unknown[] = Array.isArray(info?.supported_features)
     ? info.supported_features
     : [];
@@ -149,5 +147,47 @@ export function kernelSupport(info: any): {
     debugger: info?.debugger === true || features.includes("debugger"),
     inlineValues:
       info?.inline_values === true || features.includes("inline_values"),
+    derivation: info?.derivation === true || features.includes("derivation"),
   };
+}
+
+export interface IKernelSupport {
+  debugger: boolean;
+  inlineValues: boolean;
+  derivation: boolean;
+}
+
+/**
+ * "How was this computed?" (issue #24): the `derivation` debug request,
+ * answered without a debug session. One of: a place in a cell (`source` or
+ * `code`, with `line` and `column` from 1), a `name`, or a `node` from an
+ * earlier reply (its children).
+ */
+export interface IDerivationArguments {
+  source?: { path: string };
+  code?: string;
+  cellId?: string;
+  line?: number;
+  column?: number;
+  name?: string;
+  node?: string;
+}
+
+export type DerivationKind =
+  "value" | "function" | "input" | "step" | "call" | "note";
+
+export interface IDerivationNode {
+  id: string;
+  label: string;
+  value?: string;
+  kind?: DerivationKind;
+  code?: string;
+  expandable?: boolean;
+  source?: { path?: string; cellId?: string; line?: number };
+}
+
+export interface IDerivationBody {
+  root: IDerivationNode;
+  /** The children of the node asked about (of `root` for a new question). */
+  nodes: IDerivationNode[];
 }

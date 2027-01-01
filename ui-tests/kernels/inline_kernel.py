@@ -7,7 +7,10 @@ run. Lines with several statements get several entries. At stops it
 announces atStop: false, so the frontend uses its own fallback.
 
 INLINE_WITHOUT_SESSION=1: also announce values without a debug session
-(kernel_info supported_features "inline_values", issue #2).
+(kernel_info supported_features "inline_values", issue #2), and answer
+"derivation" (kernel_info "derivation": true, issue #24) the simple way a
+Python kernel could: a value's node is its defining line, its children the
+names that line uses, with their current values; nothing is re-run.
 """
 import ast
 import os
@@ -43,6 +46,8 @@ class InlineValuesKernel(IPythonKernel):
     def __init__(self, **kw):
         super().__init__(**kw)
         self._values = {}
+        # name -> where it was last defined: cell, line, the line's code, names it uses
+        self._defs = {}
         self.shell.events.register("post_run_cell", self._record)
 
     @property
@@ -50,6 +55,7 @@ class InlineValuesKernel(IPythonKernel):
         info = super().kernel_info
         if WITHOUT_SESSION:
             info["supported_features"] = info["supported_features"] + ["inline_values"]
+            info["derivation"] = True
         return info
 
     def _record(self, result):
@@ -75,6 +81,14 @@ class InlineValuesKernel(IPythonKernel):
                         "fullText": full,
                         "type": type(v).__name__,
                     })
+        lines = code.split("\n")
+        for stmt in tree.body:
+            names = _bound(stmt)
+            value = getattr(stmt, "value", None)
+            uses = sorted({n.id for n in ast.walk(value) if isinstance(n, ast.Name)} - set(names)) if value is not None else []
+            for name in names:
+                self._defs[name] = {"cellId": cell_id, "line": stmt.lineno,
+                                    "code": lines[stmt.lineno - 1].strip(), "uses": uses}
         entry = {"executionCount": self.shell.execution_count - 1, "values": values, "code": code}
         if cell_id:
             self._values[cell_id] = entry
@@ -84,6 +98,8 @@ class InlineValuesKernel(IPythonKernel):
         command = msg.get("command")
         if command == "inlineValues":
             return self._inline_values(msg)
+        if command == "derivation" and WITHOUT_SESSION:
+            return self._derivation(msg)
         reply = await super().do_debug_request(msg)
         if command in ("initialize", "debugInfo") and reply and reply.get("success"):
             reply.setdefault("body", {})
@@ -110,6 +126,53 @@ class InlineValuesKernel(IPythonKernel):
                 text = text[: n - 1] + "…"
             out.append({**v, "text": text})
         reply["body"] = {"cellId": args.get("cellId"), "executionCount": entry["executionCount"], "values": out}
+        return reply
+
+    def _node(self, name):
+        ns = self.shell.user_ns
+        d = self._defs.get(name)
+        v = ns.get(name, None)
+        text = repr(v) if name in ns else "?"
+        node = {"id": "v:" + name, "label": name, "value": text[:80],
+                "kind": "function" if callable(v) else ("value" if d else "input"),
+                "expandable": bool(d and d["uses"])}
+        if d:
+            node["code"] = d["code"]
+            node["source"] = {"cellId": d["cellId"], "line": d["line"]}
+        return node
+
+    def _derivation(self, msg):
+        args = msg.get("arguments") or {}
+        reply = {"type": "response", "request_seq": msg.get("seq"), "command": "derivation", "success": True}
+        if args.get("node"):
+            name = args["node"][2:]
+            d = self._defs.get(name)
+            reply["body"] = {"root": self._node(name), "nodes": [self._node(u) for u in (d["uses"] if d else [])]}
+            return reply
+        name = args.get("name")
+        if not name and args.get("code") is not None:
+            lines = args["code"].split("\n")
+            line = lines[int(args.get("line", 1)) - 1] if 0 < int(args.get("line", 1)) <= len(lines) else ""
+            col = int(args.get("column") or 0)
+            if col:
+                # the name under the finger
+                import re
+                for m in re.finditer(r"[A-Za-z_]\w*", line):
+                    if m.start() < col <= m.end() + 1:
+                        name = m.group(0)
+                        break
+            if not name:
+                try:
+                    stmt = ast.parse(line.strip()).body[0]
+                    name = (_bound(stmt) or [None])[0]
+                except (SyntaxError, IndexError):
+                    name = None
+        if not name or name not in self._defs and name not in self.shell.user_ns:
+            reply["success"] = False
+            reply["message"] = "No value there"
+            return reply
+        d = self._defs.get(name)
+        reply["body"] = {"root": self._node(name), "nodes": [self._node(u) for u in (d["uses"] if d else [])]}
         return reply
 
 

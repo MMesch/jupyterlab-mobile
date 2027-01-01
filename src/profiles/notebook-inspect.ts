@@ -17,6 +17,9 @@ export interface IDefinition {
 
 export const DEFINITION_MIME = "application/vnd.jupyter.definition+json";
 
+/** The debugger plugin's "How was this computed?" (args cellId, line, column). */
+const HOW_COMMAND = "mobile-debugger:how-computed";
+
 /**
  * Tap a name in code to see what it is: an inspect request (detail level 0)
  * answered in a small bubble near it until the next tap or scroll. While
@@ -214,7 +217,17 @@ export class TapInspector {
     }
     this._shownCell = cell;
     this._shownStart = start;
-    this._show(text, def, panel, coords.left, coords.top, coords.bottom);
+    // "How was this computed?" (#24) when a kernel offers it: the command
+    // of the debugger plugin, at the name (line and column from 1).
+    const pos = editor.getPositionAt(start);
+    const how = pos
+      ? {
+          cellId: cell.model.sharedModel.getId(),
+          line: pos.line + 1,
+          column: pos.column + 1,
+        }
+      : null;
+    this._show(text, def, panel, coords.left, coords.top, coords.bottom, how);
   }
 
   private _show(
@@ -224,6 +237,7 @@ export class TapInspector {
     x: number,
     top: number,
     bottom: number,
+    how: { cellId: string; line: number; column: number } | null = null,
   ): void {
     this._bubble?.remove();
     const el = document.createElement("div");
@@ -243,6 +257,21 @@ export class TapInspector {
       link.addEventListener("click", () => {
         this._hide();
         void goToDefinition(def, panel, this._commands);
+      });
+      el.appendChild(link);
+    }
+    if (
+      how &&
+      this._commands.hasCommand(HOW_COMMAND) &&
+      this._commands.isEnabled(HOW_COMMAND, how)
+    ) {
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "jpm-inspect-def jpm-inspect-how";
+      link.textContent = "How was this computed?";
+      link.addEventListener("click", () => {
+        this._hide();
+        void this._commands.execute(HOW_COMMAND, how);
       });
       el.appendChild(link);
     }

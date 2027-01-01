@@ -29,6 +29,21 @@ export const setValues = StateEffect.define<ILineDisplay[]>();
  * function in another cell), marked dimmed; null for none. */
 export const setCallerLine = StateEffect.define<number | null>();
 
+/** A line marked by "How was this computed?": the place of a step. */
+export const setTracedLine = StateEffect.define<number | null>();
+
+const tracedField = StateField.define<number | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const e of tr.effects) {
+      if (e.is(setTracedLine)) {
+        value = e.value;
+      }
+    }
+    return tr.docChanged ? null : value;
+  },
+});
+
 const callerField = StateField.define<number | null>({
   create: () => null,
   update(value, tr) {
@@ -144,6 +159,7 @@ function decorations(
   values: ILineDisplay[],
   hooks: IEditorHooks,
   caller: number | null = null,
+  traced: number | null = null,
 ): DecorationSet {
   const ranges = [];
   for (const d of values) {
@@ -173,6 +189,13 @@ function decorations(
     ranges.push(
       Decoration.line({ class: "jpm-dbg-caller" }).range(
         state.doc.line(caller).from,
+      ),
+    );
+  }
+  if (traced !== null && traced >= 1 && traced <= state.doc.lines) {
+    ranges.push(
+      Decoration.line({ class: "jpm-dbg-traced" }).range(
+        state.doc.line(traced).from,
       ),
     );
   }
@@ -206,6 +229,7 @@ export function debuggerExtension(
         tr.state.field(valuesField),
         hooks,
         tr.state.field(callerField),
+        tr.state.field(tracedField),
       );
     },
     provide: (f) => EditorView.decorations.from(f),
@@ -214,6 +238,7 @@ export function debuggerExtension(
     breakpointField,
     currentField,
     callerField,
+    tracedField,
     valuesField,
     decoField,
   ];

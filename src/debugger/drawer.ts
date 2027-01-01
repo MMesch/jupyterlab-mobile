@@ -3,10 +3,20 @@
  * value shown in full. Not modal: it sits just above the bottom bars, so
  * the step bar stays usable and the current line stays visible above it.
  */
-import { IStackFrame, IVariable } from "./protocol";
+import { IDerivationNode, IStackFrame, IVariable } from "./protocol";
 import { DebugSession, PAGE } from "./session";
 
-export type DrawerTab = "variables" | "stack" | "value";
+export type DrawerTab = "variables" | "stack" | "value" | "how";
+
+/** "How was this computed?": the tree, fetched a level at a time. */
+export interface IDerivationView {
+  root: IDerivationNode;
+  nodes: IDerivationNode[];
+  /** The children of a node (null: failed). */
+  expand(id: string): Promise<IDerivationNode[] | null>;
+  /** Scroll to a node's place and mark its line. */
+  reveal(node: IDerivationNode): void;
+}
 
 export interface IValueView {
   title: string;
@@ -32,6 +42,7 @@ export class DebugDrawer {
   private _body: HTMLElement;
   private _tab: DrawerTab = "variables";
   private _value: IValueView | null = null;
+  private _how: IDerivationView | null = null;
   private _open = false;
   private _full = false;
   private _generation = 0;
@@ -59,6 +70,7 @@ export class DebugDrawer {
       ["variables", "Variables"],
       ["stack", "Call stack"],
       ["value", "Value"],
+      ["how", "How"],
     ] as [DrawerTab, string][]) {
       const b = document.createElement("button");
       b.type = "button";
@@ -111,6 +123,12 @@ export class DebugDrawer {
     this.refresh();
   }
 
+  /** "How was this computed?" for a value: its derivation tree. */
+  showDerivation(view: IDerivationView): void {
+    this._how = view;
+    this.show("how");
+  }
+
   /** Show a value in full (a tapped inline value). */
   showValue(value: IValueView): void {
     this._value = value;
@@ -143,6 +161,9 @@ export class DebugDrawer {
       if (b.dataset.tab === "value") {
         b.hidden = !this._value;
       }
+      if (b.dataset.tab === "how") {
+        b.hidden = !this._how;
+      }
     }
     const gen = ++this._generation;
     this._body.textContent = "";
@@ -150,6 +171,8 @@ export class DebugDrawer {
       void this._renderVariables(gen);
     } else if (this._tab === "stack") {
       this._renderStack();
+    } else if (this._tab === "how") {
+      this._renderHow();
     } else {
       this._renderValue();
     }
@@ -375,6 +398,113 @@ export class DebugDrawer {
     }
   }
 
+  private _renderHow(): void {
+    const how = this._how;
+    if (!how) {
+      this._note("Tap a value's type, then How was this computed?");
+      return;
+    }
+    const list = document.createElement("div");
+    list.className = "jpm-dbg-how";
+    list.setAttribute("role", "tree");
+    list.appendChild(this._howRow(how, how.root, 0, true));
+    for (const n of how.nodes) {
+      list.appendChild(this._howRow(how, n, 1, false));
+    }
+    this._body.appendChild(list);
+  }
+
+  /** One node: `label = value`, its code, a chevron when it has children
+   * (fetched when opened, shown below it one level in). A tap on a node
+   * with a place scrolls there and marks the line; on one without, opens it. */
+  private _howRow(
+    how: IDerivationView,
+    n: IDerivationNode,
+    depth: number,
+    open: boolean,
+  ): HTMLElement {
+    const wrap = document.createElement("div");
+    wrap.className = "jpm-dbg-how-node";
+    wrap.setAttribute("role", "treeitem");
+    const row = document.createElement("div");
+    row.className = "jpm-dbg-how-row";
+    row.dataset.kind = n.kind ?? "value";
+    row.style.paddingLeft = `${8 + depth * 16}px`;
+    const chevron = document.createElement("button");
+    chevron.type = "button";
+    chevron.className = "jpm-dbg-how-chevron";
+    chevron.hidden = !n.expandable || depth === 0;
+    chevron.setAttribute("aria-label", "Show how it was computed");
+    chevron.textContent = "›";
+    const kind = document.createElement("span");
+    kind.className = "jpm-dbg-how-kind";
+    kind.textContent = KIND[n.kind ?? "value"] ?? "=";
+    kind.title = n.kind ?? "value";
+    const text = document.createElement("button");
+    text.type = "button";
+    text.className = "jpm-dbg-how-text";
+    const label = document.createElement("span");
+    label.className = "jpm-dbg-name";
+    label.textContent = n.label;
+    text.appendChild(label);
+    if (n.value !== undefined && n.value !== "") {
+      const value = document.createElement("span");
+      value.className = "jpm-dbg-value-text";
+      value.textContent = ` = ${n.value}`;
+      text.appendChild(value);
+    }
+    if (n.code) {
+      const code = document.createElement("span");
+      code.className = "jpm-dbg-how-code";
+      code.textContent = n.code;
+      text.appendChild(code);
+    }
+    row.append(chevron, kind, text);
+    wrap.appendChild(row);
+    const kids = document.createElement("div");
+    kids.className = "jpm-dbg-how-kids";
+    wrap.appendChild(kids);
+    let loaded = open;
+    const toggle = async () => {
+      const opening = !wrap.classList.contains("jpm-mod-open");
+      wrap.classList.toggle("jpm-mod-open", opening);
+      chevron.setAttribute("aria-expanded", String(opening));
+      kids.hidden = !opening;
+      if (opening && !loaded) {
+        loaded = true;
+        const busy = document.createElement("div");
+        busy.className = "jpm-dbg-note";
+        busy.textContent = "…";
+        kids.appendChild(busy);
+        const children = await how.expand(n.id);
+        busy.remove();
+        if (!children) {
+          loaded = false;
+          const err = document.createElement("div");
+          err.className = "jpm-dbg-note";
+          err.textContent = "Couldn't ask the kernel.";
+          kids.appendChild(err);
+          return;
+        }
+        for (const c of children) {
+          kids.appendChild(this._howRow(how, c, depth + 1, false));
+        }
+      }
+    };
+    if (open) {
+      wrap.classList.add("jpm-mod-open");
+    }
+    chevron.addEventListener("click", () => void toggle());
+    text.addEventListener("click", () => {
+      if (n.source) {
+        how.reveal(n);
+      } else if (n.expandable && depth > 0) {
+        void toggle();
+      }
+    });
+    return wrap;
+  }
+
   private _renderValue(): void {
     const v = this._value;
     if (!v) {
@@ -469,3 +599,13 @@ export class DebugDrawer {
     handle.addEventListener("pointercancel", end);
   }
 }
+
+/** A small sign per kind of node. */
+const KIND: Record<string, string> = {
+  value: "=",
+  function: "ƒ",
+  input: "⇢",
+  step: "·",
+  call: "( )",
+  note: "i",
+};

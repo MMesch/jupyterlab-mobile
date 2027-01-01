@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* **How was this computed?** (#24): with a kernel that announces
+  `derivation`, the type popup has a link that opens the value's
+  derivation in the Variables drawer's How tab: one row per step,
+  `label = value` with its code, children fetched when opened, and a tap
+  on a step with a place scrolls there and marks its line. A new,
+  kernel-neutral `derivation` debug request, answered without a debug
+  session (DEBUGGER.md). Command `mobile-debugger:how-computed`.
 - **No Edit button** (#25): a long press on a cell edits it; ✓ on the cell
   being edited, or a tap beside the cells, goes back to reading. A one-time
   hint says so. Command `mobile-layout:edit-notebook` (`on: true|false`)

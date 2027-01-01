@@ -17,6 +17,8 @@ import {
   IScope,
   IStackFrame,
   IVariable,
+  IDerivationArguments,
+  IDerivationBody,
 } from "./protocol";
 
 export interface ITransport {
@@ -669,6 +671,22 @@ export class DebugSession {
       return null;
     }
     return r.body as IInlineValuesBody;
+  }
+
+  /** "How was this computed?" (derivation), without a debug session;
+   * null when it failed (the reply's message in `error`). */
+  async derivation(
+    args: IDerivationArguments,
+  ): Promise<{ body: IDerivationBody | null; error?: string }> {
+    try {
+      const r = await this._send("derivation", args);
+      if (!r.success || !r.body?.root) {
+        return { body: null, error: r.message || "The kernel had no answer." };
+      }
+      return { body: r.body as IDerivationBody };
+    } catch (e) {
+      return { body: null, error: String((e as Error)?.message ?? e) };
+    }
   }
 
   private _cached<T>(key: string, make: () => Promise<T>): Promise<T> {

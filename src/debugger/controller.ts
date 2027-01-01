@@ -18,6 +18,7 @@ import {
   readCurrentLine,
   setBreakpoints,
   setCallerLine,
+  setTracedLine,
   setCurrentLine,
   setValues,
 } from "./editor";
@@ -28,6 +29,8 @@ import {
   IStackFrame,
   StepKind,
   kernelSupport,
+  IKernelSupport,
+  IDerivationNode,
   supportedSteps,
 } from "./protocol";
 import { DebugSession, IStop, SessionState } from "./session";
@@ -93,7 +96,7 @@ export interface IControllerHooks {
 
 export class NotebookDebugger {
   /** What the kernel said in kernel_info (null until known). */
-  support: { debugger: boolean; inlineValues: boolean } | null = null;
+  support: IKernelSupport | null = null;
   /** The kernel's language (kernel_info language_info.name), lower case. */
   language = "";
   enabled = false;
@@ -197,7 +200,11 @@ export class NotebookDebugger {
           (info as any)?.language_info?.name ?? "",
         ).toLowerCase();
       } catch {
-        this.support = { debugger: false, inlineValues: false };
+        this.support = {
+          debugger: false,
+          inlineValues: false,
+          derivation: false,
+        };
       }
     }
     if (JSON.stringify(this.support) !== before) {
@@ -879,7 +886,7 @@ export class NotebookDebugger {
   }
 
   /** Scroll the current line into the part of the notebook above the drawer. */
-  private async _reveal(cell: Cell): Promise<void> {
+  private async _reveal(cell: Cell, mark = ".jpm-dbg-current"): Promise<void> {
     const nb = this.panel.content;
     const i = nb.widgets.indexOf(cell);
     if (i < 0) {
@@ -890,11 +897,11 @@ export class NotebookDebugger {
     nb.deselectAll();
     nb.outerNode.scrollTop = top;
     await new Promise((r) => requestAnimationFrame(r));
-    let line = cell.node.querySelector<HTMLElement>(".jpm-dbg-current");
+    let line = cell.node.querySelector<HTMLElement>(mark);
     if (!line) {
       await nb.scrollToItem(i, "center");
       await new Promise((r) => requestAnimationFrame(r));
-      line = cell.node.querySelector<HTMLElement>(".jpm-dbg-current");
+      line = cell.node.querySelector<HTMLElement>(mark);
     }
     const target = line ?? cell.node;
     const outer = nb.outerNode.getBoundingClientRect();
@@ -1111,6 +1118,71 @@ export class NotebookDebugger {
   /** Values are no longer shown (settings or layout changed): take them away. */
   hideValues(): void {
     this._clearAllValues();
+  }
+
+  // ------------------------------------------------------------ derivation
+
+  /** The cell whose line "How was this computed?" marked. */
+  private _traced: string | null = null;
+
+  /**
+   * "How was this computed?" (#24) for the value at `line` (and `column`)
+   * of `cell`: the kernel's derivation tree in the drawer's How tab, a level
+   * at a time; a node with a place scrolls there and marks its line.
+   */
+  async derive(cell: Cell, line: number, column?: number): Promise<boolean> {
+    const session = this._ensureSession();
+    if (!session || !this.support?.derivation) {
+      return false;
+    }
+    const code = cell.model.sharedModel.getSource();
+    const { body, error } = await session.derivation({
+      cellId: cell.model.sharedModel.getId(),
+      code,
+      line,
+      ...(column !== undefined ? { column } : {}),
+    });
+    if (!body) {
+      notify(error ?? "The kernel had no answer.", { duration: 4000 });
+      return false;
+    }
+    this._ensureDrawer()?.showDerivation({
+      root: body.root,
+      nodes: body.nodes ?? [],
+      expand: async (id) =>
+        (await session.derivation({ node: id })).body?.nodes ?? null,
+      reveal: (node) => this._revealTraced(node),
+    });
+    return true;
+  }
+
+  private _revealTraced(node: IDerivationNode): void {
+    const src = node.source;
+    const id =
+      src?.cellId ??
+      (src?.path ? this._session?.cellForPath(src.path) : null) ??
+      null;
+    const cell = id ? this._cellById(id) : null;
+    if (this._traced && this._traced !== id) {
+      const old = this._cellById(this._traced);
+      const v = old ? this._view(old) : null;
+      v?.dispatch({ effects: setTracedLine.of(null) });
+    }
+    this._traced = null;
+    if (!cell || !id) {
+      notify("That is not in this notebook.", { duration: 3000 });
+      return;
+    }
+    const view = this._view(cell);
+    if (!view) {
+      return;
+    }
+    if (!EditorSlot.has(view)) {
+      this._attachValuesOnly(cell, view);
+    }
+    view.dispatch({ effects: setTracedLine.of(src?.line ?? 1) });
+    this._traced = id;
+    void this._reveal(cell, ".jpm-dbg-traced");
   }
 
   /** For IMobileDebugger.inlineValues: ask now, whatever is on screen. */

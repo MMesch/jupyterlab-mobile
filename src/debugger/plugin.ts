@@ -48,6 +48,7 @@ export const CMD = {
   stepOut: "mobile-debugger:step-out",
   variables: "mobile-debugger:variables",
   stepCell: "mobile-debugger:step-cell",
+  derivation: "mobile-debugger:how-computed",
 };
 
 class MobileDebugger implements IMobileDebugger {
@@ -289,6 +290,32 @@ export const debuggerPlugin: JupyterFrontEndPlugin<IMobileDebugger> = {
           return true;
         }
         return false;
+      },
+    });
+    // "How was this computed?" (#24) for a place in a cell: args cellId,
+    // line and column (from 1). Enabled when the notebook's kernel announces
+    // derivation; the type popup offers it then.
+    const forCell = (id: unknown) =>
+      [...dbg.controllers.values()].find((c) =>
+        c.panel.content.widgets.some((w) => w.model.id === id),
+      ) ?? null;
+    commands.addCommand(CMD.derivation, {
+      label: "How was this computed?",
+      isEnabled: (args) =>
+        !!(forCell(args.cellId) ?? current())?.support?.derivation,
+      execute: async (args) => {
+        const c = forCell(args.cellId) ?? current();
+        const cell = c?.panel.content.widgets.find(
+          (w) => w.model.id === args.cellId,
+        );
+        if (!c || !cell) {
+          return false;
+        }
+        return c.derive(
+          cell,
+          Number(args.line) || 1,
+          args.column === undefined ? undefined : Number(args.column),
+        );
       },
     });
     commands.addCommand(CMD.variables, {
