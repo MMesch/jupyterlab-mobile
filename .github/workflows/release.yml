@@ -1,10 +1,11 @@
 name: Release
 
 # Push a tag like v0.4.0 to publish a GitHub release with the wheel and the
-# standalone installer attached.
+# standalone installer attached, and the wheel on PyPI (trusted publishing:
+# PyPI trusts this workflow in the "pypi" environment; no token).
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
 
 permissions:
   contents: write
@@ -16,10 +17,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
           cache: npm
       - name: Check the tag matches package.json
         run: |
@@ -49,3 +50,20 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.whl dist/install_jupyterlab_mobile.py \
             --title "jupyterlab-mobile ${GITHUB_REF_NAME#v}" --notes-file notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel
+          path: dist/*.whl
+
+  pypi:
+    needs: release
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

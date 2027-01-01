@@ -5,22 +5,42 @@ on automatically on small screens, turns off again when the window gets wide
 (rotation, resizing, a desktop browser on the same workspace), and leaves the
 desktop UI exactly as it was.
 
-## What's wrong with stock JupyterLab on a phone
+<p>
+  <img src="https://raw.githubusercontent.com/mmesch/jupyterlab-mobile/main/docs/phone-notebook.png" width="260" alt="A notebook on a phone: cells with ▶ and Step through, outputs, the notebook bar (Run all, Restart and run, Stop) and the bottom navigation">
+  <img src="https://raw.githubusercontent.com/mmesch/jupyterlab-mobile/main/docs/phone-stepping.png" width="260" alt="Stepping through a cell: the paused line marked, values beside the lines, step controls on the cell, the variables so far below it">
+  <img src="https://raw.githubusercontent.com/mmesch/jupyterlab-mobile/main/docs/phone-how.png" width="260" alt="How was this computed?: the drawer's How tab showing faster = fast + 1, opened to what fast was computed from">
+</p>
 
-Measured at 390×844 (an iPhone 14-sized screen) with JupyterLab 4.7:
+Reading a notebook · stepping through a cell · How was this computed?
+(screenshots: `ui-tests/readme_shots.py`)
 
-| Problem                                                        | Effect                                                                                 |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Left sidebar opens at 250px next to a 33px activity bar        | The notebook gets **72px** of width, about 3 characters per line                       |
-| Menu bar (File, Edit, View, Run, Kernel, Tabs, Settings, Help) | Runs off the right edge, and its menus expect hover and keyboard shortcuts             |
-| Dock tab bar, notebook toolbar and status bar always shown     | About 110px of a 844px screen goes on chrome you can barely tap                        |
-| Toolbar buttons are about 21px tall                            | Under half the 44px minimum touch target                                               |
-| Input/output prompts reserve about 70px on every line          | Roughly 18% of the remaining width is lost                                             |
-| Cell toolbar floats over the top-right of the active cell      | It covers code on a narrow screen                                                      |
-| Files open with a **double click**                             | Double-tap is unreliable on touch, and on iOS it often zooms instead                   |
-| No Tab, Esc, arrow keys or `()[]{}:=` on phone keyboards       | Indenting, completion and leaving edit mode are close to impossible                    |
-| Code font under 16px, viewport without `viewport-fit`          | iOS zooms the page when you tap into a cell, and the notch and home bar overlap the UI |
-| Dialogs and toasts are sized for desktop                       | Buttons get cut off, and toasts cover the controls                                     |
+## Why a mobile layout
+
+JupyterLab's layout is made for a wide window, a mouse and a keyboard, and
+it is built to be extended: the shell, the notebook, the commands and the
+settings are all open to extensions. This extension uses those extension
+points to give small touch screens a layout of their own, and leaves
+everything else to JupyterLab, unchanged.
+
+What a phone meets, measured at 390×844 (an iPhone 14-sized screen) with
+JupyterLab 4.7:
+
+| The desktop layout has                                             | On a small touch screen                                                       |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| A left sidebar (250px) beside the activity bar                     | The notebook keeps about 72px of width, about 3 characters per line           |
+| The menu bar (File, Edit, View, Run, Kernel, Tabs, Settings, Help) | It is wider than the screen, and its menus are made for hover and shortcuts   |
+| Dock tabs, the notebook toolbar and the status bar                 | Together about 110px of an 844px screen, with controls sized for a mouse      |
+| Toolbar buttons about 21px tall                                    | Under half the 44px recommended for a finger                                  |
+| Input and output prompts beside every cell                         | About 18% of the width left                                                   |
+| The cell toolbar at the top right of the active cell               | It covers code on a narrow screen                                             |
+| Files opened with a double click                                   | A double tap is unreliable on touch; on iOS it zooms                          |
+| Tab, Esc, arrows and `()[]{}:=` from the keyboard                  | Phone keyboards lack them or hide them, so indenting and completion are hard  |
+| Code at under 16px, no `viewport-fit`                              | iOS zooms when a cell is tapped, and the notch and home bar overlap the edges |
+| Dialogs and notifications sized for a desktop                      | Buttons can be cut off and notifications cover controls                       |
+
+On a wide window the extension switches itself off, and JupyterLab is
+exactly as it was. Ideas from here that would help JupyterLab itself are
+welcome upstream.
 
 ## What the extension does
 
@@ -452,29 +472,31 @@ build works without network access to look up `@jupyterlab/core-meta`.
   has not been tested on a physical iPhone or Android device yet. The
   keyboard handling there (visualViewport offsets, iOS focus rules) is the
   part most likely to need adjusting.
-- Altair 6 produces Vega-Lite 6, which JupyterLab 4.7 can't render (on
-  desktop either). Vega-Lite 5 works.
+- Charts: JupyterLab 4.7 renders Vega-Lite 5 (Altair 5). Altair 6 makes
+  Vega-Lite 6, which isn't supported there yet, on desktop either.
 - AI answers were not tested end to end, because no model was configured.
   The chat UI, sending, and how code blocks and tables render were tested.
 - With wrapping switched on, wrapped code lines continue at column 0 rather
   than under their indentation.
 - Autorun runs cells that are new to this kernel session. A cell you edit
   after it ran is not re-run by scrolling; use its ▶ button.
-- Debugger: xeus-python 0.19.0 (the pip version) deadlocks when it gets
-  several `variables` requests at once after a step, and JupyterLab's own
-  debugger sends some on every stop, even when it isn't turned on. Fixed in
-  xeus-python 0.19.2; 1.0 works fully. With 0.19.0, stopping at a
-  breakpoint and continuing work.
-- Debugger: while it is on, JupyterLab's own debugger also sees the
-  kernel's debugger start and opens its sidebar; the mobile layout closes
-  it again at once.
+- Debugger: xeus-python 0.19.0 (the pip version) can stop answering when
+  several `variables` requests arrive at once after a step (JupyterLab's
+  debugger asks for variables on every stop too). Fixed in xeus-python
+  0.19.2; 1.0 works fully. With 0.19.0, stopping at a breakpoint and
+  continuing work.
+- Debugger: JupyterLab's debugger and the mobile one speak the same
+  protocol to the same kernel. On a phone the mobile debugger is used and
+  JupyterLab's debugger sidebar stays closed; on desktop it's JupyterLab's
+  debugger, as always.
 - Debugger in JupyterLite: the Pyodide kernel can't debug. xeus-python can
   since December 2026 (xeus-python 1.0, jupyterlite-xeus 8), with
   JupyterLite 0.10 or a cross-origin-isolated site; not tested here (see
   DEBUGGER.md, section 8).
-- JupyterLab 4.7 itself logs `Cannot read properties of null (reading
-'observe')` when a notebook opens from a `/lab/tree/…` link at phone width.
-  This happens with the extension disabled too, and the tests ignore it.
+- At phone width, opening a notebook from a `/lab/tree/…` link logs
+  `Cannot read properties of null (reading 'observe')` in the browser
+  console, with or without this extension. It's harmless, and the tests
+  ignore it.
 - Rarely (3 times in about 40 page loads during long test runs), opening a
   `/lab/tree/…` link showed the previously open document instead. It didn't
   reproduce in 12 targeted runs with or without the extension, and the

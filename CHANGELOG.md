@@ -1,138 +1,146 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
-* **How was this computed?** (#24): with a kernel that announces
+Highlights: stepping through code without a mode (a quiet Step through
+beside ▶, the paused cell's ▶ becomes Next, variables so far below the
+cell, callers stay marked); long press to edit a cell, with no Edit
+button; a code console that works on phones; **How was this computed?**
+for kernels that explain their values; and a steadier screen while
+running and stepping: nothing moves after the tap.
+
+- **How was this computed?** (#24): with a kernel that announces
   `derivation`, the type popup has a link that opens the value's
   derivation in the Variables drawer's How tab: one row per step,
   `label = value` with its code, children fetched when opened, and a tap
   on a step with a place scrolls there and marks its line. A new,
   kernel-neutral `derivation` debug request, answered without a debug
   session (DEBUGGER.md). Command `mobile-debugger:how-computed`.
-- **No Edit button** (#25): a long press on a cell edits it; ✓ on the cell
+
+* **No Edit button** (#25): a long press on a cell edits it; ✓ on the cell
   being edited, or a tap beside the cells, goes back to reading. A one-time
   hint says so. Command `mobile-layout:edit-notebook` (`on: true|false`)
   for keyboards and other extensions.
-- The type popup closes on a tap on it, or on a second tap on the same
+* The type popup closes on a tap on it, or on a second tap on the same
   name (#25).
-- **The keyboard stays up for the Settings search** (#12): right after a
+* **The keyboard stays up for the Settings search** (#12): right after a
   tap focused it, JupyterLab re-focused the Settings editor's panel (a
   document's mousedown handler, with the mouse events phones send after a
   tap), and the keyboard flashed up and went away. When one of a field's
   own containers takes the focus within 400 ms of the tap that focused
   the field, with no new tap, the focus goes back to the field. Found with
   the Report lost focus diagnostic.
-- The variables panel under a stepped cell no longer scrolls inside: it
+* The variables panel under a stepped cell no longer scrolls inside: it
   grows to show every variable as names appear, and is fitted again when
   stepping goes into or out of a function (#23). Room reserved at the tap
   now also counts definitions with parameters (`speed p := …`,
   `double x = …`).
-- **Long press on a cell** (#21, #22): while reading, it opens that cell
+* **Long press on a cell** (#21, #22): while reading, it opens that cell
   for editing with the cursor where the finger is (a markdown cell shows
   its source). While editing, a tap only places the cursor (no type
   bubble); a long press on a name shows its type. While reading, a tap on
   a name still shows it.
-- **Markdown renders again after editing** (#22): a markdown cell left for
+* **Markdown renders again after editing** (#22): a markdown cell left for
   another cell, or Edit turned off, shows rendered, without running it.
-- **Step through is smoother** (#21): JupyterLab's own debugger sidebar no
+* **Step through is smoother** (#21): JupyterLab's own debugger sidebar no
   longer opens on a phone when a debug session starts. For one frame it
   took the notebook's width, so cells rewrapped and the scroll jumped. Now
   the only movement on the tap is the variables panel making its room.
-- Stepping into a function in another cell no longer makes the calling
+* Stepping into a function in another cell no longer makes the calling
   cell look abandoned (#20): its line stays marked, dimmed, with its values
   so far beside lines (asked for its own frame); the paused cell keeps the
   controls.
-- The variables panel is sized to its rows (up to four, then it scrolls),
+* The variables panel is sized to its rows (up to four, then it scrolls),
   reserving room at the tap for the names the cell binds; its height
   changes only when the focus does (into or out of a function). It stays
   in the cell it was put in, showing the function's variables after Into
   (#20).
-- Bar buttons whose command has no icon of its own (the console's Run,
+* Bar buttons whose command has no icon of its own (the console's Run,
   Restart, Clear) get one from what they do, instead of all showing the
   same list icon (#19).
-- New diagnostic setting **Report lost focus**: when a text field loses
+* New diagnostic setting **Report lost focus**: when a text field loses
   focus right after getting it, with no tap in between (a keyboard that
   flashes up and goes away), a toast says who took it and which script
   did; the full stack goes to the browser console (#12).
-- **The code console works on phones:** its prompt stays above the key
+* **The code console works on phones:** its prompt stays above the key
   bar while typing (it was covered), the key bar's Run runs it
   (JupyterLab runs a console line with Shift+Enter, which a phone keyboard
   can't type; Enter adds a line), and a tap anywhere on the prompt, its
   "[ ]:" or the space around the code, types into it. The key bar's keys
   fade at the right edge while more keys are that way.
-- Stepping: the "Variables so far" panel takes its room when Step through
+* Stepping: the "Variables so far" panel takes its room when Step through
   is tapped, with a fixed height that scrolls inside; nothing below moves
   when the stop comes or while stepping (#18). Inline values no longer
   make a line 1px taller.
-- Step through no longer makes the notebook flash (#17): line numbers show
+* Step through no longer makes the notebook flash (#17): line numbers show
   only in the cell being stepped, the one paused in and cells with
   breakpoints; other editors don't move. While a tapped cell's run gets
   going (▶ or Step through), it stays where it is on screen when cells
   above it grow (outputs of what it needs, run first).
-- **Stepping is no longer a mode:** a quiet **Step through** (code lines
+* **Stepping is no longer a mode:** a quiet **Step through** (code lines
   with a pointer) beside each code cell's ▶ starts the cell paused on its
   first line; ▶ always runs. The kernel's debugger is attached on the first
   step and let go once nothing is paused and no breakpoint is left. The
   Step button in the notebook bar is gone.
-- Room for other extensions' marks on cells (seen with jupyterlab-reactive):
+* Room for other extensions' marks on cells (seen with jupyterlab-reactive):
   a note under the prompt (its `::after`, such as "stale +2") shows beside
   "[3]:" instead of being cut off; reading mode hides only JupyterLab's
   focus ring, so a cell's own shadow (a stale bar) stays; with compact
   prompts `--jp-cell-prompt-width` is 0, so lines aligned to the prompt
   column line up with the code.
-- Stepping: the step controls are on the paused cell, beside its ▶, which
+* Stepping: the step controls are on the paused cell, beside its ▶, which
   is now **Next**; the cell's head stays at the top while its lines scroll.
   The notebook bar doesn't change while paused; **All variables ›** is in
   the panel below the cell. Kernels can list their steps with the
   `supportedSteps` capability (DEBUGGER.md). Tab asks the paused frame
   only when the kernel announces `supportsCompletionsRequest`; Again
   interrupts only a kernel still running the cell.
-- Phone: a tap anywhere on a search box (beside its inner input too)
+* Phone: a tap anywhere on a search box (beside its inner input too)
   focuses the input from the tap, so the keyboard comes up (#12).
-- One way to step through code replaces Debug and the separate stepping:
+* One way to step through code replaces Debug and the separate stepping:
   a cell starts paused on its first line; **Variables so far** shows
   below the paused cell (changed names marked), while the drawer keeps the
   whole namespace; the paused cell can be edited, and **Again** runs the
   edited cell up to the same line; Tab completes from the paused frame
   (DAP `completions`).
-- **Running moves nothing:** Run all, Restart & run, Autorun and a cell's ▶
+* **Running moves nothing:** Run all, Restart & run, Autorun and a cell's ▶
   no longer move the selection or scroll; a cell running off screen shows
   the chip at the edge instead. A cell that runs again keeps its height
   until the run ends, so nothing below jumps when its outputs are cleared
   (#15).
-- **The Variables drawer follows the finger** when dragged, then settles
+* **The Variables drawer follows the finger** when dragged, then settles
   at the nearest height, or closes when pulled or flicked down (#13).
-- **|▶ has the debugger's colour** (orange), so it isn't mistaken for Run
+* **|▶ has the debugger's colour** (orange), so it isn't mistaken for Run
   (#14).
-- **The Settings editor shows one column at a time:** the list of settings,
+* **The Settings editor shows one column at a time:** the list of settings,
   then the chosen one's form full width with "‹ All settings" to go back.
-- **Breakpoints are a small dot** beside the line number, which keeps its
+* **Breakpoints are a small dot** beside the line number, which keeps its
   colour; the whole gutter still toggles them (#9).
-- **A line's value stands alone** (`1` beside `a = x`, not `a = 1`); a line
+* **A line's value stands alone** (`1` beside `a = x`, not `a = 1`); a line
   with several values names each (`a = 1 · b = 2`). DEBUGGER.md recommends
   the same to kernels (#10).
-- **Autorun is always reachable:** "Turn Autorun on" is in More; the
+* **Autorun is always reachable:** "Turn Autorun on" is in More; the
   `autorun` setting keeps it in the notebook bar instead, and it is in the
   bar while it's on (#11).
-- **Fields JupyterLab focused on its own** (the Settings search) are focused
+* **Fields JupyterLab focused on its own** (the Settings search) are focused
   anew by a tap, so iOS raises the keyboard (#12).
-- **Inbox:** JupyterLab's notifications that wait for an answer (a tour's
+* **Inbox:** JupyterLab's notifications that wait for an answer (a tour's
   prompt, news) sit behind a bell in the bottom bar, next to More, with a
   quiet count (no red, no motion), instead of over the cells or in More.
-- **Reading and editing.** A notebook opens for reading: a tap selects
+* **Reading and editing.** A notebook opens for reading: a tap selects
   nothing and opens no keyboard, and no selection is drawn. One **Edit**
   toggle in the notebook bar (instead of an Edit button on each cell and
   Add cell in the bar) switches to editing, where a tap opens a cell for
   typing, the cell being edited shows ⋯, and "Click to add a cell" adds
   one. New or empty notebooks open in editing.
-- **Step through a cell:** while the debugger is on, ▶ shows |▶ and starts
+* **Step through a cell:** while the debugger is on, ▶ shows |▶ and starts
   the cell paused on its first line (a one-off stop, not one of your
   breakpoints).
-- **Cells running off screen** show a small chip at the notebook's edge
+* **Cells running off screen** show a small chip at the notebook's edge
   ("↓ Running 1 cell below"); tap it to go there.
-- Tap-to-inspect works from the tap position, so it works while reading.
-- qurio is now **quiri** in the docs (#8).
-- **One place per action.** The Autorun pill in the header is gone (the
+* Tap-to-inspect works from the tap position, so it works while reading.
+* qurio is now **quiri** in the docs (#8).
+* **One place per action.** The Autorun pill in the header is gone (the
   notebook bar's button shows it's on). More no longer repeats the notebook
   bar (Run all, Restart & run, Interrupt, Autorun), the kernel chip (Change
   kernel), the header's Save, or Tabs (New notebook, New terminal), and no
@@ -143,13 +151,13 @@
   them. The cell's ⋯ sheet drops "Run and go to next cell" (▶ is on the
   cell). A document whose own toolbar is on screen no longer has its tools
   repeated in More. `t_screens.py` checks that More repeats nothing.
-- **Autorun is off by default** and offered only with the new `autorun`
+* **Autorun is off by default** and offered only with the new `autorun`
   setting. When on, a cell runs once all of it is on screen and you keep
   scrolling a little further (`autorunResistance`, 96px; 0 for right
   away). A faint ring around the next cell's Run button fills as you
   scroll and empties if you stop, so it's clear which cell runs and when.
   Turning Autorun on runs what's on screen in full.
-- **Calmer screens.** Turning a toggle on (Autorun, Debug) no longer
+* **Calmer screens.** Turning a toggle on (Autorun, Debug) no longer
   widens its button and shifts the bar; status messages have no close
   button; the selected file in the file browser is marked softly instead
   of with a solid blue row. New suite `t_screens.py` checks that the

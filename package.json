@@ -1,6 +1,6 @@
 {
   "name": "jupyterlab-mobile",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A touch-friendly mobile layout for JupyterLab that switches on automatically on small screens.",
   "keywords": [
     "jupyter",
