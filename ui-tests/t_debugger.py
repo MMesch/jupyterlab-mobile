@@ -400,6 +400,8 @@ with phone() as pg:
     changed = pg.evaluate(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row.jpm-mod-changed .jpm-dbg-locals-name')].map(e => e.textContent)")
     check("step: the name the last step set is marked", changed == ["b"], changed)
     below_steps = below()
+    fits = pg.evaluate(f"(l => [l.scrollHeight, l.clientHeight, l.querySelectorAll('.jpm-dbg-locals-row').length])({cell_node(1)}.querySelector('.jpm-dbg-locals-list'))")
+    check("step: every variable so far is in view, the panel never scrolls inside (#23)", fits[0] <= fits[1] + 2 and fits[2] >= 2, fits)
     check("step: what is below the panel doesn't move from the tap through the stop and steps (#18)", below_tap == below_stop == below_steps, [below_tap, below_stop, below_steps])
     # Edit the paused cell: Again runs it anew and pauses at the same line.
     check("step: no Again before an edit", not has_step(pg, "dbg-again"))

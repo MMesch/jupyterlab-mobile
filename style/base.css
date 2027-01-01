@@ -2269,8 +2269,8 @@ body.jp-mod-mobile
   overflow: hidden;
 }
 
-/* Its height is set from its rows (locals.ts, up to four), only when the
-   focus changes; it scrolls inside: a step never pushes the cells below. */
+/* Its height is set from its rows (locals.ts): all of them, growing as
+   names appear, fitted again when the focus changes. */
 .jpm-dbg-locals-list {
   box-sizing: border-box;
   overflow-y: auto;

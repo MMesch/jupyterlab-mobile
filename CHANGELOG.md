@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* The variables panel under a stepped cell no longer scrolls inside: it
+  grows to show every variable as names appear, and is fitted again when
+  stepping goes into or out of a function (#23). Room reserved at the tap
+  now also counts definitions with parameters (`speed p := …`,
+  `double x = …`).
 * **Long press on a cell** (#21, #22): while reading, it opens that cell
   for editing with the cursor where the finger is (a markdown cell shows
   its source). While editing, a tap only places the cursor (no type

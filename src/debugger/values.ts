@@ -256,6 +256,18 @@ export function boundNames(line: string): string[] {
       }
     }
   };
+  // a definition with parameters, as in quiri or PureScript-like languages:
+  // `speed p := norm p.vel` binds `speed` (not its parameter `p`)
+  const def = code.match(/^([A-Za-z_]\w*)(?:\s+[A-Za-z_]\w*)+\s*:?=(?!=)/);
+  if (
+    def &&
+    !/^(?:async|for|with|if|elif|while|def|class|return|import|from|del|global|nonlocal|lambda|not|assert|print)$/.test(
+      def[1],
+    )
+  ) {
+    add([def[1]]);
+    return names;
+  }
   // walrus anywhere
   for (const m of code.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*:=/g)) {
     add([m[1]]);

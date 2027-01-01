@@ -27,7 +27,12 @@ test('boundNames: assignments and friends', () => {
     ['return x', []],
     ['if a <= b:', []],
     ['y = (a >= b)', ['y']],
-    ['', []]
+    ['', []],
+    // definitions with parameters (quiri, PureScript): the name, not the parameters
+    ['speed p := norm p.vel', ['speed']],
+    ['double x = x * 2', ['double']],
+    ['ball := { name = "ball", mass = 0.45 }', ['ball']],
+    ['not x == y', []]
   ];
   for (const [line, names] of cases) {
     assert.deepEqual(boundNames(line), names, line);
