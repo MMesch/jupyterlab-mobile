@@ -330,14 +330,16 @@ From a release (no Node needed): download the wheel attached to the
 install it:
 
 ```bash
-pip install jupyterlab_mobile-0.7.0-py3-none-any.whl
+pip install jupyterlab_mobile-*-py3-none-any.whl
 jupyter labextension list              # should show jupyterlab-mobile enabled
 ```
 
-From a clone (builds the extension, so it needs Node.js 18 or newer):
+From GitHub or a clone (builds the extension, so it needs Node.js 18 or
+newer):
 
 ```bash
-pip install ./jupyterlab-mobile
+pip install git+https://github.com/mmesch/jupyterlab-mobile
+# or, in a clone: pip install .
 ```
 
 Then open JupyterLab on a phone, or narrow a desktop window below 768px.
@@ -349,7 +351,7 @@ before `jupyter lite build`. Either install the wheel in the environment
 you build from:
 
 ```bash
-pip install jupyterlab_mobile-0.7.0-py3-none-any.whl
+pip install jupyterlab_mobile-*-py3-none-any.whl
 jupyter lite build --contents <your-notebooks> --output-dir _output
 ```
 
@@ -359,7 +361,7 @@ or, without installing anything, point the build at the wheel in
 ```json
 {
   "LiteBuildConfig": {
-    "federated_extensions": ["jupyterlab_mobile-0.7.0-py3-none-any.whl"]
+    "federated_extensions": ["jupyterlab_mobile-<version>-py3-none-any.whl"]
   }
 }
 ```

@@ -20,6 +20,7 @@ def check(name, ok, detail=""):
 
 
 def open_nb(pg, path, ws):
+    pg.add_init_script(DEBUG_LOG)
     pg.goto(f"{BASE}/lab/workspaces/{ws}")
     pg.wait_for_selector("body.jp-mod-mobile, #jp-main-dock-panel", state="attached", timeout=40000)
     pg.wait_for_timeout(1200)
@@ -154,7 +155,33 @@ def wait_current(pg, text, timeout=20000):
             timeout=timeout)
         return True
     except Exception:
+        diagnose(pg, f"no stop at {text!r}")
         return False
+
+
+# Every debug request the page sends, from the start (for a missed stop on CI)
+DEBUG_LOG = """(() => { if (window.__dbgLog) return; window.__dbgLog = []; const t0 = performance.now();
+  const wrap = k => { if (!k || k.__logged) return; k.__logged = true; const orig = k.requestDebug.bind(k);
+    k.requestDebug = (c, ...rest) => { const who = (new Error().stack.split('\\n')[2] || '').trim().split(' ')[1] || '?';
+      window.__dbgLog.push([Math.round(performance.now() - t0), c.command, JSON.stringify(c.arguments?.breakpoints ?? ''), (c.arguments?.source?.path || '').slice(-14), who]);
+      const f = orig(c, ...rest); f.done?.then?.(r => { if (r?.content && r.content.success === false) window.__dbgLog.push([Math.round(performance.now() - t0), 'FAILED ' + c.command, r.content.message || '']); }, () => {}); return f; }; };
+  setInterval(() => wrap(window.jupyterapp?.shell.currentWidget?.sessionContext?.session?.kernel), 100); })()"""
+
+
+def diagnose(pg, what):
+    """What the kernel's debugger and the page say, when a stop didn't come."""
+    try:
+        info = pg.evaluate("""window.jupyterapp.shell.currentWidget.sessionContext.session.kernel.requestDebug({type: 'request', seq: 1, command: 'debugInfo', arguments: {}}).done
+            .then(r => { const b = r.content.body; return [b.isStarted, b.breakpoints.map(x => [x.source.slice(-14), x.breakpoints.map(p => p.line)]), b.stoppedThreads]; })""")
+    except Exception as ex:
+        info = f"debugInfo failed: {ex}"[:200]
+    print(f"   DIAG {what}: debugInfo {info}")
+    states = pg.evaluate("[...window.jupyterapp.shell.currentWidget.content.widgets].map(c => c.model.executionState + ':' + c.model.executionCount)")
+    print(f"   DIAG states: {states}")
+    for row in (pg.evaluate("window.__dbgLog || []") or [])[-25:]:
+        print(f"   DIAG req {row}")
+    for line in [l for l in pg.logs if "rror" in l or "warn" in l.lower()][-8:]:
+        print(f"   DIAG log {line[:240]}")
 
 
 def values(pg, i):

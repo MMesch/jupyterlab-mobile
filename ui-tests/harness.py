@@ -45,6 +45,9 @@ def phone(width=390, height=844, ios=False, scale=2):
         # Record every toast message (they disappear after ~2 s).
         ctx.add_init_script(TOAST_RECORDER)
         pg = ctx.new_page()
+        # JPM_SLOW=4: a CPU 4x slower, as on CI runners (races show up here too)
+        if os.environ.get("JPM_SLOW"):
+            ctx.new_cdp_session(pg).send("Emulation.setCPUThrottlingRate", {"rate": float(os.environ["JPM_SLOW"])})
         pg.logs = []
         # The URL for errors, so known upstream ones can be told apart.
         pg.on("console", lambda m: pg.logs.append(

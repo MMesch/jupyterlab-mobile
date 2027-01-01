@@ -67,7 +67,7 @@ with phone() as pg:
     set_edit(pg, False)
     pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].node.scrollIntoView({block: 'center'})")
     pg.wait_for_timeout(300)
-    md = pg.evaluate("(r => [r.left + 30, r.top + 20])(window.jupyterapp.shell.currentWidget.content.widgets[0].node.getBoundingClientRect())")
+    md = pg.evaluate("(r => [r.left + r.width / 2, r.top + r.height / 2])(window.jupyterapp.shell.currentWidget.content.widgets[0].node.querySelector('.jp-MarkdownOutput').getBoundingClientRect())")
     hold(pg, *md)
     src = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].rendered")
     check("reading, long press on markdown: its source, for editing", src is False and editing(pg), src)
@@ -78,7 +78,7 @@ with phone() as pg:
     # again, then Edit off
     pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].node.scrollIntoView({block: 'center'})")
     pg.wait_for_timeout(300)
-    hold(pg, *pg.evaluate("(r => [r.left + 30, r.top + 20])(window.jupyterapp.shell.currentWidget.content.widgets[0].node.getBoundingClientRect())"))
+    hold(pg, *pg.evaluate("(r => [r.left + r.width / 2, r.top + r.height / 2])(window.jupyterapp.shell.currentWidget.content.widgets[0].node.querySelector('.jp-MarkdownOutput').getBoundingClientRect())"))
     set_edit(pg, False)
     check("Edit off: markdown renders again", pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].rendered") is True and not editing(pg))
     # #25: no Edit in the bar; the popup closes on a tap on it, or a second tap on the name

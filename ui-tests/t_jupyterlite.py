@@ -43,7 +43,7 @@ with sync_playwright() as p:
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     # edit a cell: keyboard bar
     # The notebook actually on screen: whatever is under the middle of it.
-    set_edit(pg, True)
+    pg.evaluate("window.jupyterapp.commands.execute('mobile-layout:edit-notebook', {on: true})"); pg.wait_for_timeout(400)
     pg.evaluate("window.__nb = document.elementFromPoint(200, 400).closest('.jp-NotebookPanel')")
     # The notebook on screen (another one may be open but hidden).
     pt = pg.evaluate("(r => [r.x + 30, r.y + r.height / 2])(window.__nb.querySelector('.jp-CodeCell .cm-content').getBoundingClientRect())")
