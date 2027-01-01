@@ -505,3 +505,9 @@ build works without network access to look up `@jupyterlab/core-meta`.
   fixed widths may not fill the full-screen panel width.
 - Drag-and-drop of cells or files is not adapted for touch. Use Up/Down and
   Cut/Paste instead.
+
+## How this was made
+
+Most of the code, tests and documentation, and many replies in the issues,
+were written with an AI coding assistant, directed and reviewed by the
+author, who is responsible for the result.
