@@ -25,6 +25,21 @@ import { ILineDisplay } from "./values";
 export const setBreakpoints = StateEffect.define<number[]>();
 export const setCurrentLine = StateEffect.define<number | null>();
 export const setValues = StateEffect.define<ILineDisplay[]>();
+/** A caller's line: the line of a cell whose call execution is inside (a
+ * function in another cell), marked dimmed; null for none. */
+export const setCallerLine = StateEffect.define<number | null>();
+
+const callerField = StateField.define<number | null>({
+  create: () => null,
+  update(value, tr) {
+    for (const e of tr.effects) {
+      if (e.is(setCallerLine)) {
+        value = e.value;
+      }
+    }
+    return tr.docChanged ? null : value;
+  },
+});
 
 class BreakpointMarker extends GutterMarker {
   toDOM(): Node {
@@ -128,6 +143,7 @@ function decorations(
   current: number | null,
   values: ILineDisplay[],
   hooks: IEditorHooks,
+  caller: number | null = null,
 ): DecorationSet {
   const ranges = [];
   for (const d of values) {
@@ -145,6 +161,18 @@ function decorations(
     ranges.push(
       Decoration.line({ class: "jpm-dbg-current" }).range(
         state.doc.line(current).from,
+      ),
+    );
+  }
+  if (
+    caller !== null &&
+    caller !== current &&
+    caller >= 1 &&
+    caller <= state.doc.lines
+  ) {
+    ranges.push(
+      Decoration.line({ class: "jpm-dbg-caller" }).range(
+        state.doc.line(caller).from,
       ),
     );
   }
@@ -177,11 +205,18 @@ export function debuggerExtension(
         tr.state.field(currentField),
         tr.state.field(valuesField),
         hooks,
+        tr.state.field(callerField),
       );
     },
     provide: (f) => EditorView.decorations.from(f),
   });
-  const fields = [breakpointField, currentField, valuesField, decoField];
+  const fields = [
+    breakpointField,
+    currentField,
+    callerField,
+    valuesField,
+    decoField,
+  ];
   return [...fields, gutterSlot.of(withGutter ? lineGutter(hooks) : [])];
 }
 

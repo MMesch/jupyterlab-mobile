@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+* Stepping into a function in another cell no longer makes the calling
+  cell look abandoned (#20): its line stays marked, dimmed, with its values
+  so far beside lines (asked for its own frame); the paused cell keeps the
+  controls.
+* The variables panel is sized to its rows (up to four, then it scrolls),
+  reserving room at the tap for the names the cell binds; its height
+  changes only when the focus does (into or out of a function). It stays
+  in the cell it was put in, showing the function's variables after Into
+  (#20).
 * Bar buttons whose command has no icon of its own (the console's Run,
   Restart, Clear) get one from what they do, instead of all showing the
   same list icon (#19).

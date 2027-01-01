@@ -17,6 +17,7 @@ import {
   showGutter,
   readCurrentLine,
   setBreakpoints,
+  setCallerLine,
   setCurrentLine,
   setValues,
 } from "./editor";
@@ -598,6 +599,7 @@ export class NotebookDebugger {
     this._watchEdits(null);
     this._locals.node.classList.add("jpm-mod-stale");
     this._setCurrent(null, 0);
+    this._clearCallers();
     if (this._stopValueCell) {
       this._setValues(this._stopValueCell, []);
       this._stopValueCell = null;
@@ -684,6 +686,7 @@ export class NotebookDebugger {
       this._stopValueCell = null;
     }
     this._setCurrent(id, frame?.line ?? 0);
+    this._showCallers(id);
     if (id && frame) {
       void this._stopValues(id, frame);
       void this._renderLocals(id, frame);
@@ -691,6 +694,56 @@ export class NotebookDebugger {
       // stopped outside the notebook's cells: the panel stays (faded) until the cell's run ends
       this._locals.node.classList.add("jpm-mod-stale");
     }
+  }
+
+  /** Cells with a caller's line marked (their call is being worked out). */
+  private _callerCells = new Set<string>();
+
+  /**
+   * The cells of the frames that called the one shown (execution went Into a
+   * function in another cell): their line stays marked, dimmed, with their
+   * values so far beside lines, so the cell doesn't look abandoned. The
+   * nearest frame per cell; the shown cell keeps the controls.
+   */
+  private _showCallers(current: string | null): void {
+    const frames = this.stop?.frames.slice(this._frameIndex + 1) ?? [];
+    const want = new Map<string, IStackFrame>();
+    for (const f of frames) {
+      const id = this._session?.cellForPath(f.source?.path) ?? null;
+      if (id && id !== current && !want.has(id)) {
+        want.set(id, f);
+      }
+    }
+    for (const id of this._callerCells) {
+      if (!want.has(id)) {
+        this._attached.get(id)?.view.dispatch({
+          effects: setCallerLine.of(null),
+        });
+        this._setValues(id, []);
+      }
+    }
+    this._callerCells = new Set(want.keys());
+    for (const [id, f] of want) {
+      const cell = this._cellById(id);
+      if (!cell) {
+        continue;
+      }
+      this._attach(cell);
+      this._attached
+        .get(id)
+        ?.view.dispatch({ effects: setCallerLine.of(f.line) });
+      void this._stopValues(id, f, true);
+    }
+  }
+
+  private _clearCallers(): void {
+    for (const id of this._callerCells) {
+      this._attached.get(id)?.view.dispatch({
+        effects: setCallerLine.of(null),
+      });
+      this._setValues(id, []);
+    }
+    this._callerCells.clear();
   }
 
   private _localsCell: Cell | null = null;
@@ -702,6 +755,11 @@ export class NotebookDebugger {
     if (args.name === "executionState" && args.newValue === "idle") {
       this._locals.node.remove();
       this._locals.reset();
+      this._localsCell?.model.stateChanged.disconnect(
+        this._onLocalsCellState,
+        this,
+      );
+      this._localsCell = null;
     }
   }
 
@@ -747,9 +805,20 @@ export class NotebookDebugger {
     if (this.frame !== frame) {
       return; // moved on meanwhile
     }
-    this._locals.render(title, vars);
+    // The panel stays in the cell it was put in (at the tap); in a function
+    // of another cell it shows that function's variables, so nothing moves.
+    const home = this._localsCell ?? cell;
+    const frames = this.stop?.frames ?? [];
+    const outermost = [...frames]
+      .reverse()
+      .find((f) => !!session.cellForPath(f.source?.path));
+    const top = frame === outermost;
+    if (home !== cell && frame.name === "<module>") {
+      title = "Variables so far, in a cell above";
+    }
+    this._locals.render(title, vars, top ? `${id}:top` : `${id}:${frame.name}`);
     this._locals.node.classList.remove("jpm-mod-stale");
-    this._placeLocals(cell);
+    this._placeLocals(home);
   }
 
   /** The variables panel between `cell`'s code and its output; it goes when
@@ -906,7 +975,11 @@ export class NotebookDebugger {
     }
   }
 
-  private async _stopValues(id: string, frame: IStackFrame): Promise<void> {
+  private async _stopValues(
+    id: string,
+    frame: IStackFrame,
+    caller = false,
+  ): Promise<void> {
     const session = this._session;
     const cell = this._cellById(id);
     if (!session || !cell || !this._hooks.settings().inlineValues) {
@@ -945,6 +1018,12 @@ export class NotebookDebugger {
         vars,
         this._hooks.settings().maxTextLength,
       );
+    }
+    if (caller) {
+      if (this._callerCells.has(id) && this.stop?.frames.includes(frame)) {
+        this._setValues(id, values);
+      }
+      return;
     }
     if (this.frame !== frame) {
       return;
@@ -1072,7 +1151,13 @@ export class NotebookDebugger {
     this._refreshGutters();
     // the variables panel's room is taken now, at the tap, not when the stop comes
     this._locals.reset();
-    this._locals.waiting();
+    const binds = new Set(
+      cell.model.sharedModel
+        .getSource()
+        .split("\n")
+        .flatMap((l) => boundNames(l)),
+    );
+    this._locals.waiting(`${cell.model.sharedModel.getId()}:top`, binds.size);
     this._placeLocals(cell);
     const drop = () => {
       this._locals.node.remove();

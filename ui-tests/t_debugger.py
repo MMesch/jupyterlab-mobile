@@ -244,9 +244,22 @@ def debugger_scenario(pg, label, shots, full=True):
     v = values(pg, 1)
     check(f"{label}: values follow the stop (b = 42)", "42" in v, v)
 
+    panel_at = lambda: pg.evaluate("""(() => { const p = document.querySelector('.jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-locals');
+        if (!p) return null; const cells = [...window.jupyterapp.shell.currentWidget.content.widgets];
+        const o = cells[1].node.querySelector('.jp-Cell-outputWrapper');
+        return [cells.findIndex(c => c.node.contains(p)), Math.round(p.getBoundingClientRect().height), o ? Math.round(o.getBoundingClientRect().top) : null]; })()""")
+    before_in = panel_at()
     tap_step(pg, "dbg-in")
     into = wait_current(pg, "y = x * 2")
     check(f"{label}: step in goes into double() in the first cell", into and current(pg)[0] == 0, current(pg))
+    pg.wait_for_timeout(1200)
+    caller = pg.evaluate(f"{cell_node(1)}.querySelector('.jpm-dbg-caller')?.textContent.trim() || ''")
+    check(f"{label}: inside double(), the calling line stays marked, dimmed (#20)", caller.startswith("c = double(b)"), caller)
+    v = values(pg, 1)
+    check(f"{label}: inside double(), the calling cell keeps its values so far (#20)", any("42" in x for x in v), v)
+    after_in = panel_at()
+    check(f"{label}: the variables panel stays in the calling cell; below it, nothing moves while its height holds (#20)",
+          before_in and after_in and after_in[0] == 1 == before_in[0] and (after_in[1] != before_in[1] or after_in[2] == before_in[2]), [before_in, after_in])
     if shots:
         shot(pg, f"debugger_{label}_step_in")
 
@@ -254,6 +267,8 @@ def debugger_scenario(pg, label, shots, full=True):
     pg.wait_for_timeout(1500)
     c = current(pg)
     check(f"{label}: step out returns to the second cell", c and c[0] == 1, c)
+    left = pg.evaluate("document.querySelectorAll('.jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-caller').length")
+    check(f"{label}: back in the cell, no caller mark is left", left == 0, left)
 
     # All variables: in the panel below the paused cell
     allv = pg.locator(".jp-NotebookPanel:not(.lm-mod-hidden) .jpm-dbg-locals-all")
@@ -376,6 +391,8 @@ with phone() as pg:
         pass
     rows = pg.evaluate(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row')].map(r => [r.querySelector('.jpm-dbg-locals-name').textContent, r.querySelector('.jpm-dbg-locals-value').textContent])")
     check("step: below the cell, the variables so far (a = 1)", rows == [["a", "1"]], rows)
+    h = pg.evaluate(f"(l => [Math.round(l.getBoundingClientRect().height), l.scrollHeight])({cell_node(1)}.querySelector('.jpm-dbg-locals-list'))")
+    check("step: the panel is sized to the names the cell binds (a, b, c, total: four rows), not half the screen (#20)", 150 <= h[0] <= 200 and h[1] <= h[0] + 2, h)
     shot(pg, "debugger_trace_locals")
     tap_next(pg)
     wait_current(pg, "c = double(b)")

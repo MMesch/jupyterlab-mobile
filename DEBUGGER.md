@@ -615,3 +615,12 @@ JupyterLite-specific beyond what the kernel announces.
 - **JupyterLite:**
   - with JupyterLite 0.9 and the Pyodide kernel: Debug stays hidden;
   - xeus-python in the browser: when a site can be built (section 8).
+
+## Caller frames
+
+When the paused frame is a function in another cell (after Into), the
+front end marks the line of each calling frame's cell, dimmed, and asks
+`inlineValues` for that cell with that frame's `frameId`, so the cell
+keeps its values so far. Kernels need nothing new for this: `stackTrace`
+with the caller frames' `source.path` (the cell's path) and `line`, and
+`inlineValues` answering for any frame of the stack.

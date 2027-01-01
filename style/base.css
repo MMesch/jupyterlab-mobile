@@ -1843,6 +1843,18 @@ body.jp-mod-mobile .jpm-dbg-gutter {
 }
 
 /* The line the code stopped at. */
+/* A caller's line (execution is inside a function it called, in another
+   cell): the paused line's mark, faint, and a dashed edge. */
+.jpm-dbg-caller {
+  background: color-mix(
+    in srgb,
+    var(--jp-warn-color2, #ffc107) 16%,
+    transparent
+  );
+  box-shadow: inset 3px 0 0 -1px
+    color-mix(in srgb, var(--jp-warn-color1, #f57c00) 45%, transparent);
+}
+
 .jpm-dbg-current {
   background: rgba(255, 193, 7, 0.28);
   background: color-mix(
@@ -2257,10 +2269,10 @@ body.jp-mod-mobile
   overflow: hidden;
 }
 
-/* A fixed height (the title and four rows), scrolling inside: a step that
-   binds a new name never pushes the cells below. */
+/* Its height is set from its rows (locals.ts, up to four), only when the
+   focus changes; it scrolls inside: a step never pushes the cells below. */
 .jpm-dbg-locals-list {
-  height: 182px;
+  box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

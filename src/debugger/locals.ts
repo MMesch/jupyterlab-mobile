@@ -6,9 +6,14 @@ import { IVariable } from "./protocol";
  * shows its value in full (the caller's `open`). In a cell's top level
  * (frame `<module>`), only the names this cell binds are listed (the whole
  * namespace is in the Variables drawer); in a function, its locals.
- * Its height is fixed (it scrolls inside), and it is put in place when Step
- * through is tapped: the cells below move once then, never while stepping.
+ * It is put in place when Step through is tapped, with room for the names
+ * the cell binds; its height changes only when the focus does (into or out
+ * of a function), and it scrolls inside beyond four rows.
  */
+/** Heights (px) of the title and of a row (style/base.css). */
+const TITLE = 34;
+const ROW = 37;
+
 export class LocalsPanel {
   readonly node: HTMLElement;
   private _list: HTMLElement;
@@ -27,8 +32,27 @@ export class LocalsPanel {
     this.node.appendChild(this._list);
   }
 
-  /** Show `vars` (in order), marking those new or changed since last time. */
-  render(title: string, vars: IVariable[], max = 12): void {
+  private _focus = "";
+
+  /**
+   * The list's height: its rows (at least one, at most four; more scroll
+   * inside). It is set only when the focus changes (`focus`: the stepped
+   * cell's top level, a function), so stepping never moves what is below.
+   */
+  private _size(focus: string, rows: number): void {
+    if (focus === this._focus) {
+      return;
+    }
+    this._focus = focus;
+    this._previous.clear(); // another frame's names: nothing counts as changed
+    const n = Math.max(1, Math.min(4, rows));
+    this._list.style.height = `${TITLE + n * ROW}px`;
+  }
+
+  /** Show `vars` (in order), marking those new or changed since last time;
+   * `focus` as for the height. */
+  render(title: string, vars: IVariable[], focus = "", max = 12): void {
+    this._size(focus || `${title}`, vars.length);
     this._list.textContent = "";
     const head = document.createElement("div");
     head.className = "jpm-dbg-locals-title";
@@ -92,8 +116,10 @@ export class LocalsPanel {
 
   /** Before the first stop: the panel, its height already reserved, saying
    * it waits (so nothing below moves when the stop comes). */
-  waiting(): void {
-    this.render("Variables so far", []);
+  waiting(focus: string, rows: number): void {
+    this._focus = "";
+    this._size(focus, rows);
+    this.render("Variables so far", [], focus);
     const none = this._list.querySelector(".jpm-dbg-locals-none");
     if (none) {
       none.textContent = "Waiting for the first line…";
@@ -104,5 +130,6 @@ export class LocalsPanel {
   /** A new run: nothing counts as changed on its first stop. */
   reset(): void {
     this._previous.clear();
+    this._focus = "";
   }
 }
