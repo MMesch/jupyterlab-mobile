@@ -1,3 +1,4 @@
+import { FocusWatch } from "./focuswatch";
 import { JupyterFrontEnd } from "@jupyterlab/application";
 import { ISessionContext } from "@jupyterlab/apputils";
 import {
@@ -70,6 +71,8 @@ export interface ISettings {
   codeFontSize: number;
   compactPrompts: boolean;
   singleTapOpen: boolean;
+  /** Diagnostic: toast when a text field loses focus right after getting it. */
+  reportLostFocus: boolean;
   wrapCode: boolean;
   /** File extension (".jgis") -> command ids for the action bar. */
   pinned: Record<string, string[]>;
@@ -103,6 +106,7 @@ export const DEFAULTS: ISettings = {
   codeFontSize: 14,
   compactPrompts: true,
   singleTapOpen: true,
+  reportLostFocus: false,
   wrapCode: false,
   pinned: {},
   startupDocument: "",
@@ -383,6 +387,7 @@ export class MobileLayout implements IMobileLayout {
     );
     this._applyScale();
     this._applyWrap();
+    this._focusWatch.enable(this._settings.reportLostFocus);
     document.body.classList.toggle(
       "jpm-mod-compact-prompts",
       this._settings.compactPrompts,
@@ -613,6 +618,7 @@ export class MobileLayout implements IMobileLayout {
   }
 
   private _lastTouch = 0;
+  private _focusWatch = new FocusWatch();
 
   private _onTouchStart = (e: TouchEvent): void => {
     this._lastTouch = Date.now();

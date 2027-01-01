@@ -1,8 +1,21 @@
 import {
   LabIcon,
+  addIcon,
+  bugIcon,
+  buildIcon,
+  clearIcon,
+  copyIcon,
+  deleteIcon,
+  editIcon,
   ellipsesIcon,
   listIcon,
-  buildIcon,
+  redoIcon,
+  refreshIcon,
+  runIcon,
+  saveIcon,
+  searchIcon,
+  stopIcon,
+  undoIcon,
 } from "@jupyterlab/ui-components";
 import { CommandRegistry } from "@lumino/commands";
 import { Widget } from "@lumino/widgets";
@@ -225,7 +238,7 @@ export class GenericProfile implements IMobileProfile {
             label: shortLabel(label),
             longLabel: label.replace(/\.$/, ""),
             caption: this._commands.caption(commandId) || label,
-            icon: icon instanceof LabIcon ? icon : listIcon,
+            icon: icon instanceof LabIcon ? icon : iconFor(commandId, label),
             execute: () => void this._commands.execute(commandId),
             isToggled: this._commands.isToggleable(commandId)
               ? () => this._commands.isToggled(commandId)
@@ -257,7 +270,7 @@ export class GenericProfile implements IMobileProfile {
             label: shortLabel(text),
             longLabel: text.replace(/\.$/, ""),
             caption: text,
-            icon: icon instanceof LabIcon ? icon : listIcon,
+            icon: icon instanceof LabIcon ? icon : iconFor("", text),
             // The original button still works while its toolbar is hidden.
             execute: () => pressHidden(button),
             isToggled:
@@ -312,4 +325,28 @@ function pressHidden(button: HTMLElement): void {
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
   });
+}
+
+/** Toolbar items whose command has no icon of its own (the console's Run,
+ * Restart, Clear): one from what it does, so they don't all look the same
+ * (issue #19); a list icon when nothing fits. */
+const GUESSES: [RegExp, LabIcon][] = [
+  [/restart|reload|refresh/, refreshIcon],
+  [/interrupt|\bstop\b|shutdown/, stopIcon],
+  [/debug/, bugIcon],
+  [/clear/, clearIcon],
+  [/\brun|execute/, runIcon],
+  [/save/, saveIcon],
+  [/undo/, undoIcon],
+  [/redo/, redoIcon],
+  [/delete|remove/, deleteIcon],
+  [/copy|duplicate/, copyIcon],
+  [/\bedit|rename/, editIcon],
+  [/search|find/, searchIcon],
+  [/\badd\b|\bnew\b|insert|create/, addIcon],
+];
+
+export function iconFor(commandId: string, label: string): LabIcon {
+  const text = `${commandId} ${label}`.toLowerCase().replace(/[:-]/g, " ");
+  return GUESSES.find(([re]) => re.test(text))?.[1] ?? listIcon;
 }

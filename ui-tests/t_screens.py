@@ -277,5 +277,28 @@ with phone() as pg:
     check("others: a cell's own shadow stays while reading", got[5] and "inset" in got[3], got)
     check("others: no prompt column (aligning to it lines up with the code)", got[4] == "0px", got)
 
+# Diagnostic (#12): with "Report lost focus" on, a field losing focus right
+# after getting it (no tap between) shows who took it.
+with phone() as pg:
+    pg.goto(f"{BASE}/lab")
+    pg.wait_for_selector("body.jp-mod-mobile", state="attached", timeout=40000)
+    pg.wait_for_timeout(2000)
+    pg.evaluate("void window.jupyterapp.commands.execute('settingeditor:open', {query: 'Report lost focus'})")
+    try:
+        entry = pg.locator(".jp-PluginList-entry:has-text('Mobile') >> visible=true").first
+        entry.wait_for(timeout=20000)
+        entry.tap()
+        pg.locator("label:has-text('Report lost focus') >> visible=true").first.wait_for(timeout=20000)
+        pg.locator("label:has-text('Report lost focus') >> visible=true").first.tap()
+        pg.wait_for_timeout(800)
+        pg.evaluate("""(() => { const i = document.createElement('input'); i.id = 'zz-field'; document.body.appendChild(i);
+          const b = document.createElement('button'); b.id = 'zz-thief'; document.body.appendChild(b);
+          i.focus(); setTimeout(function stealFocus() { b.focus(); }, 100); })()""")
+        pg.wait_for_timeout(800)
+        toast = pg.evaluate("[...document.querySelectorAll('.Toastify__toast')].map(t => t.textContent).join(' | ')")
+        check("report lost focus: names the field, who took it and the script", "Lost focus" in toast and "input" in toast and "button" in toast and "stealFocus" in toast, toast[:300])
+    except Exception as ex:
+        check("report lost focus: the setting can be switched on", False, str(ex)[:200])
+
 print(f"{sum(res)}/{len(res)} passed")
 sys.exit(0 if all(res) else 1)

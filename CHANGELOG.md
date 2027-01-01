@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* Bar buttons whose command has no icon of its own (the console's Run,
+  Restart, Clear) get one from what they do, instead of all showing the
+  same list icon (#19).
+* New diagnostic setting **Report lost focus**: when a text field loses
+  focus right after getting it, with no tap in between (a keyboard that
+  flashes up and goes away), a toast says who took it and which script
+  did; the full stack goes to the browser console (#12).
 * **The code console works on phones:** its prompt stays above the key
   bar while typing (it was covered), the key bar's Run runs it
   (JupyterLab runs a console line with Shift+Enter, which a phone keyboard

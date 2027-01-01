@@ -60,6 +60,10 @@ for height in (844, 500):  # 500: the on-screen keyboard has taken the lower par
         g2 = pg.evaluate(GEOM)
         bars = [v[1] for v in (g2["nav"], g2["cellbar"]) if v]
         check(f"console {height}: with the bars back, the prompt is above them", g2["input"][3] <= min(bars or [g2["vh"]]), g2)
+        icons = pg.evaluate("""[...document.querySelectorAll('#jpm-cellbar button')].filter(b => b.offsetParent).map(b => [b.textContent.trim(), b.querySelector('svg')?.innerHTML.length || 0, b.querySelector('svg')?.innerHTML.slice(0, 120) || ''])""")
+        if height == 844:
+            sigs = [i[2] for i in icons if i[0] and not i[0].startswith("More")]
+            check("console bar: Run, Restart, Clear… each have their own icon (#19)", len(sigs) >= 2 and len(set(sigs)) == len(sigs), [(i[0], i[1]) for i in icons])
         p = g2["prompt"]
         pg.touchscreen.tap(p[0] + 8, (p[1] + p[3]) / 2)
         pg.wait_for_timeout(500)

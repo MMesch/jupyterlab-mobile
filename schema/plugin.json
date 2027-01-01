@@ -9,11 +9,7 @@
       "title": "When to use the mobile layout",
       "description": "auto: on small or touch screens (see breakpoints). always / never: ignore the screen size. A per-device choice made from the More menu or the 'Mobile layout' button takes precedence.",
       "type": "string",
-      "enum": [
-        "auto",
-        "always",
-        "never"
-      ],
+      "enum": ["auto", "always", "never"],
       "default": "auto"
     },
     "breakpoint": {
@@ -62,6 +58,12 @@
       "description": "In the file browser, open files and folders with one tap instead of a double tap.",
       "type": "boolean",
       "default": true
+    },
+    "reportLostFocus": {
+      "title": "Report lost focus (diagnostic)",
+      "description": "When a text field loses focus right after getting it (a keyboard that flashes up and goes away), show who took it. For bug reports.",
+      "type": "boolean",
+      "default": false
     },
     "pinned": {
       "title": "Pinned commands per file type",
@@ -119,21 +121,14 @@
       "title": "What a tap on a name sends",
       "description": "cell: the whole cell and the cursor position, like Shift+Tab, so the kernel sees local names and can return a definition. name: only the tapped name. auto: name for IPython kernels (inside a call's parentheses IPython describes the call instead), cell for all others.",
       "type": "string",
-      "enum": [
-        "auto",
-        "cell",
-        "name"
-      ],
+      "enum": ["auto", "cell", "name"],
       "default": "auto"
     },
     "markdownButtons": {
       "title": "Markdown cell buttons",
       "description": "Where a selected markdown cell's buttons go: corner (over the cell's top-right corner) or bottom (floating at the bottom of the notebook, never over the text).",
       "type": "string",
-      "enum": [
-        "corner",
-        "bottom"
-      ],
+      "enum": ["corner", "bottom"],
       "default": "corner"
     }
   },
