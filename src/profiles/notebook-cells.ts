@@ -42,6 +42,8 @@ export interface INotebookMobileOptions {
   onAutorunChanged: () => void;
   /** Called when a notebook switches between reading and editing. */
   onEditingChanged: (panel: NotebookPanel, on: boolean) => void;
+  /** The type of the name at `offset` (a long press on code while editing). */
+  inspectAt?: (cell: Cell, offset: number) => void;
 }
 
 /**
@@ -111,6 +113,8 @@ export class NotebookMobile {
       if (focused && panel.node.contains(focused)) {
         focused.blur();
       }
+      // back to reading: markdown being edited shows rendered again
+      panel.content.widgets.forEach(renderMarkdown);
     }
     panel.toggleClass("jpm-mod-reading", !on);
     panel.toggleClass("jpm-mod-editing", on);
@@ -119,6 +123,18 @@ export class NotebookMobile {
     }
     this._opts.onEditingChanged(panel, on);
     this._refreshExtras();
+  }
+
+  private _lastActive: Cell | null = null;
+
+  /** Markdown shows rendered on a phone: a markdown cell left after editing
+   * (another cell became active) renders again, without running it. */
+  private _renderLeftMarkdown(): void {
+    const left = this._lastActive;
+    this._lastActive = this._panel?.content.activeCell ?? null;
+    if (left && left !== this._lastActive) {
+      renderMarkdown(left);
+    }
   }
 
   isAutorun(panel: NotebookPanel | null = this._panel): boolean {
@@ -137,6 +153,8 @@ export class NotebookMobile {
     panel.content.modelChanged.connect(this._onCellsChanged, this);
     panel.content.activeCellChanged.connect(this._refreshExtras, this);
     panel.content.activeCellChanged.connect(this._placeMarkdownHead, this);
+    panel.content.activeCellChanged.connect(this._renderLeftMarkdown, this);
+    this._lastActive = panel.content.activeCell;
     panel.sessionContext.kernelChanged.connect(this._refreshExtras, this);
     const outer = panel.content.outerNode;
     outer.addEventListener("scroll", this._onScroll, { passive: true });
@@ -189,6 +207,7 @@ export class NotebookMobile {
     panel.content.modelChanged.disconnect(this._onCellsChanged, this);
     panel.content.activeCellChanged.disconnect(this._refreshExtras, this);
     panel.content.activeCellChanged.disconnect(this._placeMarkdownHead, this);
+    panel.content.activeCellChanged.disconnect(this._renderLeftMarkdown, this);
     this._restoreMarkdownHead();
     panel.sessionContext.kernelChanged.disconnect(this._refreshExtras, this);
     const outer = panel.content.outerNode;
@@ -611,7 +630,10 @@ export class NotebookMobile {
         e.preventDefault();
       }
     });
-    cell.node.addEventListener("pointerdown", stop);
+    cell.node.addEventListener("pointerdown", (e) => {
+      this._pressStart(cell, e, reading());
+      stop(e);
+    });
     cell.node.addEventListener("dblclick", stop);
     cell.node.addEventListener("focusin", stop);
     cell.node.addEventListener("click", (e) => {
@@ -628,6 +650,110 @@ export class NotebookMobile {
         md.rendered = false;
         void this._opts.commands.execute("notebook:enter-edit-mode");
         cell.editor?.focus();
+      }
+    });
+  }
+
+  private _press: {
+    timer: number;
+    x: number;
+    y: number;
+    cancel: () => void;
+  } | null = null;
+
+  /**
+   * A long press (450 ms, still) on a cell. Reading: it opens the cell for
+   * editing where the finger is (a markdown cell shows its source). Editing:
+   * on a name in code it shows the name's type (a tap places the cursor).
+   */
+  private _pressStart(cell: Cell, e: PointerEvent, reading: boolean): void {
+    this._press?.cancel();
+    if (e.pointerType === "mouse" || !e.isPrimary) {
+      return;
+    }
+    const t = e.target as HTMLElement;
+    if (
+      t.closest?.(
+        ".jpm-cellhead, a, button, input, select, textarea, .jp-OutputArea",
+      )
+    ) {
+      return;
+    }
+    const x = e.clientX;
+    const y = e.clientY;
+    const node = cell.node;
+    const move = (m: PointerEvent) => {
+      if (Math.hypot(m.clientX - x, m.clientY - y) > 10) {
+        cancel();
+      }
+    };
+    const cancel = () => {
+      window.clearTimeout(timer);
+      node.removeEventListener("pointermove", move);
+      node.removeEventListener("pointerup", cancel);
+      node.removeEventListener("pointercancel", cancel);
+      if (this._press?.timer === timer) {
+        this._press = null;
+      }
+    };
+    const timer = window.setTimeout(() => {
+      cancel();
+      this._longPress(cell, x, y, reading, t);
+    }, 450);
+    node.addEventListener("pointermove", move);
+    node.addEventListener("pointerup", cancel);
+    node.addEventListener("pointercancel", cancel);
+    this._press = { timer, x, y, cancel };
+  }
+
+  private _longPress(
+    cell: Cell,
+    x: number,
+    y: number,
+    reading: boolean,
+    target: HTMLElement,
+  ): void {
+    const panel = this._panel;
+    if (!panel || cell.isDisposed) {
+      return;
+    }
+    const view =
+      cell.editor instanceof CodeMirrorEditor ? cell.editor.editor : null;
+    const inCode = !!target.closest?.(".cm-content");
+    if (!reading) {
+      if (cell instanceof CodeCell && inCode && view) {
+        const at = view.posAtCoords({ x, y });
+        if (at !== null) {
+          this._opts.inspectAt?.(cell, at);
+        }
+      }
+      return;
+    }
+    navigator.vibrate?.(8);
+    // The browser's own long-press (select a word) would follow: not now.
+    const once = (c: Event) => c.preventDefault();
+    window.addEventListener("contextmenu", once, { capture: true, once: true });
+    window.setTimeout(
+      () => window.removeEventListener("contextmenu", once, true),
+      1000,
+    );
+    this.setEditing(true, panel);
+    this._activate(cell);
+    const md = cell as any;
+    if (cell.model.type === "markdown" && md.rendered === true) {
+      md.rendered = false;
+    }
+    void this._opts.commands.execute("notebook:enter-edit-mode");
+    window.requestAnimationFrame(() => {
+      const v =
+        cell.editor instanceof CodeMirrorEditor ? cell.editor.editor : null;
+      if (!v) {
+        return;
+      }
+      const at = inCode ? v.posAtCoords({ x, y }) : null;
+      v.focus();
+      if (at !== null) {
+        v.dispatch({ selection: { anchor: at } });
       }
     });
   }
@@ -1235,5 +1361,13 @@ export class NotebookMobile {
       p = p.parent;
     }
     return p as NotebookPanel | null;
+  }
+}
+
+/** A markdown cell shown as source (being edited) renders again. */
+function renderMarkdown(cell: Cell): void {
+  const md = cell as any;
+  if (cell.model.type === "markdown" && md.rendered === false) {
+    md.rendered = true;
   }
 }

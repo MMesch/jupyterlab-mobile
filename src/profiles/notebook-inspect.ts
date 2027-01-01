@@ -19,7 +19,9 @@ export const DEFINITION_MIME = "application/vnd.jupyter.definition+json";
 
 /**
  * Tap a name in code to see what it is: an inspect request (detail level 0)
- * answered in a small bubble near it until the next tap or scroll. With
+ * answered in a small bubble near it until the next tap or scroll. While
+ * reading, a tap does it; while editing a tap only places the cursor, and a
+ * long press on a name does it (`inspectAt`, from the notebook's cells). With
  * `inspectCode: cell` the kernel gets the whole cell and the cursor, as with
  * Shift+Tab. A definition in the reply adds a "Go to definition" link.
  */
@@ -85,6 +87,10 @@ export class TapInspector {
     if (!this._enabled() || !target?.closest?.(".jp-CodeCell .cm-content")) {
       return;
     }
+    // Editing: a tap places the cursor (a long press asks for the type).
+    if (!this._panel?.hasClass("jpm-mod-reading")) {
+      return;
+    }
     // The tapped position, from the tap itself: while reading, the editor
     // takes no focus and places no cursor, and the cell isn't selected.
     const panel = this._panel;
@@ -101,6 +107,13 @@ export class TapInspector {
       offset === null ? 60 : 0,
     );
   };
+
+  /** The type of the name at `offset` in `cell` (a long press while editing). */
+  inspectAt(cell: Cell, offset: number): void {
+    if (this._enabled()) {
+      void this._inspect(cell, offset);
+    }
+  }
 
   private async _sendCell(panel: NotebookPanel): Promise<boolean> {
     const mode = this._mode();

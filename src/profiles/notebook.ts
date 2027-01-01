@@ -70,6 +70,7 @@ export class NotebookProfile implements IMobileProfile {
       openCellSheet: () => this.openCellSheet(),
       onAutorunChanged: () => _layout.refresh(),
       onEditingChanged: () => _layout.refresh(),
+      inspectAt: (cell, offset) => this._inspector.inspectAt(cell, offset),
     });
     // Autorun waits while the user types; look again once they stop.
     _layout.editingChanged.connect((_, editing) => {

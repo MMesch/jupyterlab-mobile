@@ -43,7 +43,20 @@ export interface IShellAdapter {
   restoreSaved(): Promise<void>;
   /** Widgets the core itself added (excluded when hiding shell chrome). */
   setOwnWidgets(widgets: Widget[]): void;
+  /** While on a phone, requests to open desktop-only side panels do
+   * nothing; idempotent. */
+  stashDesktopOnly(): void;
 }
+
+/**
+ * Side panels that have no place on a phone and open themselves: JupyterLab's
+ * debugger sidebar opens when a debug session starts. For one frame it took
+ * the notebook's width (cells rewrapped, the scroll jumped) before the
+ * phone layout closed it (#21). While on a phone, activating it does
+ * nothing (taking it out of the shell breaks a web component inside); the
+ * mobile debugger is its own UI.
+ */
+const DESKTOP_ONLY = ["jp-debugger-sidebar"];
 
 /** Desktop layout saved in the workspace while the mobile layout is on. */
 const STATE_KEY = "jupyterlab-mobile:desktop-layout";
@@ -62,6 +75,7 @@ export class LabShellAdapter implements IShellAdapter {
   private _activeChanged = new Signal<IShellAdapter, Widget | null>(this);
   private _layoutChanged = new Signal<IShellAdapter, void>(this);
   private _hidden: Widget[] = [];
+  private _activateById: ((id: string) => void) | null = null;
   private _own: Widget[] = [];
 
   constructor(
@@ -240,6 +254,7 @@ export class LabShellAdapter implements IShellAdapter {
     }
     shell.collapseLeft();
     shell.collapseRight();
+    this.stashDesktopOnly();
 
     // Menu bar panel and status bar have no public toggle that would not be
     // persisted to user settings, so hide the widgets for this session only.
@@ -259,8 +274,27 @@ export class LabShellAdapter implements IShellAdapter {
     }
   }
 
+  stashDesktopOnly(): void {
+    if (!this._entered || this._activateById) {
+      return;
+    }
+    const shell = this._shell as any;
+    const original = shell.activateById.bind(shell) as (id: string) => void;
+    this._activateById = original;
+    shell.activateById = (id: string) => {
+      if (this._entered && DESKTOP_ONLY.includes(id)) {
+        return;
+      }
+      original(id);
+    };
+  }
+
   async exit(): Promise<void> {
     this._entered = false;
+    if (this._activateById) {
+      (this._shell as any).activateById = this._activateById;
+      this._activateById = null;
+    }
     for (const w of this._hidden) {
       w.show();
     }

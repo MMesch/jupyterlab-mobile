@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+* **Long press on a cell** (#21, #22): while reading, it opens that cell
+  for editing with the cursor where the finger is (a markdown cell shows
+  its source). While editing, a tap only places the cursor (no type
+  bubble); a long press on a name shows its type. While reading, a tap on
+  a name still shows it.
+* **Markdown renders again after editing** (#22): a markdown cell left for
+  another cell, or Edit turned off, shows rendered, without running it.
+* **Step through is smoother** (#21): JupyterLab's own debugger sidebar no
+  longer opens on a phone when a debug session starts. For one frame it
+  took the notebook's width, so cells rewrapped and the scroll jumped. Now
+  the only movement on the tap is the variables panel making its room.
 * Stepping into a function in another cell no longer makes the calling
   cell look abandoned (#20): its line stays marked, dimmed, with its values
   so far beside lines (asked for its own frame); the paused cell keeps the
