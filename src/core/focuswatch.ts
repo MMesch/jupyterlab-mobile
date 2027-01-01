@@ -71,19 +71,24 @@ export class FocusWatch {
     const height = Math.round(
       window.visualViewport?.height ?? window.innerHeight,
     );
+    const inside = to instanceof Element && to.contains(t as Element);
+    const thief = to ? describe(to as Element, true) : "";
+    // look again a little later: did the focus come back (the layout gives
+    // it back to a just-tapped field when its own panel takes it)?
     window.setTimeout(() => {
       const who = to
-        ? `taken by ${describe(to as Element)}`
+        ? `taken by ${thief}${inside ? " (contains the field)" : ""}`
         : document.hasFocus()
           ? "dropped (nothing took it)"
           : "the page lost focus (the surrounding page or the browser took it)";
+      const back = deepActive() === t ? "came back" : "stayed away";
       const text =
-        `Lost focus after ${after} ms: ${field}, ${who}; ` +
+        `Lost focus after ${after} ms, ${back}: ${field}, ${who}; ` +
         `view ${Math.round(this._height)}→${height}px` +
         (names ? `; by ${names}` : "");
       console.warn("[jupyterlab-mobile] " + text + "\n" + frames.join("\n"));
       notify(text, { duration: 15000 });
-    }, 50);
+    }, 400);
   };
 }
 
@@ -98,9 +103,22 @@ function isTextField(e: Element): boolean {
   );
 }
 
-function describe(e: Element): string {
+function describe(e: Element, full = false): string {
   const host = (e.getRootNode() as ShadowRoot).host;
-  const cls = (e.getAttribute("class") ?? "").split(/\s+/).slice(0, 2);
-  const own = [e.tagName.toLowerCase(), ...cls.filter(Boolean)].join(".");
+  // the distinctive classes: Lumino's generic ones say little
+  const cls = (e.getAttribute("class") ?? "")
+    .split(/\s+/)
+    .filter((c) => c && (!full || !/^lm-(Widget|Panel)$/.test(c)))
+    .slice(0, full ? 3 : 2);
+  const id = full && e.id ? `#${e.id}` : "";
+  const own = [e.tagName.toLowerCase() + id, ...cls].join(".");
   return host ? `${describe(host)} › ${own}` : own;
+}
+
+function deepActive(): Element | null {
+  let a: Element | null = document.activeElement;
+  while (a?.shadowRoot?.activeElement) {
+    a = a.shadowRoot.activeElement;
+  }
+  return a;
 }

@@ -294,6 +294,8 @@ with phone() as pg:
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     pg.wait_for_timeout(45)
     pg.evaluate("window.jupyterapp.shell.currentWidget.content.node.focus()")
+    pg.wait_for_timeout(80)  # and again, as on the phone (81 ms later)
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.node.focus()")
     pg.wait_for_timeout(300)
     back = pg.evaluate(f"{find}.shadowRoot.activeElement?.tagName || document.activeElement.className")
     check("settings search: focus taken by its panel right after the tap comes back (#12)", back == "INPUT", back)
