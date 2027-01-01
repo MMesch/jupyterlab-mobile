@@ -277,6 +277,32 @@ with phone() as pg:
     check("others: a cell's own shadow stays while reading", got[5] and "inset" in got[3], got)
     check("others: no prompt column (aligning to it lines up with the code)", got[4] == "0px", got)
 
+# #12: right after a tap focuses the Settings search, JupyterLab re-focuses
+# the document's content node (as it did 45 ms after the tap on a phone):
+# the focus goes back to the search; a later panel focus is left alone.
+with phone() as pg:
+    pg.goto(f"{BASE}/lab/workspaces/steal")
+    pg.wait_for_selector("body.jp-mod-mobile", state="attached", timeout=40000)
+    pg.wait_for_timeout(2000)
+    pg.evaluate("void window.jupyterapp.commands.execute('settingeditor:open')")
+    pg.wait_for_selector("jp-search[placeholder*=\"settings\" i] >> visible=true", timeout=20000)
+    pg.wait_for_timeout(1500)
+    find = "[...document.querySelectorAll('jp-search')].find(e => e.offsetParent && /settings/i.test(e.getAttribute('placeholder')))"
+    b = pg.evaluate(f"(r => [r.x + r.width/2, r.y + r.height/2])({find}.shadowRoot.querySelector('input').getBoundingClientRect())")
+    cdp = pg.context.new_cdp_session(pg)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": b[0], "y": b[1]}]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    pg.wait_for_timeout(45)
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.node.focus()")
+    pg.wait_for_timeout(300)
+    back = pg.evaluate(f"{find}.shadowRoot.activeElement?.tagName || document.activeElement.className")
+    check("settings search: focus taken by its panel right after the tap comes back (#12)", back == "INPUT", back)
+    pg.wait_for_timeout(800)
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.node.focus()")
+    pg.wait_for_timeout(300)
+    later = pg.evaluate(f"{find}.shadowRoot.activeElement?.tagName || 'panel'")
+    check("...but a panel focus a second later is left alone", later == "panel", later)
+
 # Diagnostic (#12): with "Report lost focus" on, a field losing focus right
 # after getting it (no tap between) shows who took it.
 with phone() as pg:

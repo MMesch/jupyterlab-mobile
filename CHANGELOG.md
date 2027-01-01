@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+* **The keyboard stays up for the Settings search** (#12): right after a
+  tap focused it, JupyterLab re-focused the Settings editor's panel (a
+  document's mousedown handler, with the mouse events phones send after a
+  tap), and the keyboard flashed up and went away. When one of a field's
+  own containers takes the focus within 400 ms of the tap that focused
+  the field, with no new tap, the focus goes back to the field. Found with
+  the Report lost focus diagnostic.
 * The variables panel under a stepped cell no longer scrolls inside: it
   grows to show every variable as names appear, and is fitted again when
   stepping goes into or out of a function (#23). Room reserved at the tap

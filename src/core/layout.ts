@@ -803,8 +803,41 @@ export class MobileLayout implements IMobileLayout {
   private _onFocusIn = (e: FocusEvent): void => {
     window.clearTimeout(this._blurTimer);
     const t = e.target as HTMLElement;
+    this._keepField(e);
     this._setEditing(!!t.closest?.("#main .cm-editor"));
   };
+
+  /** The text field a tap just focused, and when. */
+  private _field: { el: HTMLElement; at: number } | null = null;
+
+  /**
+   * A tap focused a text field, and right after, one of the field's own
+   * containers takes the focus, with no new tap: give it back to the field.
+   * JupyterLab does this on phones: a document's mousedown (the one phones
+   * send after the tap) re-focuses the document's content node when focus
+   * isn't inside yet, taking it from the Settings search 45 ms after the tap;
+   * the keyboard flashed up and went away (#12).
+   */
+  private _keepField(e: FocusEvent): void {
+    const t = e.composedPath()[0] as Element | null;
+    const kept = this._field;
+    if (isTextField(t)) {
+      this._field =
+        Date.now() - this._lastTouch < 600 ? { el: t, at: Date.now() } : null;
+      return;
+    }
+    if (
+      kept &&
+      Date.now() - kept.at < 400 &&
+      kept.at >= this._lastTouch &&
+      kept.el.isConnected &&
+      !!t &&
+      composedContains(t, kept.el)
+    ) {
+      this._field = null;
+      kept.el.focus();
+    }
+  }
 
   private _onFocusOut = (): void => {
     window.clearTimeout(this._blurTimer);
@@ -1536,4 +1569,38 @@ function deepActiveElement(): Element | null {
     a = a.shadowRoot.activeElement;
   }
   return a;
+}
+
+/** A field the on-screen keyboard types into. */
+function isTextField(e: Element | null): e is HTMLElement {
+  if (!(e instanceof HTMLElement)) {
+    return false;
+  }
+  if (e.tagName === "TEXTAREA") {
+    return true;
+  }
+  if (e.tagName === "INPUT") {
+    return ![
+      "checkbox",
+      "radio",
+      "button",
+      "submit",
+      "range",
+      "file",
+      "color",
+    ].includes((e as HTMLInputElement).type);
+  }
+  return false;
+}
+
+/** Whether `outer` contains `inner`, across shadow roots. */
+function composedContains(outer: Element, inner: Node): boolean {
+  let n: Node | null = inner;
+  while (n) {
+    if (n === outer) {
+      return true;
+    }
+    n = n.parentNode ?? ((n as ShadowRoot).host || null);
+  }
+  return false;
 }

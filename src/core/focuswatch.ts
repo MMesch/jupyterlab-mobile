@@ -59,7 +59,7 @@ export class FocusWatch {
       .split("\n")
       .slice(1)
       .map((l) => l.trim().replace(/^at /, ""))
-      .filter((l) => l && !/FocusWatch|focuswatch/.test(l))
+      .filter((l) => l && !/FocusWatch|focuswatch|\._onOut\b/.test(l))
       .slice(0, 4);
     // function names only in the toast (JupyterLab shortens long ones)
     const names = frames
