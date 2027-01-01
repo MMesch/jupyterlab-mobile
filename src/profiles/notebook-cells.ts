@@ -1,4 +1,4 @@
-import { Cell, CodeCell, ICellModel } from "@jupyterlab/cells";
+import { Cell, CodeCell, ICellModel, MarkdownCell } from "@jupyterlab/cells";
 import { Notebook, NotebookActions, NotebookPanel } from "@jupyterlab/notebook";
 import {
   LabIcon,
@@ -562,9 +562,10 @@ export class NotebookMobile {
 
   private _outputHeights = new WeakMap<Cell, number>();
   private _held = new WeakSet<Cell>();
+  private _observed = new WeakMap<Element, Cell>();
   private _outputObserver = new ResizeObserver((entries) => {
     for (const e of entries) {
-      const cell = (e.target as any).__jpmCell as Cell | undefined;
+      const cell = this._observed.get(e.target);
       if (cell && !this._held.has(cell) && e.contentRect.height > 0) {
         this._outputHeights.set(cell, (e.target as HTMLElement).offsetHeight);
       }
@@ -578,8 +579,8 @@ export class NotebookMobile {
   }
 
   private _watchOutputHeight(cell: CodeCell): void {
-    const node = this._outputBox(cell) as any;
-    node.__jpmCell = cell;
+    const node = this._outputBox(cell);
+    this._observed.set(node, cell);
     this._outputObserver.observe(node);
   }
 
@@ -709,10 +710,9 @@ export class NotebookMobile {
       if (t.closest(".jpm-cellhead, a, button, input")) {
         return;
       }
-      const md = cell as any;
-      if (md.rendered === true) {
+      if (cell instanceof MarkdownCell && cell.rendered) {
         this._activate(cell);
-        md.rendered = false;
+        cell.rendered = false;
         void this._opts.commands.execute("notebook:enter-edit-mode");
         cell.editor?.focus();
       }
@@ -804,9 +804,8 @@ export class NotebookMobile {
     );
     this.setEditing(true, panel);
     this._activate(cell);
-    const md = cell as any;
-    if (cell.model.type === "markdown" && md.rendered === true) {
-      md.rendered = false;
+    if (cell instanceof MarkdownCell && cell.rendered) {
+      cell.rendered = false;
     }
     void this._opts.commands.execute("notebook:enter-edit-mode");
     window.requestAnimationFrame(() => {
@@ -1431,9 +1430,8 @@ export class NotebookMobile {
 
 /** A markdown cell shown as source (being edited) renders again. */
 function renderMarkdown(cell: Cell): void {
-  const md = cell as any;
-  if (cell.model.type === "markdown" && md.rendered === false) {
-    md.rendered = true;
+  if (cell instanceof MarkdownCell && !cell.rendered) {
+    cell.rendered = true;
   }
 }
 

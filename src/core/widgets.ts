@@ -39,11 +39,12 @@ export function makeButton(
  * status chip (tap for kernel actions) and a save button. Replaces the menu
  * bar, the dock tab bar and the notebook toolbar.
  */
-/** A plain bell (outline). */
+/** A plain bell (outline), drawn for this extension; themed like
+ * JupyterLab's icons (jp-icon3). */
 export const bellIcon = new LabIcon({
   name: "jupyterlab-mobile:bell",
   svgstr:
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path class="jp-icon3" fill="#616161" d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.5 1.5-4.5 4-4.5s4 2 4 4.5v6z"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path class="jp-icon3" fill="none" stroke="#616161" stroke-width="1.8" stroke-linejoin="round" d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.8 2H4.7z"/><path class="jp-icon3" fill="#616161" d="M9.8 19.6h4.4a2.2 2.2 0 0 1-4.4 0zM11 4.2a1 1 0 0 1 2 0v1h-2z"/></svg>',
 });
 
 export class MobileHeader extends Widget {

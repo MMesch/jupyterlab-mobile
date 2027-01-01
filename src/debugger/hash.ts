@@ -2,6 +2,8 @@
  * MurmurHash2, 32-bit, over the UTF-8 bytes of a string: the `Murmur2`
  * hashMethod that ipykernel and xeus-python announce in debugInfo. A cell's
  * source path is `tmpFilePrefix + murmur2(code, hashSeed) + tmpFileSuffix`.
+ * MurmurHash2 is Austin Appleby's algorithm, in the public domain; this is
+ * a fresh implementation of it.
  */
 export function murmur2(text: string, seed: number): number {
   const data = new TextEncoder().encode(text);
