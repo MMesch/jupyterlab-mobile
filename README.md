@@ -14,6 +14,18 @@ desktop UI exactly as it was.
 Reading a notebook · stepping through a cell · How was this computed?
 (screenshots: `ui-tests/readme_shots.py`)
 
+> **A stopgap until there is a better solution.** This extension reshapes
+> JupyterLab's layout from the outside, through its extension points, and in
+> a few places it works around JupyterLab's behaviour rather than with it.
+> It exists to make phones usable now and to try out what works on a small
+> touch screen. The better home for mobile support is JupyterLab itself,
+> worked out together with the Jupyter community. Ideas, findings and code
+> from here are offered for that, and this extension should give way to it
+> once JupyterLab supports phones well. Earlier discussion:
+> [jupyterlab/jupyterlab#3275](https://github.com/jupyterlab/jupyterlab/issues/3275)
+> (closed in 2023); new issues and the
+> [Jupyter forum](https://discourse.jupyter.org/) are the places to continue.
+
 ## Why a mobile layout
 
 JupyterLab's layout is made for a wide window, a mouse and a keyboard, and
@@ -39,8 +51,7 @@ JupyterLab 4.7:
 | Dialogs and notifications sized for a desktop                      | Buttons can be cut off and notifications cover controls                       |
 
 On a wide window the extension switches itself off, and JupyterLab is
-exactly as it was. Ideas from here that would help JupyterLab itself are
-welcome upstream.
+exactly as it was.
 
 ## What the extension does
 
