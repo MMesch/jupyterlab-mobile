@@ -327,6 +327,8 @@ with phone() as pg:
         check("report lost focus: names the field, who took it and the script", "Lost focus" in toast and "input" in toast and "button" in toast and "stealFocus" in toast, toast[:300])
     except Exception as ex:
         check("report lost focus: the setting can be switched on", False, str(ex)[:200])
+# switch the diagnostic off again (settings carry over to the next suites)
+set_mobile()
 
 print(f"{sum(res)}/{len(res)} passed")
 sys.exit(0 if all(res) else 1)

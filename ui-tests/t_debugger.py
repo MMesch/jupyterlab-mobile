@@ -442,7 +442,7 @@ with phone() as pg:
     try:
         pg.wait_for_function(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row')].some(r => r.textContent.includes('51'))", timeout=30000)
     except Exception:
-        pass
+        diagnose(pg, "Again: no stop with the edited code")
     rows = pg.evaluate(f"[...{cell_node(1)}.querySelectorAll('.jpm-dbg-locals-row')].map(r => [r.querySelector('.jpm-dbg-locals-name').textContent, r.querySelector('.jpm-dbg-locals-value').textContent])")
     check("step: Again pauses at the same line with the edited code (a = 10, b = 51)", current(pg) == [1, "c = double(b)"] and rows == [["a", "10"], ["b", "51"]], [current(pg), rows])
     # Tab completion while paused: names that exist at the paused line. The

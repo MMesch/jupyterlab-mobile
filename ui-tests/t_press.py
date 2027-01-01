@@ -65,6 +65,8 @@ with phone() as pg:
 
     # markdown: edited, then another cell becomes active: rendered again
     set_edit(pg, False)
+    # the one-time hint may still cover the top of a short notebook
+    pg.evaluate("window.jupyterapp.commands.execute('apputils:dismiss-notification', {})")
     pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].node.scrollIntoView({block: 'center'})")
     pg.wait_for_timeout(300)
     md = pg.evaluate("(r => [r.left + r.width / 2, r.top + r.height / 2])(window.jupyterapp.shell.currentWidget.content.widgets[0].node.querySelector('.jp-MarkdownOutput').getBoundingClientRect())")
@@ -78,6 +80,7 @@ with phone() as pg:
     pg.wait_for_timeout(600)
     check("markdown left after editing renders again (no run)", pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].rendered") is True)
     # again, then Edit off
+    pg.evaluate("window.jupyterapp.commands.execute('apputils:dismiss-notification', {})")
     pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].node.scrollIntoView({block: 'center'})")
     pg.wait_for_timeout(300)
     hold(pg, *pg.evaluate("(r => [r.left + r.width / 2, r.top + r.height / 2])(window.jupyterapp.shell.currentWidget.content.widgets[0].node.querySelector('.jp-MarkdownOutput').getBoundingClientRect())"))
