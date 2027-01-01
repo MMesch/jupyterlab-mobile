@@ -70,7 +70,9 @@ with phone() as pg:
     md = pg.evaluate("(r => [r.left + r.width / 2, r.top + r.height / 2])(window.jupyterapp.shell.currentWidget.content.widgets[0].node.querySelector('.jp-MarkdownOutput').getBoundingClientRect())")
     hold(pg, *md)
     src = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].rendered")
-    check("reading, long press on markdown: its source, for editing", src is False and editing(pg), src)
+    check("reading, long press on markdown: its source, for editing", src is False and editing(pg),
+          [src, editing(pg), md, pg.evaluate(f"(e => e && (e.tagName + '.' + e.className).slice(0, 80))(document.elementFromPoint({md[0]}, {md[1]}))"),
+           pg.evaluate("window.jupyterapp.shell.currentWidget.content.activeCellIndex"), pg.evaluate("window.__toasts || []")[-3:]])
     x, y = point(pg, 2, "print")
     pg.touchscreen.tap(x, y)
     pg.wait_for_timeout(600)
