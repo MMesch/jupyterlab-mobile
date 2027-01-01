@@ -1,7 +1,6 @@
 import { NotebookPanel } from "@jupyterlab/notebook";
 import {
   addIcon,
-  editIcon,
   codeIcon,
   copyIcon,
   cutIcon,
@@ -136,6 +135,17 @@ export class NotebookProfile implements IMobileProfile {
   }
 
   private _current: NotebookPanel | null = null;
+
+  /** Whether the notebook on screen is being edited (not read). */
+  isEditing(): boolean {
+    return !!this._current && this._cells.isEditing(this._current);
+  }
+
+  setEditing(on: boolean): void {
+    if (this._current) {
+      this._cells.setEditing(on, this._current);
+    }
+  }
   private _toolbarObservers = new Map<NotebookPanel, MutationObserver>();
 
   private _hideToolbar(nb: NotebookPanel): void {
@@ -206,16 +216,6 @@ export class NotebookProfile implements IMobileProfile {
           this._cells.cancel(nb);
           void this._commands.execute("notebook:interrupt-kernel");
         },
-      },
-      {
-        // One switch for the whole notebook: reading (a tap opens nothing)
-        // or editing (a tap opens a cell for typing). No Edit on each cell.
-        id: "edit",
-        label: "Edit",
-        caption: "Edit the notebook: tap a cell to type in it",
-        icon: editIcon,
-        isToggled: () => this._cells.isEditing(nb),
-        execute: () => this._cells.setEditing(!this._cells.isEditing(nb), nb),
       },
     ];
   }

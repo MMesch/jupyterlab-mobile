@@ -21,6 +21,7 @@ const PLUGIN_ID = "jupyterlab-mobile:plugin";
 const CommandIDs = {
   toggle: "mobile-layout:toggle",
   useAuto: "mobile-layout:use-auto",
+  edit: "mobile-layout:edit-notebook",
 };
 
 /**
@@ -96,6 +97,16 @@ const notebookPlugin: JupyterFrontEndPlugin<void> = {
     (layout as any).addFocusTracker?.((notebooks as any)?._focusTracker);
     const profile = new NotebookProfile(app.commands, layout, registry);
     layout.registerProfile(profile);
+    // Edit or read the notebook on screen (no button: a long press on a cell
+    // edits it, ✓ Done reads again). For keyboards, other extensions, tests.
+    app.commands.addCommand(CommandIDs.edit, {
+      label: "Mobile Layout: Edit the Notebook",
+      isToggled: () => profile.isEditing(),
+      execute: (args) =>
+        profile.setEditing(
+          args.on === undefined ? !profile.isEditing() : !!args.on,
+        ),
+    });
   },
 };
 

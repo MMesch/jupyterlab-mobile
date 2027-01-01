@@ -18,7 +18,7 @@ with phone() as pg:
     pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
     print("fonts @130%:", fs()); shot(pg, "text_130")
     # editing still lands where expected after rescale
-    pg.locator('.jp-CodeCell .jp-InputPrompt').first.click(); pg.locator('#jpm-cellbar button', has_text="Edit").click(); pg.wait_for_timeout(400)
+    pg.locator('.jp-CodeCell .jp-InputPrompt').first.click(); set_edit(pg, True)
     pg.keyboard.press("Control+End"); pg.locator('.jpm-key', has_text="#").first.dispatch_event("pointerdown"); pg.keyboard.type(" ok")
     print("tail:", repr(pg.evaluate("[...document.querySelectorAll('.jp-CodeCell .cm-content')].find(c=>c.offsetParent).innerText.slice(-12)")))
     pg.locator('.jpm-key', has_text="Esc").dispatch_event("pointerdown")

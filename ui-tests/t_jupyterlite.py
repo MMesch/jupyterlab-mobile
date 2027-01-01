@@ -28,7 +28,7 @@ with sync_playwright() as p:
     check("notebook opens with header title", pg.evaluate("document.querySelector('.jpm-title-label')?.textContent") == "demo.ipynb", pg.evaluate("document.querySelector('.jpm-title-label')?.textContent"))
     check("Run button on each code cell", pg.evaluate("[...document.querySelectorAll('.jp-CodeCell')].filter(c=>c.offsetParent).every(c=>c.querySelector('.jpm-cellbtn-run'))"))
     bar = pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent)")
-    check("notebook bar", bar == ["Run all", "Restart & run", "Stop", "Edit"], bar)
+    check("notebook bar", bar == ["Run all", "Restart & run", "Stop"], bar)
     nav = pg.evaluate("[...document.querySelectorAll('#jpm-nav .jpm-btn-label')].filter(l=>l.offsetParent).map(l=>l.textContent)")
     check("bottom bar", nav[:2] == ["Document", "Files"] and "More" in nav, nav)
     check("menu bar and status bar hidden", not pg.evaluate("!!document.querySelector('#jp-menu-panel .lm-MenuBar')?.offsetParent || !!document.querySelector('#jp-main-statusbar')?.offsetParent"))
@@ -43,7 +43,7 @@ with sync_playwright() as p:
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     # edit a cell: keyboard bar
     # The notebook actually on screen: whatever is under the middle of it.
-    pg.locator('#jpm-cellbar button[data-action="edit"]').click(); pg.wait_for_timeout(400)
+    set_edit(pg, True)
     pg.evaluate("window.__nb = document.elementFromPoint(200, 400).closest('.jp-NotebookPanel')")
     # The notebook on screen (another one may be open but hidden).
     pt = pg.evaluate("(r => [r.x + 30, r.y + r.height / 2])(window.__nb.querySelector('.jp-CodeCell .cm-content').getBoundingClientRect())")

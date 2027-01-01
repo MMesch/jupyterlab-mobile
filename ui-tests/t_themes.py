@@ -24,7 +24,7 @@ for theme in ["JupyterLab Light", "JupyterLab Dark", "JupyterLab Dark High Contr
         res = {}
         pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(500)
         shot(pg, f"theme_{tag}_more"); res.update(pg.evaluate(CONTRAST_JS)); pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
-        pg.locator('.jp-CodeCell .jp-InputPrompt').first.click(); pg.locator('#jpm-cellbar button', has_text="Edit").click(); pg.wait_for_timeout(500)
+        pg.locator('.jp-CodeCell .jp-InputPrompt').first.click(); set_edit(pg, True); pg.wait_for_timeout(100)
         shot(pg, f"theme_{tag}_edit"); res.update({k:v for k,v in pg.evaluate(CONTRAST_JS).items() if k=='.jpm-key'})
         pg.locator('.jpm-key', has_text="Esc").dispatch_event("pointerdown"); pg.wait_for_timeout(300)
         pg.locator('#jpm-nav [data-target="files"]').click(); pg.wait_for_timeout(600)

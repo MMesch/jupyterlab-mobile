@@ -77,7 +77,7 @@ write_setting("@jupyterlab/notebook-extension:panel", {"toolbar": [
 ]})
 ROW = """(() => { const w = window.jupyterapp.shell.currentWidget; const cells = w.content.widgets;
   return cells.map(c => [...(c.node.querySelector('.jpm-cellhead')?.querySelectorAll('button') || [])]
-    .filter(b => getComputedStyle(b).display !== 'none').map(b => b.className.match(/jpm-cellbtn-(x-[\\w-]+|step|run|edit|more)/)?.[1])); })()"""
+    .filter(b => getComputedStyle(b).display !== 'none').map(b => b.className.match(/jpm-cellbtn-(x-[\\w-]+|step|run|edit|done|more)/)?.[1])); })()"""
 COMMANDS = """(() => { window.__steps = []; const c = window.jupyterapp.commands;
   const nb = () => window.jupyterapp.shell.currentWidget;
   const log = id => args => { window.__steps.push([id, nb().content.activeCellIndex, args]); };
@@ -114,7 +114,7 @@ for width in (390, 320):
         set_edit(pg, True)
         activate(pg, code_i)
         rows = pg.evaluate(ROW)
-        check(f"{width}: editing: on the cell being edited, with ⋯", rows[code_i] == first + ["more"], rows[code_i])
+        check(f"{width}: editing: on the cell being edited, with ✓ and ⋯", rows[code_i] == first + ["done", "more"], rows[code_i])
         others = [r for i, r in enumerate(rows) if i != code_i and "run" in r]
         check(f"{width}: editing: other code cells only show Step through and Run", all(r == ["step", "run"] for r in others), others)
         activate(pg, md_i)

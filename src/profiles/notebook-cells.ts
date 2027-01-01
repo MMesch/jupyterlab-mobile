@@ -2,6 +2,7 @@ import { Cell, CodeCell, ICellModel } from "@jupyterlab/cells";
 import { Notebook, NotebookActions, NotebookPanel } from "@jupyterlab/notebook";
 import {
   LabIcon,
+  checkIcon,
   ellipsesIcon,
   runIcon,
   stepOverIcon,
@@ -125,6 +126,30 @@ export class NotebookMobile {
     this._refreshExtras();
   }
 
+  /** Once per browser: how to edit, now that there is no Edit button. */
+  private _hintLongPress(panel: NotebookPanel): void {
+    const KEY = "jupyterlab-mobile:hint-long-press";
+    try {
+      if (localStorage.getItem(KEY)) {
+        return;
+      }
+      void panel.context.ready.then(() => {
+        if (panel.isDisposed || this._editing.has(panel)) {
+          return;
+        }
+        localStorage.setItem(KEY, "1");
+        notify(
+          "Long press a cell to edit it; ✓ or a tap beside the cells when done.",
+          {
+            duration: 5000,
+          },
+        );
+      });
+    } catch {
+      // no storage: no hint
+    }
+  }
+
   private _lastActive: Cell | null = null;
 
   /** Markdown shows rendered on a phone: a markdown cell left after editing
@@ -162,6 +187,8 @@ export class NotebookMobile {
     outer.addEventListener("touchmove", this._onTouchMove, { passive: true });
     outer.addEventListener("wheel", this._onWheel, { passive: true });
     panel.content.node.addEventListener("click", this._onFooterClick, true);
+    outer.addEventListener("click", this._onOutsideClick);
+    outer.addEventListener("pointerdown", this._onOutsideDown);
     panel.node.addEventListener("jpm-paused-cell", this._onPausedCell);
     panel.content.node.addEventListener("mousedown", this._onFooterPress, true);
     this._lastTop = outer.scrollTop;
@@ -180,6 +207,7 @@ export class NotebookMobile {
       panel.sessionContext.kernelChanged.connect(reset);
     }
     this.setEditing(this._editing.has(panel), panel);
+    this._hintLongPress(panel);
     if (!this._decided.has(panel)) {
       // Once its content is in: a new or empty notebook starts in editing;
       // any other is read.
@@ -212,6 +240,8 @@ export class NotebookMobile {
     panel.sessionContext.kernelChanged.disconnect(this._refreshExtras, this);
     const outer = panel.content.outerNode;
     outer.removeEventListener("scroll", this._onScroll);
+    outer.removeEventListener("click", this._onOutsideClick);
+    outer.removeEventListener("pointerdown", this._onOutsideDown);
     outer.removeEventListener("touchstart", this._onTouchStart);
     outer.removeEventListener("touchmove", this._onTouchMove);
     outer.removeEventListener("wheel", this._onWheel);
@@ -446,6 +476,11 @@ export class NotebookMobile {
     const extra = document.createElement("span");
     extra.className = "jpm-cellhead-extra";
     head.appendChild(extra);
+    // Back to reading, next to where the editing happens (there is no Edit
+    // button: a long press opens a cell for editing, #25).
+    btn("jpm-cellbtn-done", "Done editing", [
+      [checkIcon, "jpm-i-done"],
+    ]).addEventListener("click", () => this.setEditing(false));
     btn("jpm-cellbtn-more", "Cell actions", [
       [ellipsesIcon, "jpm-i-more"],
     ]).addEventListener("click", () => {
@@ -489,6 +524,36 @@ export class NotebookMobile {
   };
 
   /** The footer shouldn't take the focus on press (it would keep it). */
+  /** Editing: a tap in the notebook outside any cell (its margins, below
+   * the last cell) goes back to reading (#25). */
+  private _outsideDownAt = 0;
+
+  private _onOutsideDown = (e: PointerEvent): void => {
+    this._outsideDownAt = isOutsideCells(e.target as HTMLElement)
+      ? Date.now()
+      : 0;
+  };
+
+  private _onOutsideClick = (e: MouseEvent): void => {
+    const panel = this._panel;
+    const t = e.target as HTMLElement;
+    // The tap must have started here too: a sheet closing on pointerdown
+    // lets its click land on the notebook behind it.
+    const started = Date.now() - this._outsideDownAt < 800;
+    this._outsideDownAt = 0;
+    if (
+      !started ||
+      !panel ||
+      !this._editing.has(panel) ||
+      t.closest?.(
+        ".jp-Cell, .jp-Notebook-footer, button, a, input, .jpm-inspect",
+      )
+    ) {
+      return;
+    }
+    this.setEditing(false);
+  };
+
   private _onFooterPress = (e: MouseEvent): void => {
     if ((e.target as HTMLElement).closest?.(".jp-Notebook-footer")) {
       e.preventDefault();
@@ -1370,4 +1435,11 @@ function renderMarkdown(cell: Cell): void {
   if (cell.model.type === "markdown" && md.rendered === false) {
     md.rendered = true;
   }
+}
+
+/** A place in the notebook outside any cell and its controls. */
+function isOutsideCells(t: HTMLElement | null): boolean {
+  return !t?.closest?.(
+    ".jp-Cell, .jp-Notebook-footer, button, a, input, .jpm-inspect, .jpm-mdhost",
+  );
 }

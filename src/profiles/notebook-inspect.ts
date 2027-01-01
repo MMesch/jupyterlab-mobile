@@ -69,10 +69,19 @@ export class TapInspector {
     this._downTarget = e.target;
   };
 
+  /** Whether this tap's pointerdown closed a bubble (a second tap on the
+   * same name then leaves it closed: a toggle, #25). */
+  private _hiddenByThisDown = false;
+
   private _onAnyDown = (e: PointerEvent): void => {
-    if (!(e.target as HTMLElement)?.closest?.(".jpm-inspect")) {
-      this._hide();
+    const t = e.target as HTMLElement;
+    const inBubble = !!t?.closest?.(".jpm-inspect");
+    // A tap on the bubble closes it, except on its links (#25).
+    if (inBubble && t.closest("a, button")) {
+      return;
     }
+    this._hiddenByThisDown = !!this._bubble;
+    this._hide();
   };
 
   private _hide = (): void => {
@@ -80,6 +89,10 @@ export class TapInspector {
     this._bubble?.remove();
     this._bubble = null;
   };
+
+  /** The name the last bubble was about. */
+  private _shownStart = -1;
+  private _shownCell: Cell | null = null;
 
   private _onTap = (e: PointerEvent): void => {
     const target = (this._downTarget ?? e.target) as HTMLElement | null;
@@ -101,9 +114,11 @@ export class TapInspector {
     if (editor instanceof CodeMirrorEditor) {
       offset = editor.editor.posAtCoords({ x: e.clientX, y: e.clientY });
     }
+    const toggle = this._hiddenByThisDown;
+    this._hiddenByThisDown = false;
     // Otherwise let the editor place the cursor first.
     window.setTimeout(
-      () => void this._inspect(cell, offset),
+      () => void this._inspect(cell, offset, toggle),
       offset === null ? 60 : 0,
     );
   };
@@ -131,6 +146,7 @@ export class TapInspector {
   private async _inspect(
     tapped: Cell | null = null,
     at: number | null = null,
+    toggle = false,
   ): Promise<void> {
     const panel = this._panel;
     const cell = tapped ?? panel?.content.activeCell;
@@ -155,6 +171,10 @@ export class TapInspector {
     }
     const name = code.slice(start, offset).replace(/^\.+|\.+$/g, "");
     if (!/^[A-Za-z_]/.test(name)) {
+      return;
+    }
+    if (toggle && cell === this._shownCell && start === this._shownStart) {
+      this._shownCell = null; // the same name again: it stays closed
       return;
     }
     const token = ++this._token;
@@ -192,6 +212,8 @@ export class TapInspector {
     if (!coords) {
       return;
     }
+    this._shownCell = cell;
+    this._shownStart = start;
     this._show(text, def, panel, coords.left, coords.top, coords.bottom);
   }
 

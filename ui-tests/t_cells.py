@@ -9,7 +9,7 @@ with phone() as pg:
     pg.wait_for_function("document.querySelector('.jpm-title-label')?.textContent==='demo.ipynb'", timeout=30000); pg.wait_for_timeout(1500)
     nb = lambda js: pg.evaluate(f"(() => {{ const p={NB}; return {js}; }})()")
     check("Run button on every code cell", nb("p.querySelectorAll('.jp-CodeCell .jpm-cellbtn-run').length === p.querySelectorAll('.jp-CodeCell').length"), nb("p.querySelectorAll('.jp-CodeCell').length"))
-    check("bottom bar is notebook-wide actions (no Autorun unless the setting offers it)", pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')") == "Run all|Restart & run|Stop|Edit",
+    check("bottom bar is notebook-wide actions (no Autorun unless the setting offers it)", pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')") == "Run all|Restart & run|Stop",
           pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l=>l.textContent).join('|')"))
     shot(pg, "cells_1")
     pg.locator('#jpm-nav [data-target="more"]').click(); pg.wait_for_timeout(500)
@@ -33,9 +33,9 @@ with phone() as pg:
           nb("p.querySelectorAll('.jp-CodeCell')[1].querySelector('.jp-InputPrompt').textContent"))
     check("running a cell keeps the scroll position", abs(nb("p.querySelector('.jp-WindowedPanel-outer').scrollTop") - top0) <= 2, (top0, nb("p.querySelector('.jp-WindowedPanel-outer').scrollTop")))
     check("running it doesn't move the selection to it (#15)", not nb("p.querySelectorAll('.jp-CodeCell')[1].classList.contains('jp-mod-active')"))
-    # Editing: Edit in the notebook bar; a tap opens a cell for typing.
+    # Editing (a long press, or the layout's command); a tap opens a cell for typing.
     set_edit(pg, True)
-    check("Edit shows as on", pg.locator('#jpm-cellbar button[data-action="edit"]').get_attribute("aria-pressed") == "true")
+    check("Edit shows as on", editing(pg))
     pt = nb("(r => [r.x + 40, r.y + r.height / 2])(p.querySelectorAll('.jp-CodeCell')[2].querySelector('.cm-content').getBoundingClientRect())")
     pg.touchscreen.tap(pt[0], pt[1]); pg.wait_for_timeout(600)
     check("editing: a tap opens the cell for typing", pg.evaluate("!!document.activeElement.closest('.jp-CodeCell .cm-editor')") and nb("p.querySelectorAll('.jp-CodeCell')[2].classList.contains('jp-mod-active')"))
@@ -61,7 +61,8 @@ with phone() as pg:
     pg.evaluate(f"(() => {{ const p={NB}; p.querySelector('.jp-Cell.jp-MarkdownCell').scrollIntoView(); }})()"); pg.wait_for_timeout(300)
     md_box = pg.evaluate(f"(() => {{ const p={NB}; const r = p.querySelector('.jp-MarkdownCell .jp-MarkdownOutput').getBoundingClientRect(); return [r.x + r.width / 2, r.y + Math.min(r.height / 2, 20)]; }})()")
     pg.mouse.click(md_box[0], md_box[1]); pg.wait_for_timeout(600)
-    check("editing: a tap on markdown opens its source with the keyboard", pg.evaluate("!!document.activeElement.closest('.jp-MarkdownCell .cm-editor') && document.body.classList.contains('jpm-mod-keyboard')"))
+    check("editing: a tap on markdown opens its source with the keyboard", pg.evaluate("!!document.activeElement.closest('.jp-MarkdownCell .cm-editor') && document.body.classList.contains('jpm-mod-keyboard')"),
+          pg.evaluate(f"(p => [document.activeElement.className, document.body.classList.contains('jpm-mod-keyboard'), p.querySelector('.jp-MarkdownCell').classList.contains('jp-mod-rendered'), p.classList.contains('jpm-mod-editing')])({NB})"))
     shot(pg, "cells_md_edit")
     set_edit(pg, False)
     check("Edit off: back to reading, keyboard closed", nb("p.classList.contains('jpm-mod-reading') && !p.querySelector('.jp-Notebook').classList.contains('jp-mod-editMode')") and not pg.evaluate("document.body.classList.contains('jpm-mod-keyboard')"))

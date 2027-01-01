@@ -1417,6 +1417,16 @@ body.jp-mod-mobile
   display: none;
 }
 
+/* ✓ Done: on the cell being edited, while editing. */
+body.jp-mod-mobile .jpm-cellbtn-done {
+  display: none;
+}
+
+body.jp-mod-mobile .jpm-mod-editing .jp-Cell.jp-mod-active .jpm-cellbtn-done {
+  display: inline-flex;
+  color: var(--jp-brand-color1);
+}
+
 /* ⋯ only on the cell being edited; Run on every code cell. */
 body.jp-mod-mobile .jp-Notebook .jp-Cell:not(.jp-mod-active) .jpm-cellbtn-more {
   display: none;

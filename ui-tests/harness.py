@@ -118,15 +118,19 @@ def overflow(pg):
 
 
 def set_edit(pg, on):
-    """Turn the notebook's Edit toggle on or off (reading is the default)."""
-    b = pg.locator('#jpm-cellbar button[data-action="edit"]')
+    """Edit or read the notebook (there is no Edit button: a long press on a
+    cell edits it, the cell's ✓ reads again); through the layout's command."""
     if pg.evaluate("document.body.classList.contains('jpm-mod-keyboard')"):
         # Typing: the keyboard bar covers the notebook bar; Esc closes it.
         pg.locator('.jpm-key', has_text="Esc").first.dispatch_event("pointerdown")
         pg.wait_for_timeout(500)
-    if (b.get_attribute("aria-pressed") == "true") != on:
-        b.click()
+    if editing(pg) != on:
+        pg.evaluate(f"window.jupyterapp.commands.execute('mobile-layout:edit-notebook', {{on: {str(on).lower()}}})")
         pg.wait_for_timeout(400)
+
+
+def editing(pg):
+    return pg.evaluate("!!window.jupyterapp.shell.currentWidget?.hasClass?.('jpm-mod-editing')")
 
 
 def add_cell(pg):

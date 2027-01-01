@@ -29,10 +29,6 @@ def point(pg, i, needle):
         const r = ed.getCoordinateForPosition(ed.getPositionAt(off)); return [r.left + 3, (r.top + r.bottom) / 2]; }})()""")
 
 
-def editing(pg):
-    return pg.evaluate("window.jupyterapp.shell.currentWidget.hasClass('jpm-mod-editing')")
-
-
 with phone() as pg:
     pg.goto(f"{BASE}/lab/workspaces/press/tree/press.ipynb")  # its own workspace: nothing left for other suites
     pg.wait_for_selector("body.jp-mod-mobile", state="attached", timeout=40000)
@@ -69,6 +65,8 @@ with phone() as pg:
 
     # markdown: edited, then another cell becomes active: rendered again
     set_edit(pg, False)
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].node.scrollIntoView({block: 'center'})")
+    pg.wait_for_timeout(300)
     md = pg.evaluate("(r => [r.left + 30, r.top + 20])(window.jupyterapp.shell.currentWidget.content.widgets[0].node.getBoundingClientRect())")
     hold(pg, *md)
     src = pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].rendered")
@@ -78,9 +76,43 @@ with phone() as pg:
     pg.wait_for_timeout(600)
     check("markdown left after editing renders again (no run)", pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].rendered") is True)
     # again, then Edit off
+    pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].node.scrollIntoView({block: 'center'})")
+    pg.wait_for_timeout(300)
     hold(pg, *pg.evaluate("(r => [r.left + 30, r.top + 20])(window.jupyterapp.shell.currentWidget.content.widgets[0].node.getBoundingClientRect())"))
     set_edit(pg, False)
     check("Edit off: markdown renders again", pg.evaluate("window.jupyterapp.shell.currentWidget.content.widgets[0].rendered") is True and not editing(pg))
+    # #25: no Edit in the bar; the popup closes on a tap on it, or a second tap on the name
+    bar = pg.evaluate("[...document.querySelectorAll('#jpm-cellbar .jpm-btn-label')].map(l => l.textContent)")
+    check("no Edit button in the bar (#25)", "Edit" not in bar, bar)
+    x, y = point(pg, 1, "value")
+    pg.mouse.click(x, y)
+    bubble = pg.locator(".jpm-inspect")
+    try:
+        bubble.wait_for(state="visible", timeout=6000)
+        r = pg.evaluate("(r => [r.left + 10, r.top + r.height / 2])(document.querySelector('.jpm-inspect').getBoundingClientRect())")
+        pg.mouse.click(*r)
+        pg.wait_for_timeout(500)
+        check("a tap on the type popup closes it (#25)", bubble.count() == 0)
+        pg.mouse.click(x, y)
+        bubble.wait_for(state="visible", timeout=6000)
+        pg.mouse.click(x, y)
+        pg.wait_for_timeout(1200)
+        check("a second tap on the same name closes it (#25)", bubble.count() == 0)
+    except Exception as ex:
+        check("the type popup opens on a tap while reading", False, str(ex)[:150])
+    # Done on the cell, and a tap beside the cells, go back to reading
+    x, y = point(pg, 1, "result")
+    hold(pg, x, y)
+    done = pg.locator(".jp-Cell.jp-mod-active .jpm-cellbtn-done")
+    check("editing: ✓ Done on the cell being edited (#25)", editing(pg) and done.count() == 1 and done.is_visible())
+    done.first.click()
+    pg.wait_for_timeout(400)
+    check("✓ Done goes back to reading", not editing(pg))
+    hold(pg, x, y)
+    below = pg.evaluate("(r => [r.left + 40, Math.min(r.bottom + 60, window.innerHeight - 160)])(window.jupyterapp.shell.currentWidget.content.widgets.at(-1).node.getBoundingClientRect())")
+    pg.mouse.click(*below)
+    pg.wait_for_timeout(400)
+    check("a tap below the cells goes back to reading (#25)", not editing(pg), below)
     check("no page errors", not errors(pg), errors(pg)[:3])
 
 print(f"{sum(res)}/{len(res)} passed")
