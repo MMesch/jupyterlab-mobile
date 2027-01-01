@@ -43,11 +43,15 @@ with sync_playwright() as p:
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     # edit a cell: keyboard bar
     # The notebook actually on screen: whatever is under the middle of it.
-    pg.evaluate("window.jupyterapp.commands.execute('mobile-layout:edit-notebook', {on: true})"); pg.wait_for_timeout(400)
     pg.evaluate("window.__nb = document.elementFromPoint(200, 400).closest('.jp-NotebookPanel')")
     # The notebook on screen (another one may be open but hidden).
     pt = pg.evaluate("(r => [r.x + 30, r.y + r.height / 2])(window.__nb.querySelector('.jp-CodeCell .cm-content').getBoundingClientRect())")
-    pg.mouse.click(pt[0], pt[1]); pg.wait_for_timeout(600)
+    # A long press on a cell edits it (JupyterLite doesn't expose the app for a command).
+    cdp = pg.context.new_cdp_session(pg)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": pt[0], "y": pt[1]}]})
+    pg.wait_for_timeout(700)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    pg.wait_for_timeout(600)
     check("extra-keys bar while editing", pg.evaluate("document.body.classList.contains('jpm-mod-keyboard')"))
     pg.locator('.jpm-key', has_text="Esc").dispatch_event("pointerdown"); pg.wait_for_timeout(300)
     pg.set_viewport_size({"width": 1280, "height": 800}); pg.wait_for_timeout(1500)
