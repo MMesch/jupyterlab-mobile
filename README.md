@@ -356,7 +356,12 @@ core and the profiles stay as they are.
 
 ## Install
 
-From a release (no Node needed): download the wheel attached to the
+```bash
+pip install jupyterlab-mobile
+jupyter labextension list              # should show jupyterlab-mobile enabled
+```
+
+Or from a release (no Node needed): download the wheel attached to the
 [latest release](https://github.com/mmesch/jupyterlab-mobile/releases) and
 install it:
 
